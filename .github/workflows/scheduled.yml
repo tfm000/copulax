@@ -1,0 +1,145 @@
+name: scheduled
+
+# What the pull-request workflow (tests.yml) leaves out, on a timer:
+#
+#   every night   the heavy tier on macOS and Windows, which pull requests run
+#                 in the light selection only;
+#   every week    the slow tier, which no pull-request leg runs, and one run
+#                 against the newest dependency releases, with no lockfile.
+#
+# Scheduled workflows run on the default branch only. A failed run notifies
+# the repository's owners; nothing here is a required status check.
+#
+# timeout-minutes values are guards against a hung run, to be tightened once a
+# week of durations exists.
+
+on:
+  schedule:
+    # Nightly, 03:00 UTC.
+    - cron: "0 3 * * *"
+    # Weekly, Sunday 05:00 UTC.
+    - cron: "0 5 * * 0"
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: Which jobs to run
+        type: choice
+        default: all
+        options:
+          - all
+          - nightly
+          - weekly
+
+permissions:
+  contents: read
+
+jobs:
+  nightly-heavy:
+    name: nightly heavy on ${{ matrix.os }}
+    if: github.event.schedule == '0 3 * * *' || (github.event_name == 'workflow_dispatch' && inputs.jobs != 'weekly')
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    env:
+      COPULAX_STRICT_ORACLES: "1"
+      # Persist every compiled kernel, whatever its compile time or size; the
+      # reasons are set out beside the same two settings in tests.yml.
+      JAX_PERSISTENT_CACHE_MIN_COMPILE_TIME_SECS: "0"
+      JAX_PERSISTENT_CACHE_MIN_ENTRY_SIZE_BYTES: "-1"
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install from the lockfile
+        uses: ./.github/actions/locked-env
+        with:
+          python-version: "3.13"
+      # A nightly run restores the newest nightly cache first, because only
+      # those hold the heavy tier's kernels, and falls back to the caches the
+      # light legs of tests.yml save on pushes to main.
+      - name: Restore JAX compilation cache
+        id: jaxcache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/jax-cache
+          key: jaxcache-${{ matrix.os }}-py3.13-${{ hashFiles('uv.lock') }}-nightly-${{ github.run_id }}
+          restore-keys: |
+            jaxcache-${{ matrix.os }}-py3.13-${{ hashFiles('uv.lock') }}-nightly-
+            jaxcache-${{ matrix.os }}-py3.13-${{ hashFiles('uv.lock') }}-
+            jaxcache-${{ matrix.os }}-py3.13-
+      # Heavy runs use 2 workers on every platform; tests.yml explains why.
+      # shell: bash so the backgrounded sampler streams into this step's live
+      # log on Windows as well.
+      - name: Test with pytest
+        shell: bash
+        env:
+          JAX_COMPILATION_CACHE_DIR: ${{ runner.temp }}/jax-cache
+        run: |
+          python scripts/ci_memory_sampler.py &
+          SAMPLER_PID=$!
+          set +e
+          uv run --no-sync pytest -vs copulax/tests/ -m "not slow" -n 2 --dist loadscope
+          RC=$?
+          kill "$SAMPLER_PID" 2>/dev/null
+          exit "$RC"
+      - name: Save JAX compilation cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/jax-cache
+          key: ${{ steps.jaxcache.outputs.cache-primary-key }}
+
+  weekly-slow:
+    name: weekly slow tier
+    if: github.event.schedule == '0 5 * * 0' || (github.event_name == 'workflow_dispatch' && inputs.jobs != 'nightly')
+    runs-on: ubuntu-latest
+    # GitHub stops a job at 360 minutes whatever is written here.
+    timeout-minutes: 350
+    env:
+      COPULAX_STRICT_ORACLES: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install from the lockfile
+        uses: ./.github/actions/locked-env
+        with:
+          python-version: "3.13"
+      - name: Test with pytest
+        shell: bash
+        run: |
+          python scripts/ci_memory_sampler.py &
+          SAMPLER_PID=$!
+          set +e
+          uv run --no-sync pytest -vs copulax/tests/ -m "slow" -n 2 --dist loadscope
+          RC=$?
+          kill "$SAMPLER_PID" 2>/dev/null
+          exit "$RC"
+
+  weekly-newest:
+    name: weekly newest dependencies
+    if: github.event.schedule == '0 5 * * 0' || (github.event_name == 'workflow_dispatch' && inputs.jobs != 'nightly')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      COPULAX_STRICT_ORACLES: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      # No lockfile here, on purpose: pip resolves the newest releases that
+      # the version ranges in pyproject.toml allow, which is what a new user
+      # gets from `pip install copulax`. The job fails until the library stops
+      # importing the name that quadax 0.3.1 removed, and reporting that kind
+      # of break is what the job is for.
+      - name: Install the newest allowed dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+          python -m pip freeze
+      - name: Test with pytest
+        run: pytest -vs copulax/tests/ -m "not slow and not heavy" -n 4 --dist loadscope

@@ -1,0 +1,35 @@
+name: Locked environment
+description: >-
+  Install Python, uv and the project's development environment exactly as
+  uv.lock records it. Every job that runs the test suite or the static checks
+  starts here, so they all run the same dependency versions.
+
+inputs:
+  python-version:
+    description: The Python version to install and to build the environment with.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python ${{ inputs.python-version }}
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+    # The uv version is the one that wrote uv.lock. Raise the two together.
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v10.4.2
+      with:
+        version: "0.12.2"
+        enable-cache: true
+        cache-dependency-glob: uv.lock
+    - name: Install from uv.lock
+      shell: bash
+      env:
+        # The interpreter is the one set up above. If uv cannot find it, the
+        # step must fail rather than fetch another build of Python.
+        UV_PYTHON_DOWNLOADS: never
+      run: |
+        uv sync --frozen --extra dev --python "${{ inputs.python-version }}"
+        # Printed so the log of every run shows what it ran against.
+        uv pip freeze
