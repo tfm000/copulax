@@ -3,7 +3,7 @@ name = "copulax"
 version = "3.0.0"
 description = "Copula, multivariate and univariate distribution fitting using JAX in python."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 keywords = [
     "Sklar",
@@ -44,7 +44,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "Intended Audience :: Education",
     "Topic :: Software Development :: Build Tools",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -56,8 +55,7 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 dependencies = [
-    "jax>=0.4.38,<0.7; python_version < '3.11'",
-    "jax>=0.4.38; python_version >= '3.11'",
+    "jax>=0.4.38",
     "optax>=0.2.4",
     "quadax>=0.2.8",
     "interpax>=0.3.7",
@@ -75,7 +73,7 @@ dev = [
     "arch>=8,<9",
     "statsmodels>=0.14.4,<0.16",
     # arch 8 supports numpy 2.4+ and pandas 3+, so the pandas 2.x cap is dropped.
-    # scipy floor is the oldest release covering {Python 3.10-3.13, numpy 2.x}.
+    # scipy floor is the oldest release covering {Python 3.11-3.13, numpy 2.x}.
     "scipy>=1.14",
     "pandas>=2.0",
     # Required by test_export.py: the jax.export serialization round-trips
@@ -140,11 +138,11 @@ source = ["copulax"]
 omit = ["copulax/tests/*", "*/copulax/tests/*"]
 
 [tool.ruff]
-# 88 and py310 are ruff's own resolved defaults for this project (the
+# 88 and py311 are ruff's own resolved defaults for this project (the
 # target version is inferred from requires-python), so writing them down
 # changes no formatting -- the one-time format commit stays check-clean.
 line-length = 88
-target-version = "py310"
+target-version = "py311"
 src = ["."]
 # The _r_reference *_data.py modules are machine-generated reference data,
 # rewritten wholesale by the R and python regenerators sitting beside them.
@@ -242,9 +240,9 @@ docstring-code-format = false
 [tool.mypy]
 # Analyse against the requires-python floor rather than whichever
 # interpreter runs the job. The static-checks leg runs on 3.13; unpinned,
-# it would wave through a 3.11+-only construct that the 3.10 test legs
+# it would wave through a 3.12+-only construct that the 3.11 test legs
 # still have to import.
-python_version = "3.10"
+python_version = "3.11"
 files = ["copulax"]
 # The library only, this phase. Type-checking the test suite is a separate
 # wave of its own with far less payoff per error; it is tracked as pending

@@ -25,7 +25,7 @@ Documentation
 Requirements
 ------------
 
-- Python >= 3.10
+- Python >= 3.11
 - JAX >= 0.4.38
 - equinox >= 0.13.0
 - optax >= 0.2.4
