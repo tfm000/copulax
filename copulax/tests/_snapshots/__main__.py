@@ -13,8 +13,9 @@ Run from the repository root::
 The precision is ``float64`` or ``float32`` and the tier ``eval``, ``fit`` or ``all``.
 ``--only`` keeps the cases whose ``"<obj>/<case_id>"`` contains the substring.  The
 root defaults to :data:`copulax.tests._snapshots.DATA`.  ``--timings`` writes the
-seconds of every case and the peak memory of every child to a JSON file outside the
-root.  ``diff`` takes two store roots or two manifest files under any name.
+seconds of every case and of every fit configuration and the peak memory of every
+child to a JSON file outside the root.  ``diff`` takes two store roots or two manifest
+files under any name.
 
 This process never computes.  It reads and writes NumPy arrays through the store
 (:mod:`copulax.tests._snapshots.store`) and starts one child interpreter per object
@@ -35,8 +36,9 @@ input that is stored already, or when it would mix two environments in one store
 The root and the timings file are resolved first: the children start in the
 repository root, whatever the working folder of this process.
 
-Exit codes: 0 no difference, 1 differences, 2 nothing selected, a store that is not
-sound, a refused recording, or a child that failed or ran out of time.
+Exit codes: 0 no difference, 1 differences, 2 nothing selected, a check that compares
+no case (every selected case is non-portable and the mode is close), a store that is
+not sound, a refused recording, or a child that failed or ran out of time.
 """
 
 import argparse
@@ -90,6 +92,7 @@ __all__ = [
     "input_replacement_refusal",
     "last_line",
     "main",
+    "nothing_compared_refusal",
     "partial_recording_refusal",
     "prune_plan",
     "record",
@@ -233,6 +236,45 @@ def comparison_mode(
     if not changes:
         return "exact", "mode: exact (auto: same environment as the recording)"
     return "close", f"mode: close (auto: {', '.join(changes)})"
+
+
+def nothing_compared_refusal(
+    n_selected: int, n_compared: int, mode_line: str
+) -> str | None:
+    """Say why a check that compares no case may not pass, or return ``None``.
+
+    In close mode the non-portable cases are skipped.  When every selected case is
+    non-portable, as every case of the fit tier is, nothing would be compared, and a
+    check that compared nothing is not a pass.
+
+    Parameters
+    ----------
+    n_selected : int
+        The number of cases selected.
+    n_compared : int
+        The number of them the mode compares.
+    mode_line : str
+        The line that names the mode and why it was chosen, as
+        :func:`comparison_mode` gives it.
+
+    Returns
+    -------
+    str or None
+        The reason for the refusal, or ``None`` when nothing is selected (refused
+        on its own) or at least one case is compared.
+    """
+    if n_selected == 0 or n_compared > 0:
+        return None
+    selected = (
+        "the one selected case is"
+        if n_selected == 1
+        else f"all {n_selected} selected cases are"
+    )
+    return (
+        f"the check compares nothing: {selected} non-portable, and close mode "
+        f"compares none of them ({mode_line}); non-portable cases are compared with "
+        "--mode exact in the environment that recorded them"
+    )
 
 
 def partial_recording_refusal(
@@ -672,7 +714,8 @@ def _write_timings(
     the wall seconds so far, and for each object its input-building child and its
     recording or checking child: the child's seconds, its peak resident memory in
     bytes (-1 when unknown), whether it failed, and for the second child the seconds
-    of each case, compilation included.
+    of each case and of each fit configuration it made, compilation included.  The
+    seconds of a configuration are also counted in those of the case that made it.
     """
     if timings is None:
         return
@@ -687,6 +730,9 @@ def _write_timings(
         }
         if cases_too:
             entry["case_seconds"] = dict(summary.get("seconds", {}))
+            entry["configuration_seconds"] = dict(
+                summary.get("configuration_seconds", {})
+            )
         return entry
 
     content = {
@@ -1200,8 +1246,10 @@ def check(
     Raises
     ------
     SnapshotError
-        If nothing is selected, the store is not sound, or a child failed or ran out
-        of time.
+        If nothing is selected, the mode is close and every selected case is
+        non-portable, so that nothing would be compared (see
+        :func:`nothing_compared_refusal`), the store is not sound, or a child failed
+        or ran out of time.
     """
     _check_arguments(precision, tier, jobs)
     if mode not in MODES:
@@ -1242,6 +1290,9 @@ def check(
     chosen, mode_line = comparison_mode(recorded, current, mode)
     compared = [case for case in selected if chosen == "exact" or case.portable]
     n_skipped = len(selected) - len(compared)
+    refusal = nothing_compared_refusal(len(selected), len(compared), mode_line)
+    if refusal is not None:
+        raise SnapshotError(refusal)
     # A case whose inputs are not stored was never recorded and cannot be run: it
     # is one "unexpected" difference, under its case key with the output "*".
     unrecorded = _without_inputs(compared, set(_stored_inputs(root)))
@@ -1386,8 +1437,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     -------
     int
         0 when nothing differs, 1 when something does, 2 when nothing was selected,
-        the store is not sound, the recording was refused, a child failed, or the
-        arguments are not valid.
+        a check would compare nothing, the store is not sound, the recording was
+        refused, a child failed, or the arguments are not valid.
     """
     try:
         arguments = _parser().parse_args(argv)

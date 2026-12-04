@@ -4,24 +4,31 @@
 ``driver.py`` evaluates the cases of one object in a child interpreter, and
 ``__main__.py`` records and checks them through the store.  The groups of tests:
 
-- the case list itself: identifiers, plain-data arguments, object names, portable
-  flags, the recipes of the inputs, the four tables, the parameter maps that make the
-  second univariate parameter set the image of the first under a rescaling, the
+- the case list itself: identifiers, plain-data arguments, object names, tiers,
+  portable flags, the recipes of the inputs, the tables, the parameter maps that make
+  the second univariate parameter set the image of the first under a rescaling, the
   imports of the modules that must not compute, and the data folder with its
   line-endings file, which ``MANIFEST.in`` ships;
+- the fit configurations: each case names configurations of its own object, each
+  configuration has its one case, the values of ``_supported_methods`` they record
+  and those exempted are the library's, and the data sets of the fits are drawn
+  once with the public samplers;
 - the driver in a child: what a case returns, raises or warns is recorded as it is,
-  and a mistake of the driver itself is raised instead;
+  a mistake of the driver itself is raised instead, and a fit is made once for
+  every case that needs it;
 - the rules of the command, written as small functions of plain data and tested
   without a child: the mode of a comparison, the refusal of a partial recording, the
   refusal of a stored input built again, the refusals that follow from a child's
-  summary, what a recording prunes, and the last line of ``check``;
+  summary, the refusal of a check that compares nothing, what a recording prunes,
+  and the last line of ``check``;
 - the command end to end on the two cheap objects of ``copulax.stats``, recorded
   once into a temporary root by a module-scoped fixture, each test working on a copy;
-- the store recorded under ``DATA``: sound, every case recorded once with its
-  portable flag, the inputs those the cases read, the grids and the second parameter
-  sets as they were built, and the exceptions and dtypes those of the two tables.
-  These read the files and run nothing; ``python -m copulax.tests._snapshots check``
-  runs the cases again.
+- the store recorded under ``DATA``: sound, every case of the tiers recorded in each
+  precision recorded once with its portable flag, the inputs those the cases read,
+  the grids and the second parameter sets as they were built, and the exceptions and
+  dtypes those of the two tables.  These read the files and run nothing; ``python -m
+  copulax.tests._snapshots check`` runs the cases again.  No test makes a fit of the
+  library: the fits are run by the command.
 
 No test is marked slow or heavy.  The slowest, the end-to-end tests that start child
 interpreters and the rescaling identity, take a few seconds each here.
@@ -53,6 +60,7 @@ from copulax.tests._snapshots.__main__ import (
     input_replacement_refusal,
     last_line,
     main,
+    nothing_compared_refusal,
     partial_recording_refusal,
     prune_plan,
     record,
@@ -128,9 +136,13 @@ FINGERPRINT = Fingerprint(
 )
 
 
-def _flags() -> dict[str, bool]:
-    """Return the portable flag of every case, as the manifest takes them."""
-    return {f"{case.obj}/{case.case_id}": case.portable for case in cases.all_cases()}
+def _flags(tiers: tuple[str, ...] = cases.TIERS) -> dict[str, bool]:
+    """Return the portable flag of each case of ``tiers``, as the manifest takes it."""
+    return {
+        f"{case.obj}/{case.case_id}": case.portable
+        for case in cases.all_cases()
+        if case.tier in tiers
+    }
 
 
 def _files(root: Path) -> dict[str, tuple[bytes, int]]:
@@ -220,7 +232,12 @@ def test_arguments_are_plain_data():
 
 
 def test_object_names_case_ids_methods_and_tiers():
-    """Names the store accepts, case ids it can key, and the evaluation tier."""
+    """Names the store accepts, case ids it can key, and the tier of every case.
+
+    A case is in the evaluation tier unless it needs a fit: a case that names a fit
+    configuration (its own fit, a fitted object, or a ``$fitted`` item), and every
+    case of the four functions that fit inside, is in the fit tier.
+    """
     objects = {case.obj for case in cases.all_cases()}
     lowered = [obj.lower() for obj in objects]
     assert len(set(lowered)) == len(lowered)
@@ -231,15 +248,32 @@ def test_object_names_case_ids_methods_and_tiers():
         assert not case.case_id.endswith(".npy"), case.case_id
         assert case.method == "__call__" or not case.method.startswith("_"), case
         assert case.tier in cases.TIERS
-        assert case.tier == "eval"
+        needs_a_fit = bool(cases.case_configurations(case)) or (
+            case.obj in cases.FIT_FUNCTIONS
+        )
+        if needs_a_fit:
+            assert case.tier == "fit", (case.obj, case.case_id)
+        else:
+            assert case.tier == "eval", (case.obj, case.case_id)
         assert isinstance(case.portable, bool)
 
 
 def test_only_sampling_and_random_matrices_are_not_portable():
-    """``portable`` is False exactly for sampling methods and the random matrices."""
+    """In the evaluation tier, ``portable`` is False exactly for sampling methods and
+    the random matrices."""
     for case in cases.all_cases():
+        if case.tier != "eval":
+            continue
         random = case.method in SAMPLING_METHODS or case.obj in RANDOM_MATRIX_OBJECTS
         assert case.portable is not random, (case.obj, case.case_id)
+
+
+def test_every_case_of_the_fit_tier_is_not_portable():
+    """A fit, and everything computed from a fitted object, is compared exactly."""
+    fit_cases = [case for case in cases.all_cases() if case.tier == "fit"]
+    assert fit_cases
+    for case in fit_cases:
+        assert case.portable is False, (case.obj, case.case_id)
 
 
 def test_every_input_has_a_recipe_built_after_its_dependencies():
@@ -344,6 +378,431 @@ result = {{"loaded": loaded, "problems": problems}}
     result = run_isolated(code, x64=True, timeout=600.0)
     assert result["loaded"] == [], result["loaded"]
     assert result["problems"] == [], result["problems"]
+
+
+# ---------------------------------------------------------------------------
+# The fit configurations
+# ---------------------------------------------------------------------------
+
+#: The callable of each object whose ``_supported_methods`` the fit tier records:
+#: ``fit`` of the distribution families and the time series models (where the set
+#: holds the modes of ``init``), ``fit_copula`` of the copulas.
+VALUED_CALLABLES: dict[str, str] = {
+    **{f"univariate.{family}": "fit" for family in cases.UNIVARIATE_FAMILIES},
+    **{f"multivariate.{family}": "fit" for family in cases.MULTIVARIATE_FAMILIES},
+    **{f"copulas.{copula}": "fit_copula" for copula in cases.COPULA_DIMENSIONS},
+    **{f"timeseries.{model}": "fit" for model in cases.TIMESERIES_CLASSES},
+}
+
+
+def test_every_configuration_a_case_names_is_one_of_its_own_object():
+    """A case names fit configurations of its own object only.
+
+    That holds for the configuration a fit case runs, the one whose fitted object a
+    dependent case calls, and every ``$fitted`` item; and a dependent case calls the
+    default configuration of its model, the one whose fit is called without ``init``.
+    """
+    table = cases.fit_configurations()
+    named = 0
+    for case in cases.all_cases(include_dropped=True):
+        for name in cases.case_configurations(case):
+            assert (case.obj, name) in table, (case.obj, case.case_id, name)
+            named += 1
+        if "fitted" in case.args:
+            spec = table[(case.obj, case.args["fitted"])]
+            assert "init" not in dict(spec.get("kwargs", {})), (case.obj, case.case_id)
+    assert named
+
+
+def test_each_configuration_has_one_case_of_its_own():
+    """Every configuration is run by one case named after it, with its method.
+
+    The configurations of the two two-stage functions have no case of their own: a
+    function has no ``fit`` method to name.  Their fits are recorded through the
+    outputs of the function's cases.
+    """
+    table = cases.fit_configurations()
+    own: dict[tuple[str, str], list[cases.Case]] = {}
+    for case in cases.all_cases(include_dropped=True):
+        if "fit" in case.args:
+            own.setdefault((case.obj, case.args["fit"]), []).append(case)
+    assert set(own) <= set(table)
+    for (obj, name), spec in table.items():
+        if obj in cases.TWO_STAGE_FUNCTIONS:
+            assert (obj, name) not in own, (obj, name)
+            continue
+        assert len(own.get((obj, name), [])) == 1, (obj, name)
+        (case,) = own[(obj, name)]
+        assert case.case_id == name, (obj, name)
+        assert case.method == spec["method"], (obj, name)
+        assert dict(case.args) == {"fit": name}, (obj, name)
+        assert case.tier == "fit" and case.portable is False, (obj, name)
+
+
+def test_configurations_are_plain_data_and_need_only_earlier_ones():
+    """Each configuration survives a JSON round trip and needs only earlier ones.
+
+    A configuration that names another (a warm start from the default fit, a fit to
+    the residuals of another model) comes after it in the table, so that no two need
+    each other; the driver makes what a configuration needs before it, whatever the
+    order of the selected cases.
+    """
+    table = cases.fit_configurations()
+    assert table
+    earlier: dict[str, list[str]] = {}
+    for (obj, name), spec in table.items():
+        text = json.dumps(spec, allow_nan=False)
+        assert json.loads(text) == spec, (obj, name)
+        assert spec["method"] in ("fit", "fit_copula", "fit_marginals"), (obj, name)
+        for dependency in cases.configuration_dependencies(spec):
+            assert dependency in earlier.get(obj, []), (obj, name, dependency)
+        earlier.setdefault(obj, []).append(name)
+
+
+def test_recorded_and_exempt_values_are_the_supported_methods():
+    """Decision 1: the recorded and the exempted values are ``_supported_methods``.
+
+    For each family and model, the values its fit configurations record and those
+    ``EXEMPT_VALUES`` lists for the same callable are disjoint and together equal the
+    set the library declares, read in a child: fitting methods for the distribution
+    families, the modes of ``init`` for the time series models.  A family's fit is
+    passed ``method`` exactly when its signature takes it, and a configuration that
+    passes no ``method`` (or no ``init``) records the default of the signature.  The
+    convergence fields a configuration lists are fields of its class.
+    """
+    code = f"""
+import dataclasses
+import inspect
+
+from copulax.tests._snapshots.driver import resolve
+
+supported = {{}}
+parameters = {{}}
+fields = {{}}
+for obj, name in {VALUED_CALLABLES!r}.items():
+    target = resolve(obj)
+    supported[obj] = sorted(target._supported_methods)
+    signature = inspect.signature(getattr(target, name)).parameters
+    parameters[obj] = {{
+        option: signature[option].default
+        for option in ("method", "init")
+        if option in signature
+    }}
+    if obj.startswith("timeseries."):
+        fields[obj] = [field.name for field in dataclasses.fields(target)]
+result = {{"supported": supported, "parameters": parameters, "fields": fields}}
+"""
+    result = run_isolated(code, x64=True, timeout=600.0)
+    table = cases.fit_configurations()
+    for obj, name in VALUED_CALLABLES.items():
+        own = [
+            spec
+            for (owner, _), spec in table.items()
+            if owner == obj and spec["method"] == name
+        ]
+        recorded = {spec["value"] for spec in own if "value" in spec}
+        exempt = {
+            value
+            for (owner, callable_name, value) in cases.EXEMPT_VALUES
+            if owner == obj and callable_name == name
+        }
+        assert not recorded & exempt, obj
+        assert recorded | exempt == set(result["supported"][obj]), obj
+        option = "init" if obj.startswith("timeseries.") else "method"
+        takes = option in result["parameters"][obj]
+        for spec in own:
+            passed = dict(spec.get("kwargs", {}))
+            if option == "method":
+                # Decision 4: passed exactly where the signature takes it.
+                assert (option in passed) == takes, (obj, spec["value"])
+            else:
+                assert takes, obj
+            if option in passed:
+                assert passed[option] == spec["value"], (obj, spec["value"])
+            elif takes:
+                assert spec["value"] == result["parameters"][obj][option], obj
+            for field in spec.get("convergence", []):
+                assert field in result["fields"][obj], (obj, field)
+
+
+def test_exempt_values_name_public_callables():
+    """Every key of ``EXEMPT_VALUES`` names an object that resolves and a public
+    callable of it, and carries a reason."""
+    for (obj, name, value), reason in cases.EXEMPT_VALUES.items():
+        assert isinstance(value, str) and value, (obj, name)
+        assert isinstance(reason, str) and reason, (obj, name, value)
+    pairs = sorted({(obj, name) for obj, name, _ in cases.EXEMPT_VALUES})
+    assert pairs
+    code = f"""
+from copulax.tests._snapshots.driver import resolve
+
+problems = []
+for obj, name in {pairs!r}:
+    try:
+        member = getattr(resolve(obj), name, None)
+    except (ImportError, AttributeError) as error:
+        problems.append(f"{{obj}} does not resolve: {{error}}")
+        continue
+    if name.startswith("_") or not callable(member):
+        problems.append(f"{{obj}}.{{name}} is not a public callable")
+result = {{"problems": problems}}
+"""
+    assert run_isolated(code, x64=True, timeout=600.0) == {"problems": []}
+
+
+def test_fit_inputs_are_drawn_once_from_their_samplers():
+    """Every data set of a fit has a recipe of its own, of the sizes of decision 5.
+
+    The univariate samples are drawn from ``p1``, the multivariate and copula ones at
+    each dimension of the evaluation tier, all of ``FIT_SAMPLE_SIZE`` observations
+    with a key of their own.  The two univariate helpers draw the samples of their
+    families under their own names with the families' own recipes, so that their
+    data are the families' data; the batch helper stacks the two as its columns.
+    """
+    recipes = cases.input_recipes()
+    samples = {
+        name: recipe for name, recipe in recipes.items() if recipe["build"] == "sample"
+    }
+    assert samples
+    for name, recipe in samples.items():
+        assert recipe["size"] == cases.FIT_SAMPLE_SIZE, name
+        assert recipe["method"] in ("rvs", "copula_rvs"), name
+        assert isinstance(recipe["seed"], int), name
+        assert recipe["params"] in recipes, name
+    for family in cases.UNIVARIATE_FAMILIES:
+        recipe = samples[f"univariate.{family}/sample/p1"]
+        assert recipe["params"] == f"univariate.{family}/params/p1"
+    for family in cases.MULTIVARIATE_FAMILIES:
+        for dim in cases.MULTIVARIATE_DIMENSIONS:
+            obj = f"multivariate.{family}"
+            assert samples[f"{obj}/sample/d{dim}"]["params"] == f"{obj}/params/d{dim}"
+    for copula in cases.COPULA_FIT_METHODS:
+        obj = f"copulas.{copula}"
+        for dim in cases.COPULA_DIMENSIONS[copula]:
+            assert samples[f"{obj}/sample/x/d{dim}"]["method"] == "rvs"
+            assert samples[f"{obj}/sample/u/d{dim}"]["method"] == "copula_rvs"
+    for function in ("univariate_fitter", "batch_univariate_fitter"):
+        obj = f"univariate.{function}"
+        for family in cases.FITTER_FAMILIES:
+            own = f"univariate.{family}"
+            for name in ("params/p0", "params/p1", "sample/p1"):
+                mine = dict(recipes[f"{obj}/{family}/{name}"])
+                theirs = dict(recipes[f"{own}/{name}"])
+                for field in ("of", "params"):
+                    if field in mine:
+                        moved = str(theirs[field]).removeprefix(f"{own}/")
+                        assert mine[field] == f"{obj}/{family}/{moved}", (obj, name)
+                        mine[field] = theirs[field]
+                assert mine == theirs, (obj, family, name)
+    assert recipes["univariate.batch_univariate_fitter/columns"] == {
+        "build": "columns",
+        "of": [
+            f"univariate.batch_univariate_fitter/{family}/sample/p1"
+            for family in cases.FITTER_FAMILIES
+        ],
+    }
+
+
+def test_driver_makes_each_fit_once_and_passes_on_its_failure():
+    """In a child: one fit for many cases, on a stand-in model that barely computes.
+
+    No library fit runs.  A module registered in the child as ``copulax.standin``
+    holds a model whose ``fit`` counts its calls, warns, and raises for one init
+    mode; the child's case list and configuration table are replaced by a few of
+    each.  Each configuration is made once per child, only when a selected case
+    needs it, and after the configurations it needs (a warm start from another
+    fit's parameters); the fit case records the parameters, the log-likelihood and
+    the convergence fields; a case of a method calls the fitted object; a
+    configuration that raises makes every case that needs it raise the same
+    exception; the seconds and warnings of a fit are counted on its own case, or on
+    the first case that needs it when its own is not selected; a terminal state is
+    recorded field by field; and a case that names a configuration its object does
+    not have fails the child instead of being recorded.
+    """
+    code = """
+import sys
+import types
+import warnings
+
+import jax.numpy as jnp
+import numpy as np
+
+from copulax._src.timeseries._variance._garch_base import GARCHTerminalState
+from copulax.tests._snapshots import cases, driver
+
+calls = []
+
+
+class Fitted:
+    def __init__(self, scale):
+        self.params = {"scale": jnp.asarray(scale)}
+        self.converged = jnp.asarray(True)
+
+    def loglikelihood(self, x):
+        return -jnp.sum(x * x) / self.params["scale"]
+
+    def twice(self, x):
+        return 2.0 * x * self.params["scale"]
+
+    def state(self):
+        return GARCHTerminalState(
+            eps_sq_lags=jnp.asarray([1.5]), var_lags=jnp.asarray([2.5])
+        )
+
+
+class Model:
+    def __init__(self, offset=0.0):
+        self.offset = offset
+
+    def fit(self, x, *, init="analytical", init_params=None):
+        calls.append(init)
+        if init == "fail":
+            raise ValueError("a stand-in failure")
+        warnings.warn("a stand-in warning", RuntimeWarning)
+        if init_params is None:
+            return Fitted(2.0 + self.offset)
+        return Fitted(float(init_params["scale"]) + 1.0)
+
+    def twice(self, x):
+        raise AssertionError("called on the class")
+
+    def state(self):
+        raise AssertionError("called on the class")
+
+
+standin = types.ModuleType("copulax.standin")
+standin.Model = Model
+sys.modules["copulax.standin"] = standin
+
+obj = "standin.Model"
+x = {"$input": "x"}
+table = {
+    (obj, "fit.analytical"): {
+        "model": {"kwargs": {"offset": 0.5}},
+        "method": "fit",
+        "value": "analytical",
+        "call": [x],
+        "kwargs": {},
+        "loglikelihood": "loglikelihood",
+        "convergence": ["converged"],
+    },
+    (obj, "fit.warm"): {
+        "model": {"kwargs": {"offset": 0.5}},
+        "method": "fit",
+        "value": "warm",
+        "call": [x],
+        "kwargs": {
+            "init": "warm",
+            "init_params": {"$fitted": "fit.analytical", "$attribute": "params"},
+        },
+        "loglikelihood": "loglikelihood",
+        "convergence": ["converged"],
+    },
+    (obj, "fit.fail"): {
+        "model": {"kwargs": {}},
+        "method": "fit",
+        "value": "fail",
+        "call": [x],
+        "kwargs": {"init": "fail"},
+        "loglikelihood": "loglikelihood",
+    },
+}
+
+
+def case(case_id, method, **args):
+    return cases.Case(obj, case_id, method, "fit", False, args)
+
+
+case_list = (
+    case("fit.analytical", "fit", fit="fit.analytical"),
+    case("twice", "twice", fitted="fit.analytical", call=[x]),
+    case("state", "state", fitted="fit.analytical"),
+    case("fit.warm", "fit", fit="fit.warm"),
+    case("fit.fail", "fit", fit="fit.fail"),
+    case("twice/fail", "twice", fitted="fit.fail", call=[x]),
+)
+cases.fit_configurations = lambda: dict(table)
+cases.all_cases = lambda include_dropped=False: case_list
+inputs = {f"{obj}/x": np.array([1.0, 2.0, 3.0])}
+
+
+def summary(report):
+    outputs = report.outputs
+    made = report.configuration_seconds
+    carried = None
+    if "fit.analytical" in report.seconds:
+        carried = report.seconds["fit.analytical"] >= made["fit.analytical"]
+    return {
+        "outputs": {key: np.asarray(value).tolist() for key, value in outputs.items()},
+        "errors": report.errors,
+        "warnings": report.warnings,
+        "cases": sorted(report.seconds),
+        "configurations": sorted(made),
+        "carried": carried,
+    }
+
+
+result = {}
+report = driver.run_cases(obj, "fit", inputs)
+result["all"] = summary(report)
+result["all calls"] = list(calls)
+calls.clear()
+report = driver.run_cases(obj, "fit", inputs, case_ids=["twice"])
+result["twice"] = summary(report)
+result["twice calls"] = list(calls)
+calls.clear()
+report = driver.run_cases(obj, "fit", inputs, case_ids=["fit.warm"])
+result["warm"] = summary(report)
+result["warm calls"] = list(calls)
+cases.all_cases = lambda include_dropped=False: case_list + (
+    case("unknown", "twice", fitted="fit.unknown"),
+)
+try:
+    driver.run_cases(obj, "fit", inputs, case_ids=["unknown"])
+except KeyError as error:
+    result["unknown"] = type(error).__name__
+"""
+    result = run_isolated(code, x64=True, timeout=600.0)
+    warning = [["RuntimeWarning", "a stand-in warning", 1]]
+    assert result["all calls"] == ["analytical", "warm", "fail"]
+    assert result["all"]["outputs"] == {
+        "fit.analytical/params.scale": 2.5,
+        "fit.analytical/loglikelihood": -14.0 / 2.5,
+        "fit.analytical/convergence.converged": True,
+        "twice/value": [5.0, 10.0, 15.0],
+        "state/eps_sq_lags": [1.5],
+        "state/var_lags": [2.5],
+        "fit.warm/params.scale": 3.5,
+        "fit.warm/loglikelihood": -14.0 / 3.5,
+        "fit.warm/convergence.converged": True,
+        "fit.fail/__error__": "ValueError",
+        "twice/fail/__error__": "ValueError",
+    }
+    assert result["all"]["errors"] == {
+        "fit.fail": ["ValueError", "a stand-in failure"],
+        "twice/fail": ["ValueError", "a stand-in failure"],
+    }
+    assert result["all"]["warnings"] == {"fit.analytical": warning, "fit.warm": warning}
+    assert result["all"]["cases"] == sorted(
+        ["fit.analytical", "twice", "state", "fit.warm", "fit.fail", "twice/fail"]
+    )
+    assert result["all"]["configurations"] == ["fit.analytical", "fit.fail", "fit.warm"]
+    assert result["all"]["carried"] is True
+    assert result["twice calls"] == ["analytical"]
+    assert result["twice"]["outputs"] == {"twice/value": [5.0, 10.0, 15.0]}
+    assert result["twice"]["warnings"] == {"twice": warning}
+    assert result["twice"]["configurations"] == ["fit.analytical"]
+    assert result["warm calls"] == ["analytical", "warm"]
+    assert sorted(result["warm"]["outputs"]) == [
+        "fit.warm/convergence.converged",
+        "fit.warm/loglikelihood",
+        "fit.warm/params.scale",
+    ]
+    assert result["warm"]["warnings"] == {
+        "fit.warm": [["RuntimeWarning", "a stand-in warning", 2]]
+    }
+    assert result["warm"]["configurations"] == ["fit.analytical", "fit.warm"]
+    assert result["unknown"] == "KeyError"
 
 
 def test_driver_records_library_behaviour_but_not_its_own_mistakes():
@@ -661,6 +1120,55 @@ def test_summary_refusals_in_both_directions():
     )
 
 
+def test_nothing_compared_refusal():
+    """A check whose every selected case is skipped compares nothing and is refused.
+
+    Refused only when cases are selected and none is compared; the reason names the
+    mode with the reason for it and the way these cases are compared.
+    """
+    line = "mode: close (auto: jax 0.10.2 -> 0.11.0)"
+    assert nothing_compared_refusal(0, 0, line) is None
+    assert nothing_compared_refusal(5, 2, line) is None
+    assert nothing_compared_refusal(5, 5, "mode: exact (requested)") is None
+    assert nothing_compared_refusal(5, 0, line) == (
+        "the check compares nothing: all 5 selected cases are non-portable, and "
+        "close mode compares none of them (mode: close (auto: jax 0.10.2 -> 0.11.0)); "
+        "non-portable cases are compared with --mode exact in the environment that "
+        "recorded them"
+    )
+    assert nothing_compared_refusal(1, 0, line).startswith(
+        "the check compares nothing: the one selected case is non-portable, and "
+    )
+
+
+def test_check_that_compares_nothing_exits_with_2(tmp_path, capsys):
+    """End to end, without a child: a close check of non-portable cases only.
+
+    The store holds the outputs of one non-portable case of the evaluation tier,
+    written by hand.  ``check`` refuses before any child starts, the command line
+    answers with exit code 2, and the root is left as it was.
+    """
+    root = tmp_path / "store"
+    case = next(
+        case
+        for case in cases.all_cases()
+        if case.obj == "univariate.uniform" and case.case_id == "rvs/p0"
+    )
+    assert case.portable is False
+    write_outputs(root, "float64", case.obj, {f"{case.case_id}/value": np.zeros(16)})
+    write_manifest(root, current_fingerprint(), _flags())
+    before = _files(root)
+    capsys.readouterr()
+    base = ["--precision", "float64", "--tier", "eval", "--root", str(root)]
+    only = ["--only", f"{case.obj}/{case.case_id}"]
+    assert main(["check", *base, *only, "--mode", "close"]) == 2
+    errors = capsys.readouterr().err
+    assert "the check compares nothing: the one selected case is non-portable" in errors
+    assert "(mode: close (requested))" in errors
+    assert "--mode exact in the environment that recorded them" in errors
+    assert _files(root) == before
+
+
 def test_prune_plan():
     """Stale keys are those whose case is gone; an object with none left goes."""
     stored = {
@@ -707,7 +1215,8 @@ def test_select_cases():
         "gamma/bias=True",
         "gamma/bias=False",
     ]
-    assert select_cases(every, tier="fit", only=None) == []
+    fit = select_cases(every, tier="fit", only=None)
+    assert fit and fit == [case for case in every if case.tier == "fit"]
     assert select_cases(every, tier="all", only=None) == list(every)
     assert select_cases(every, tier="eval", only="kurtosis/gamma/fisher=False") == [
         case
@@ -937,6 +1446,7 @@ def test_timings_file_holds_the_seconds_of_every_case(recorded, tmp_path):
     )
     assert all(seconds > 0.0 for seconds in run["case_seconds"].values())
     assert run["child_seconds"] >= sum(run["case_seconds"].values())
+    assert run["configuration_seconds"] == {}
     assert run["failed"] is False
     assert run["peak_bytes"] != 0
     assert content["wall_seconds"] >= run["child_seconds"]
@@ -1105,7 +1615,7 @@ def test_snapshot_error_is_a_runtime_error():
     """Every refusal has one type, which ``main`` answers with exit code 2."""
     assert issubclass(SnapshotError, RuntimeError)
     with pytest.raises(SnapshotError, match="nothing selected"):
-        check(precision="float64", tier="fit", root=Path("unused"))
+        check(precision="float64", tier="fit", root=Path("unused"), only="no such")
 
 
 # ---------------------------------------------------------------------------
@@ -1114,6 +1624,12 @@ def test_snapshot_error_is_a_runtime_error():
 
 #: The precisions recorded under ``DATA``: both.
 RECORDED_PRECISIONS: tuple[str, ...] = PRECISIONS
+
+#: The tiers recorded under ``DATA`` in each precision.
+RECORDED_TIERS: dict[str, tuple[str, ...]] = {
+    "float64": ("eval",),
+    "float32": ("eval",),
+}
 
 
 def _recorded_outputs(precision: str) -> dict[str, dict[str, np.ndarray]]:
@@ -1124,6 +1640,27 @@ def _recorded_outputs(precision: str) -> dict[str, dict[str, np.ndarray]]:
     }
 
 
+def _recorded_entries(
+    table: dict[tuple[str, str, str], str], precision: str
+) -> dict[tuple[str, str, str], str]:
+    """Return the entries of a table for the cases of the tiers recorded in a
+    precision."""
+    tier_of = {(case.obj, case.case_id): case.tier for case in cases.all_cases()}
+    return {
+        key: value
+        for key, value in table.items()
+        if key[0] == precision
+        and tier_of.get((key[1], key[2])) in RECORDED_TIERS[precision]
+    }
+
+
+def test_recorded_tiers_are_tiers_of_the_recorded_precisions():
+    """Every precision recorded has its tiers, each a tier of the case list."""
+    assert set(RECORDED_TIERS) == set(RECORDED_PRECISIONS)
+    for tiers in RECORDED_TIERS.values():
+        assert tiers and set(tiers) <= set(cases.TIERS)
+
+
 def test_recorded_store_is_sound():
     """The store under ``DATA`` has a manifest, and every array matches it."""
     assert read_manifest(DATA)["entries"]
@@ -1132,23 +1669,29 @@ def test_recorded_store_is_sound():
 
 @pytest.mark.parametrize("precision", RECORDED_PRECISIONS)
 def test_recorded_store_holds_every_case_once(precision):
-    """Every case has outputs in the precision, no other case has, flags agree."""
+    """Every case of the recorded tiers has outputs in the precision, no other case
+    has, flags agree."""
     entries = read_manifest(DATA)["entries"]
-    flags = _flags()
+    flags = _flags(RECORDED_TIERS[precision])
     stored = set()
     for obj, outputs in _recorded_outputs(precision).items():
         for key in outputs:
             case = f"{obj}/{case_of(key)}"
             stored.add(case)
+            assert case in flags, key
             assert entries[f"{precision}/{obj}/{key}"]["portable"] is flags[case], key
     assert stored == set(flags)
 
 
 def test_recorded_inputs_are_those_the_cases_read():
-    """The inputs are float64 or names of distributions, each read by some case."""
+    """The inputs are float64 or names of distributions, each read by some case of a
+    recorded tier, and every input those cases read is stored."""
     inputs = read_inputs(DATA)
     recipes = cases.input_recipes()
-    needed = cases.required_inputs(cases.all_cases())
+    tiers = {tier for recorded in RECORDED_TIERS.values() for tier in recorded}
+    needed = cases.required_inputs(
+        [case for case in cases.all_cases() if case.tier in tiers]
+    )
     for name, array in inputs.items():
         assert cases.input_group(name, recipes) in needed, name
         if name.endswith("/dist"):
@@ -1205,11 +1748,8 @@ def test_recorded_errors_and_dtypes_are_those_listed(precision):
                 dtypes.setdefault((precision, obj, case_id), set()).add(
                     array.dtype.name
                 )
-    assert errors == {
-        key: name for key, name in cases.EXPECTED_ERRORS.items() if key[0] == precision
-    }
+    assert errors == _recorded_entries(cases.EXPECTED_ERRORS, precision)
     assert dtypes == {
         key: {name}
-        for key, name in cases.EXPECTED_DTYPES.items()
-        if key[0] == precision
+        for key, name in _recorded_entries(cases.EXPECTED_DTYPES, precision).items()
     }

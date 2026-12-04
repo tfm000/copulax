@@ -26,8 +26,20 @@ that calls the public method and sums its result.  Only the library call and
 :func:`jax.block_until_ready` stand inside the ``try`` that turns an exception into the
 ``__error__`` output; building the arguments and converting the results stand outside
 it, so that a mistake of the driver fails the child instead of being recorded.
+
+A case of the fit tier needs one or more fit configurations
+(:func:`~copulax.tests._snapshots.cases.fit_configurations`).  Before the first case
+runs, every configuration the selected cases need is looked up and its arguments are
+built, outside every ``try``.  A configuration is made, at most once per child, inside
+the ``try`` of the first case that needs it, after the configurations it needs: the
+seconds and the warnings of a fit therefore count on its own case, or on the first
+selected case that needs it when its own is not selected.  The exception of a fit is
+kept and raised again in every case that needs it.  A case of the fit tier also waits
+for the host callbacks of JAX (:func:`jax.effects_barrier`), through which the fits of
+the time series models warn, before its ``try`` ends.
 """
 
+import dataclasses
 import importlib
 import sys
 import time
@@ -313,6 +325,36 @@ def _build(
         from copulax.tests._timeseries_helpers import series
 
         return {group: _float64(series(str(recipe["name"])), group)}
+    if build == "sample":
+        target = resolve(str(recipe["obj"]))
+        sampler = getattr(target, str(recipe["method"]))
+        params = _params_tree(str(recipe["params"]), available)
+        draws = np.asarray(
+            sampler(
+                size=int(recipe["size"]),
+                params=params,
+                key=jax.random.PRNGKey(int(recipe["seed"])),
+            )
+        )
+        if draws.dtype != np.float64:
+            raise TypeError(f"{group}: the draws have dtype {draws.dtype}, not float64")
+        if not np.all(np.isfinite(draws)):
+            raise ValueError(
+                f"{group}: {int(np.sum(~np.isfinite(draws)))} of the {draws.size} "
+                f"draws of {recipe['obj']}.{recipe['method']} are not finite"
+            )
+        return {group: draws}
+    if build == "columns":
+        columns = [np.asarray(available[str(name)]) for name in list(recipe["of"])]
+        if (
+            any(column.ndim != 1 for column in columns)
+            or len({column.shape for column in columns}) != 1
+        ):
+            raise ValueError(
+                f"{group}: the columns must be one-dimensional and of one length, not "
+                f"{[column.shape for column in columns]}"
+            )
+        return {group: _float64(np.stack(columns, axis=1), group)}
     raise ValueError(f"{group}: unknown recipe {build!r}")
 
 
@@ -384,6 +426,11 @@ class RunReport:
         The floating outputs of each case whose dtype is not the working precision
         (float64 when ``jax_enable_x64`` is set, float32 otherwise): their dtype
         names, by output name.
+    configuration_seconds : dict of str to float
+        The seconds of making each fit configuration, compilation included: the
+        construction of the model, the fit and its waiting, without the
+        configurations it needs.  They are also counted in the seconds of the case
+        that made the configuration.
     """
 
     outputs: dict[str, np.ndarray] = field(default_factory=dict)
@@ -392,6 +439,7 @@ class RunReport:
     warnings: dict[str, list[tuple[str, str, int]]] = field(default_factory=dict)
     reprs: dict[str, dict[str, str]] = field(default_factory=dict)
     off_precision: dict[str, dict[str, str]] = field(default_factory=dict)
+    configuration_seconds: dict[str, float] = field(default_factory=dict)
 
 
 def _function(path: str) -> Callable:
@@ -403,8 +451,61 @@ def _function(path: str) -> Callable:
     return function
 
 
+@dataclass(frozen=True)
+class _Deferred:
+    """A ``$fitted`` item: a fitted object, or what is taken from it, once it exists.
+
+    Attributes
+    ----------
+    name : str
+        The fit configuration whose fitted object the item names.
+    attribute : str or None
+        The attribute taken from the fitted object, if any.
+    method : str or None
+        The method of the fitted object called, if any.
+    call : tuple
+        The positional arguments of that method, already built.
+    output : str or None
+        The entry taken from the mapping the method returns, if any.
+    """
+
+    name: str
+    attribute: str | None
+    method: str | None
+    call: tuple
+    output: str | None
+
+
+#: The fields a ``$fitted`` item may hold.
+_FITTED_FIELDS = frozenset({"$fitted", "$attribute", "$method", "$call", "$output"})
+
+
+def _deferred(item: Mapping, obj: str, inputs: Mapping[str, np.ndarray]) -> _Deferred:
+    """Build a ``$fitted`` item, refusing a combination of fields it cannot have."""
+    unknown = set(item) - _FITTED_FIELDS
+    if unknown:
+        raise ValueError(f"unknown fields {sorted(unknown)} in {item!r}")
+    if "$attribute" in item and "$method" in item:
+        raise ValueError(f"{item!r}: an attribute or a method, not both")
+    if ("$call" in item or "$output" in item) and "$method" not in item:
+        raise ValueError(f"{item!r}: '$call' and '$output' need '$method'")
+    return _Deferred(
+        name=str(item["$fitted"]),
+        attribute=None if "$attribute" not in item else str(item["$attribute"]),
+        method=None if "$method" not in item else str(item["$method"]),
+        call=tuple(
+            _evaluate(element, obj, inputs) for element in item.get("$call", [])
+        ),
+        output=None if "$output" not in item else str(item["$output"]),
+    )
+
+
 def _evaluate(item: object, obj: str, inputs: Mapping[str, np.ndarray]) -> object:
-    """Turn an item of a case's arguments into the value passed to the library."""
+    """Turn an item of a case's arguments into the value passed to the library.
+
+    A ``$fitted`` item becomes a :class:`_Deferred`, which :func:`_resolve` replaces
+    inside the call that the case records.
+    """
     if isinstance(item, Mapping):
         if "$input" in item:
             unknown = set(item) - {"$input", "$take"}
@@ -416,6 +517,8 @@ def _evaluate(item: object, obj: str, inputs: Mapping[str, np.ndarray]) -> objec
             if "$take" in item:
                 array = array[list(item["$take"])]
             return jnp.asarray(array)
+        if "$fitted" in item:
+            return _deferred(item, obj, inputs)
         if len(item) != 1:
             raise ValueError(f"not an argument item: {item!r}")
         if "$params" in item:
@@ -432,6 +535,218 @@ def _evaluate(item: object, obj: str, inputs: Mapping[str, np.ndarray]) -> objec
     if item is None or isinstance(item, bool | int | float | str):
         return item
     raise TypeError(f"not an argument item: {item!r}")
+
+
+def _has_deferred(value: object) -> bool:
+    """Whether built arguments hold a :class:`_Deferred` anywhere."""
+    if isinstance(value, _Deferred):
+        return True
+    if isinstance(value, tuple | list):
+        return any(_has_deferred(element) for element in value)
+    if isinstance(value, dict):
+        return any(_has_deferred(element) for element in value.values())
+    return False
+
+
+class _Fits:
+    """The fit configurations of one object in one child, each made at most once.
+
+    The constructor looks up every configuration the selected cases need and builds
+    its arguments; both stand outside every ``try``, so that a configuration the
+    table does not have, or an argument that cannot be built, fails the child.
+    :meth:`get` makes a configuration when it is first asked for, inside the ``try``
+    of the case that asks, and keeps its fitted object or its exception.
+
+    Parameters
+    ----------
+    obj : str
+        The object of the cases.
+    target : object
+        The public object ``obj`` stands for.
+    inputs : Mapping of str to numpy.ndarray
+        The stored inputs.
+    names : sequence of str
+        The configurations the selected cases name.
+
+    Raises
+    ------
+    KeyError
+        If a configuration named or needed is not one of ``obj``.
+    ValueError
+        If a configuration holds a key, a model field or a log-likelihood form that
+        is not known.
+    TypeError
+        If the method that fits is not a public callable of its owner.
+    """
+
+    _FIELDS = frozenset(
+        {"model", "method", "value", "call", "kwargs", "loglikelihood", "convergence"}
+    )
+    _FORMS = ("loglikelihood", "copula_logpdf", "marginals")
+
+    def __init__(
+        self,
+        obj: str,
+        target: object,
+        inputs: Mapping[str, np.ndarray],
+        names: Sequence[str],
+    ) -> None:
+        self._obj = obj
+        self._target = target
+        self._specs: dict[str, Mapping[str, object]] = {}
+        self._built: dict[str, tuple[object, dict | None, str, list, dict]] = {}
+        self._made: dict[str, object] = {}
+        self._arguments: dict[str, list] = {}
+        self._failed: dict[str, Exception] = {}
+        self.seconds: dict[str, float] = {}
+        if not names:
+            return
+        table = snapshot_cases.fit_configurations()
+        for name in snapshot_cases.needed_configurations(obj, names, table):
+            spec = table[(obj, name)]
+            self._specs[name] = spec
+            self._built[name] = self._build(name, spec, inputs)
+
+    def _build(
+        self, name: str, spec: Mapping[str, object], inputs: Mapping[str, np.ndarray]
+    ) -> tuple[object, dict | None, str, list, dict]:
+        """Build the arguments of one configuration and check what it calls."""
+        where = f"{self._obj}: configuration {name!r}"
+        unknown = set(spec) - self._FIELDS
+        if unknown:
+            raise ValueError(f"{where}: unknown keys {sorted(unknown)}")
+        if "loglikelihood" in spec and spec["loglikelihood"] not in self._FORMS:
+            raise ValueError(f"{where}: unknown form {spec['loglikelihood']!r}")
+        owner: object = self._target
+        constructor: dict | None = None
+        if "model" in spec:
+            model = dict(spec["model"])
+            unknown = set(model) - {"object", "kwargs"}
+            if unknown:
+                raise ValueError(f"{where}: unknown model fields {sorted(unknown)}")
+            if "object" in model:
+                owner = resolve(str(model["object"]))
+            constructor = {
+                key: _evaluate(value, self._obj, inputs)
+                for key, value in dict(model.get("kwargs", {})).items()
+            }
+        method = str(spec["method"])
+        if method.startswith("_") or not callable(getattr(owner, method, None)):
+            raise TypeError(f"{where}: {method!r} is not a public callable")
+        positional = [_evaluate(item, self._obj, inputs) for item in spec["call"]]
+        keywords = {
+            key: _evaluate(value, self._obj, inputs)
+            for key, value in dict(spec.get("kwargs", {})).items()
+        }
+        return owner, constructor, method, positional, keywords
+
+    def get(self, name: str) -> object:
+        """Return the fitted object of a configuration, making it first if needed.
+
+        The configurations it needs are made first, each timed on its own.  Raises
+        again the exception of a configuration that raised, or of one it needs.
+        """
+        if name in self._failed:
+            raise self._failed[name]
+        if name in self._made:
+            return self._made[name]
+        try:
+            for dependency in snapshot_cases.configuration_dependencies(
+                self._specs[name]
+            ):
+                self.get(dependency)
+        except Exception as error:
+            self._failed[name] = error
+            raise
+        owner, constructor, method, positional, keywords = self._built[name]
+        start = time.perf_counter()
+        try:
+            arguments = _resolve(positional, self)
+            if constructor is not None:
+                owner = owner(**_resolve(constructor, self))
+            fitted = getattr(owner, method)(*arguments, **_resolve(keywords, self))
+            jax.block_until_ready(fitted)
+            jax.effects_barrier()
+        except Exception as error:
+            self._failed[name] = error
+            raise
+        finally:
+            self.seconds[name] = time.perf_counter() - start
+        self._made[name] = fitted
+        self._arguments[name] = arguments
+        return fitted
+
+    def outputs_call(self, name: str) -> Callable[[], dict]:
+        """Return the call of the fit case of a configuration.
+
+        The call makes the configuration if needed and returns the fitted parameters,
+        the log-likelihood of the data in the form the configuration names, and the
+        convergence fields it lists.
+
+        Raises
+        ------
+        ValueError
+            If the configuration names no log-likelihood form.
+        """
+        spec = self._specs[name]
+        if "loglikelihood" not in spec:
+            raise ValueError(
+                f"{self._obj}: configuration {name!r} has no log-likelihood form, so "
+                "it cannot have a case of its own"
+            )
+        form = spec["loglikelihood"]
+        fields = [str(field_name) for field_name in spec.get("convergence", [])]
+        owner = self._built[name][0]
+
+        def call() -> dict:
+            """Make the fit if needed and return what its case records."""
+            fitted = self.get(name)
+            data = self._arguments[name][0]
+            result: dict[str, object]
+            if form == "loglikelihood":
+                result = {
+                    "params": fitted.params,
+                    "loglikelihood": fitted.loglikelihood(data),
+                }
+            elif form == "copula_logpdf":
+                result = {
+                    "params": fitted,
+                    "loglikelihood": jnp.sum(owner.copula_logpdf(data, params=fitted)),
+                }
+            else:
+                result = {
+                    "params": fitted,
+                    "loglikelihood": tuple(
+                        dist.loglikelihood(data[:, index], params=params)
+                        for index, (dist, params) in enumerate(fitted["marginals"])
+                    ),
+                }
+            if fields:
+                result["convergence"] = {
+                    field_name: getattr(fitted, field_name) for field_name in fields
+                }
+            return result
+
+        return call
+
+
+def _resolve(value: object, fits: _Fits) -> object:
+    """Replace every :class:`_Deferred` in built arguments by what it names."""
+    if isinstance(value, _Deferred):
+        fitted = fits.get(value.name)
+        if value.attribute is not None:
+            return getattr(fitted, value.attribute)
+        if value.method is not None:
+            result = getattr(fitted, value.method)(*_resolve(value.call, fits))
+            return result if value.output is None else result[value.output]
+        return fitted
+    if isinstance(value, tuple):
+        return tuple(_resolve(element, fits) for element in value)
+    if isinstance(value, list):
+        return [_resolve(element, fits) for element in value]
+    if isinstance(value, dict):
+        return {key: _resolve(element, fits) for key, element in value.items()}
+    return value
 
 
 def _prepare_scaler(
@@ -464,23 +779,55 @@ def _prepare_scaler(
 
 
 def _prepare(
-    target: object, case: Case, inputs: Mapping[str, np.ndarray]
+    target: object, case: Case, inputs: Mapping[str, np.ndarray], fits: _Fits
 ) -> Callable[[], object]:
     """Build the arguments of a case and return the call that the case records."""
     args = case.args
+    where = f"{case.obj}/{case.case_id}"
     if "scaler" in args:
         return _prepare_scaler(target, case, inputs)
-    unknown = set(args) - {"call", "kwargs", "grad"}
+    if "fit" in args:
+        if set(args) != {"fit"}:
+            raise ValueError(f"{where}: a fit case has the one argument 'fit'")
+        return fits.outputs_call(str(args["fit"]))
+    unknown = set(args) - {"call", "kwargs", "grad", "fitted"}
     if unknown:
-        raise ValueError(f"{case.obj}/{case.case_id}: unknown arguments {unknown}")
-    function = target if case.method == "__call__" else getattr(target, case.method)
-    if not callable(function):
-        raise TypeError(f"{case.obj}.{case.method} is not callable")
+        raise ValueError(f"{where}: unknown arguments {unknown}")
+    if "fitted" in args:
+        # The method is called on the fitted object, and the class must have it.
+        function = getattr(target, case.method, None)
+        if case.method.startswith("_") or not callable(function):
+            raise TypeError(f"{case.obj}.{case.method} is not a public callable")
+    else:
+        function = target if case.method == "__call__" else getattr(target, case.method)
+        if not callable(function):
+            raise TypeError(f"{case.obj}.{case.method} is not callable")
     positional = [_evaluate(item, case.obj, inputs) for item in args.get("call", [])]
     keywords = {
         name: _evaluate(item, case.obj, inputs)
         for name, item in dict(args.get("kwargs", {})).items()
     }
+    deferred = _has_deferred(positional) or _has_deferred(keywords)
+    if ("fitted" in args or deferred) and "grad" in args:
+        raise ValueError(f"{where}: a gradient is not taken through a fitted object")
+    if "fitted" in args:
+        configuration = str(args["fitted"])
+        method = case.method
+
+        def call_fitted() -> object:
+            """Call the method on the fitted object of the configuration."""
+            fitted = fits.get(configuration)
+            return getattr(fitted, method)(
+                *_resolve(positional, fits),
+                **_resolve(keywords, fits),
+            )
+
+        return call_fitted
+    if deferred:
+        return lambda: function(
+            *_resolve(positional, fits),
+            **_resolve(keywords, fits),
+        )
     if "grad" not in args:
         return lambda: function(*positional, **keywords)
 
@@ -517,10 +864,11 @@ def _flatten(result: object) -> tuple[dict[str, np.ndarray], dict[str, str]]:
 
     A mapping gives one output per leaf, named by its path joined with ``.``; a tuple
     or a list gives ``0``, ``1``, ...; a lone array is ``value``.  A fitted DataScaler
-    gives its ``offset`` and ``scale``.  An array of JAX or NumPy keeps its dtype; a
-    Python ``bool``, ``int`` or ``float``, which has no precision of its own, takes
-    the working one through ``jnp.asarray``; a string is stored as it is; anything
-    else, an empty container included, is stored as the string of its ``repr``.
+    gives its ``offset`` and ``scale``, and the terminal state of a time series model
+    each of its fields, by name.  An array of JAX or NumPy keeps its dtype; a Python
+    ``bool``, ``int`` or ``float``, which has no precision of its own, takes the
+    working one through ``jnp.asarray``; a string is stored as it is; anything else,
+    an empty container included, is stored as the string of its ``repr``.
 
     Returns
     -------
@@ -531,6 +879,10 @@ def _flatten(result: object) -> tuple[dict[str, np.ndarray], dict[str, str]]:
     """
     preprocessing = sys.modules.get("copulax.preprocessing")
     scaler_type = getattr(preprocessing, "DataScaler", None)
+    # The marker base of every terminal state; it is not exported, and it is loaded
+    # whenever a time series model is.
+    timeseries_base = sys.modules.get("copulax._src.timeseries._base")
+    terminal_type = getattr(timeseries_base, "TerminalState", None)
     outputs: dict[str, np.ndarray] = {}
     reprs: dict[str, str] = {}
 
@@ -551,6 +903,14 @@ def _flatten(result: object) -> tuple[dict[str, np.ndarray], dict[str, str]]:
         """Store every leaf below ``value``, its path extending ``path``."""
         if scaler_type is not None and isinstance(value, scaler_type):
             walk({"offset": value.offset, "scale": value.scale}, path)
+        elif terminal_type is not None and isinstance(value, terminal_type):
+            walk(
+                {
+                    state_field.name: getattr(value, state_field.name)
+                    for state_field in dataclasses.fields(value)
+                },
+                path,
+            )
         elif isinstance(value, Mapping):
             if not value:
                 store_repr(path, value)
@@ -609,13 +969,14 @@ def run_cases(
     -------
     RunReport
         The outputs, the seconds per case, the exceptions, the warnings, the
-        outputs stored as their ``repr`` and the floating outputs outside the
-        working precision.
+        outputs stored as their ``repr``, the floating outputs outside the working
+        precision and the seconds of each fit configuration made.
 
     Raises
     ------
     KeyError
-        If a requested case does not exist.
+        If a requested case does not exist, or a case names a fit configuration
+        that its object does not have.
     """
     selected = [
         case
@@ -632,13 +993,25 @@ def run_cases(
     target = resolve(obj)
     working = "float64" if jax.config.jax_enable_x64 else "float32"
     report = RunReport()
+    fits = _Fits(
+        obj,
+        target,
+        inputs,
+        [
+            name
+            for case in selected
+            for name in snapshot_cases.case_configurations(case)
+        ],
+    )
     for case in selected:
         start = time.perf_counter()
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            call = _prepare(target, case, inputs)
+            call = _prepare(target, case, inputs, fits)
             try:
                 result = jax.block_until_ready(call())
+                if case.tier == "fit":
+                    jax.effects_barrier()
             except Exception as error:
                 report.outputs[f"{case.case_id}/__error__"] = np.asarray(
                     type(error).__name__
@@ -657,6 +1030,7 @@ def run_cases(
         report.seconds[case.case_id] = time.perf_counter() - start
         if caught:
             report.warnings[case.case_id] = _count_warnings(caught)
+    report.configuration_seconds = dict(fits.seconds)
     return report
 
 
@@ -794,6 +1168,7 @@ def _child_run(request: Mapping[str, object]) -> dict[str, object]:
         },
         "off_precision": report.off_precision,
         "reprs": report.reprs,
+        "configuration_seconds": report.configuration_seconds,
         "n_cases": len(report.seconds),
         "n_outputs": len(report.outputs),
         "total_seconds": time.perf_counter() - start,

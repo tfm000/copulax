@@ -36,6 +36,14 @@ reads these keys:
 ``"scaler"`` and ``"x"``
     In a case of :class:`~copulax.preprocessing.DataScaler`: the keyword arguments of
     the constructor, and the data.
+``"fit"``
+    The only key of a fit case: the name of the fit configuration it runs (see Fits
+    below).  The case records every leaf of the fitted parameters under
+    ``params``, the log-likelihood of the data under them as ``loglikelihood``, and
+    the convergence fields of the fitted object under ``convergence``.
+``"fitted"``
+    In a case of a method of a fitted object: the name of the configuration whose
+    fitted object the method is called on, beside ``"call"`` and ``"kwargs"``.
 
 An item is a literal (a number, a string, a boolean or ``None``), a list of items,
 which is passed as a tuple, or a mapping with one of these keys:
@@ -51,14 +59,37 @@ which is passed as a tuple, or a mapping with one of these keys:
     Another public object, such as the distribution passed to ``ks_test``.
 ``{"$function": path}``
     A function named by its import path, such as ``"jax.numpy.arcsinh"``.
+``{"$fitted": name}``
+    The fitted object of the fit configuration ``name`` of the case's object.  An
+    added ``"$attribute": attr`` takes that attribute of it instead, such as the
+    fitted parameters a warm start begins from.  An added ``"$method": m`` with
+    ``"$call": [items, ...]`` calls that method of it instead, and an added
+    ``"$output": key`` takes one entry of the mapping the method returns, such as the
+    residuals another model is fitted to.  The item is resolved inside the call that
+    the case records, after the configuration is made, so that an exception of the
+    fit is the outcome of the case.
 
 The names in items are relative to the case's object: ``{"$input": "grid/p0"}`` in a
 case of ``univariate.gamma`` reads the stored input ``univariate.gamma/grid/p0``.
 
+Fits
+----
+A fit configuration is one call of a ``fit``, ``fit_copula`` or ``fit_marginals``
+method, on stored data or on what another configuration's fitted object returns, named
+within its object, such as ``"fit.em"`` of ``"univariate.gh"``;
+:func:`fit_configurations` lists them.  The driver makes each
+configuration at most once per child process, when the first selected case needs it,
+after the configurations it needs, and every case that needs it reuses the fitted
+object.  When the fit raises, every case that needs it raises the same exception.  A
+configuration of a time series model names the constructor's arguments, and the
+cases of the methods of a fitted model call the configuration made with the default
+mode of ``init``.
+
 Inputs
 ------
 Every array the library computes on is a stored input, built once in float64 and frozen
-in ``inputs.npz``; each object has inputs of its own, named ``"<obj>/<what>"``.
+in ``inputs.npz``, or comes from a fitted object of the case's own object (see Fits
+below); each object has inputs of its own, named ``"<obj>/<what>"``.
 Options (sizes, lags, dimensions, seeds, method names, flags, and the quantile options
 of ``DataScaler``) are literals in the arguments.  :func:`input_recipes` maps the name
 of each input to its recipe, plain data that the driver carries out; a parameter
@@ -67,7 +98,9 @@ margins as their names.
 
 Tables
 ------
-:data:`EXEMPT` lists the public methods that have no case, each with its reason.
+:data:`EXEMPT` lists the public methods that have no case, each with its reason, and
+:data:`EXEMPT_VALUES` the values of ``_supported_methods`` that no fit configuration
+records, each with its reason.
 :data:`EXPECTED_ERRORS` and :data:`EXPECTED_DTYPES` list the cases whose recorded
 outputs are an exception, or floating arrays of another precision than the working
 one, so that a mistake of the driver cannot be recorded as the library's behaviour.
@@ -82,22 +115,31 @@ from dataclasses import dataclass
 __all__ = [
     "DROPPED",
     "EXEMPT",
+    "EXEMPT_VALUES",
     "EXPECTED_DTYPES",
     "EXPECTED_ERRORS",
+    "FIT_FUNCTIONS",
     "TIERS",
+    "TWO_STAGE_FUNCTIONS",
     "Case",
     "affine_map",
     "all_cases",
+    "case_configurations",
     "case_references",
+    "configuration_dependencies",
+    "fit_configurations",
     "input_group",
     "input_present",
     "input_recipes",
+    "needed_configurations",
     "recipe_dependencies",
     "required_inputs",
     "rescale_params",
 ]
 
-#: The tiers a case can belong to: evaluation of a method from given inputs, or a fit.
+#: The tiers a case can belong to: evaluation of a method from given inputs, or a fit
+#: and the methods of what it returns.  The fit tier is compared in exact mode only,
+#: in the environment that recorded it: none of its cases is portable.
 TIERS: tuple[str, ...] = ("eval", "fit")
 
 
@@ -1399,6 +1441,627 @@ def _preprocessing_cases() -> list[Case]:
 
 
 # ---------------------------------------------------------------------------
+# Fits: the data, the fit configurations and the cases of the fit tier
+# ---------------------------------------------------------------------------
+
+#: The number of observations of every data set drawn for a fit.
+FIT_SAMPLE_SIZE = 500
+
+#: Seeds of the keys the data sets of the fits are drawn with.  As for the inputs of
+#: the evaluation tier, the same seed is used in every object of a kind: the draws
+#: differ because the samplers and their parameters do.
+SEED_FIT_UNIVARIATE = 700
+SEED_FIT_MULTIVARIATE = 800
+SEED_FIT_COPULA_X = 900
+SEED_FIT_COPULA_U = 1000
+
+#: The values of ``_supported_methods`` of the fit of each univariate family, as read
+#: from the library, the default first.  A test holds them to the library.
+UNIVARIATE_FIT_METHODS: dict[str, tuple[str, ...]] = {
+    "asym_gen_normal": ("mle", "mom"),
+    "exponential": ("mle",),
+    "gamma": ("mle",),
+    "gen_normal": ("mle", "mom"),
+    "gh": ("em", "ldmle", "mle"),
+    "gig": ("mle",),
+    "ig": ("mle",),
+    "lognormal": ("mle",),
+    "nig": ("em", "mle", "mom"),
+    "normal": ("mle",),
+    "skewed_t": ("em", "ldmle", "mle"),
+    "student_t": ("ldmle", "mle"),
+    "uniform": ("mle",),
+    "wald": ("mle",),
+}
+
+#: The values of ``_supported_methods`` of the fit of each multivariate family, the
+#: default first.
+MULTIVARIATE_FIT_METHODS: dict[str, tuple[str, ...]] = {
+    "mvt_gh": ("em", "ldmle"),
+    "mvt_normal": ("mle",),
+    "mvt_skewed_t": ("em", "ldmle"),
+    "mvt_student_t": ("ldmle",),
+}
+
+#: The objects whose ``fit`` has no ``method`` argument.  Their one value of
+#: ``_supported_methods`` is recorded by calling ``fit`` with the data alone.
+FIT_WITHOUT_METHOD: frozenset[str] = frozenset(
+    {
+        "univariate.exponential",
+        "univariate.gamma",
+        "univariate.gig",
+        "univariate.ig",
+        "univariate.lognormal",
+        "univariate.normal",
+        "univariate.uniform",
+        "univariate.wald",
+        "multivariate.mvt_normal",
+    }
+)
+
+#: The values of ``fit_copula``'s ``method`` recorded for each copula whose fits are
+#: recorded: every value of its ``_supported_methods``.  The GH and the skewed-t
+#: copula have no fit configuration; :data:`EXEMPT` and :data:`EXEMPT_VALUES` say why.
+COPULA_FIT_METHODS: dict[str, tuple[str, ...]] = {
+    "gaussian_copula": ("fc_mle",),
+    "student_t_copula": ("fc_mle",),
+    "amh_copula": ("kendall",),
+    "clayton_copula": ("kendall",),
+    "frank_copula": ("kendall",),
+    "gumbel_copula": ("kendall",),
+    "independence_copula": ("kendall",),
+    "joe_copula": ("kendall",),
+}
+
+#: The copulas whose fits the existing suite exercises in its slow tier only.
+SLOW_TIER_COPULAS: tuple[str, ...] = ("gh_copula", "skewed_t_copula")
+
+#: The values of ``_supported_methods`` of those two copulas that 4.0.0 retires; their
+#: other value, ``fc_mle``, is not recorded either, being exercised in the slow tier
+#: only.
+RETIRED_COPULA_METHODS: tuple[str, ...] = (
+    "ecme",
+    "ecme_double_gamma",
+    "ecme_outer_gamma",
+    "mle",
+)
+
+#: The ten time series models fitted on their own: the constructor's arguments (the
+#: orders) and the series of the frozen corpus each is fitted to.
+TIMESERIES_MODELS: dict[str, tuple[dict[str, object], str]] = {
+    "AR": ({"p": 1}, "ar1_p060_n500_s42"),
+    "MA": ({"q": 1}, "arma11_p050_q030_m020_sd050_n500_s13"),
+    "ARMA": ({"p": 1, "q": 1}, "arma11_p050_q030_m020_sd050_n500_s13"),
+    "GARCH": ({"p": 1, "q": 1}, "garch11_n500_s2"),
+    "EGARCH": ({"p": 1, "q": 1}, "garch11_n500_s2"),
+    "GARCH_M": ({"p": 1, "q": 1}, "garch11_n500_s2"),
+    "GJR_GARCH": ({"p": 1, "q": 1}, "garch11_n500_s2"),
+    "QGARCH": ({"p": 1, "q": 1}, "garch11_n500_s2"),
+    "TGARCH": ({"p": 1, "q": 1}, "garch11_n500_s2"),
+    "IGARCH": ({"p": 1, "q": 1}, "igarch11_n500_s2"),
+}
+
+#: The mean models among them; the others are variance models.
+TIMESERIES_MEAN_MODELS: tuple[str, ...] = ("AR", "MA", "ARMA")
+
+#: The two set-ups of ``ArmaGarch``, by the suffix of their case ids: the constructor's
+#: arguments of an ARMA(1, 1) mean with a GARCH(1, 1) or an EGARCH(1, 1) variance.
+ARMA_GARCH_SETUPS: dict[str, dict[str, object]] = {
+    "garch": {
+        "mean_order": [1, 1],
+        "var_model": {"$object": "timeseries.GARCH"},
+        "var_order": [1, 1],
+    },
+    "egarch": {
+        "mean_order": [1, 1],
+        "var_model": {"$object": "timeseries.EGARCH"},
+        "var_order": [1, 1],
+    },
+}
+
+#: The series both set-ups of ``ArmaGarch`` and the two two-stage functions are
+#: recorded on.
+ARMA_GARCH_SERIES = "ar1garch11_p050_m010_n500_s13"
+
+#: The eleven classes of ``copulax.timeseries``.
+TIMESERIES_CLASSES: tuple[str, ...] = (*TIMESERIES_MODELS, "ArmaGarch")
+
+#: The modes of ``fit(init=...)`` of each class, its ``_supported_methods``, the default
+#: first.  ``warm`` starts from the fitted parameters of the default mode's fit.
+TIMESERIES_FIT_MODES: dict[str, tuple[str, ...]] = {
+    **{
+        model: ("analytical", "backcast", "sample", "warm")
+        for model in TIMESERIES_MODELS
+    },
+    "ArmaGarch": ("separable", "analytical", "backcast", "sample", "warm"),
+}
+
+#: The convergence fields every fitted time series model exposes.
+TIMESERIES_CONVERGENCE_FIELDS: tuple[str, ...] = (
+    "converged",
+    "grad_norm",
+    "n_iterations",
+    "nan_encountered",
+    "n_finite_candidates",
+    "best_candidate",
+)
+
+#: The values of ``init`` that the methods of a fitted model accept, by kind of model,
+#: the default first.  They are the modes of the pre-sample state
+#: (``copulax/_src/timeseries/_init.py``): an ARMA recursion takes three, a variance
+#: recursion four, and ``ArmaGarch``, which runs both, the three its ARMA part takes.
+TIMESERIES_INIT_MODES: dict[str, tuple[str, ...]] = {
+    "mean": ("backcast", "sample", "zero"),
+    "variance": ("backcast", "sample", "squared", "zero"),
+    "joint": ("backcast", "sample", "zero"),
+}
+
+#: The fitted models whose analytical forecast raises for a horizon of two or more,
+#: by object and set-up (empty for a model fitted on its own).
+ONE_STEP_ANALYTICAL_FORECAST: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("timeseries.EGARCH", ""),
+        ("timeseries.TGARCH", ""),
+        ("timeseries.ArmaGarch", "egarch"),
+    }
+)
+
+#: The horizon of every forecast case.
+FORECAST_HORIZON = 10
+
+#: The two two-stage functions, whose arguments are a fitted ARMA(1, 1) and a fitted
+#: GARCH(1, 1).
+TWO_STAGE_FUNCTIONS: tuple[str, ...] = (
+    "timeseries.two_stage_cov",
+    "timeseries.two_stage_standard_errors",
+)
+
+#: The four exported functions that fit inside, or take fitted models: their cases are
+#: in the fit tier.
+FIT_FUNCTIONS: tuple[str, ...] = (
+    "univariate.univariate_fitter",
+    "univariate.batch_univariate_fitter",
+    *TWO_STAGE_FUNCTIONS,
+)
+
+#: The families whose samples univariate_fitter and batch_univariate_fitter are
+#: recorded on: one on the real line and one on the positive half-line.
+FITTER_FAMILIES: tuple[str, ...] = ("normal", "gamma")
+
+
+def _sample_recipe(obj: str, method: str, params: str, seed: int) -> dict[str, object]:
+    """Return the recipe of FIT_SAMPLE_SIZE draws of a public sampler."""
+    return {
+        "build": "sample",
+        "obj": obj,
+        "method": method,
+        "params": params,
+        "size": FIT_SAMPLE_SIZE,
+        "seed": seed,
+    }
+
+
+def _fit_recipes() -> dict[str, dict[str, object]]:
+    """Return the recipes of the data sets the fits are run on."""
+    recipes: dict[str, dict[str, object]] = {}
+    for family in UNIVARIATE_FAMILIES:
+        obj = f"univariate.{family}"
+        recipes[f"{obj}/sample/p1"] = _sample_recipe(
+            obj, "rvs", f"{obj}/params/p1", SEED_FIT_UNIVARIATE
+        )
+    # The two helpers draw the samples of the families under names of their own, with
+    # the families' recipes, so that their inputs are their own.
+    for function in ("univariate_fitter", "batch_univariate_fitter"):
+        obj = f"univariate.{function}"
+        for family in FITTER_FAMILIES:
+            recipes[f"{obj}/{family}/params/p0"] = {
+                "build": "example_params",
+                "obj": f"univariate.{family}",
+            }
+            recipes[f"{obj}/{family}/params/p1"] = {
+                "build": "rescale",
+                "family": family,
+                "of": f"{obj}/{family}/params/p0",
+            }
+            recipes[f"{obj}/{family}/sample/p1"] = _sample_recipe(
+                f"univariate.{family}",
+                "rvs",
+                f"{obj}/{family}/params/p1",
+                SEED_FIT_UNIVARIATE,
+            )
+    recipes["univariate.batch_univariate_fitter/columns"] = {
+        "build": "columns",
+        "of": [
+            f"univariate.batch_univariate_fitter/{family}/sample/p1"
+            for family in FITTER_FAMILIES
+        ],
+    }
+    for family in MULTIVARIATE_FAMILIES:
+        obj = f"multivariate.{family}"
+        for dim in MULTIVARIATE_DIMENSIONS:
+            recipes[f"{obj}/sample/d{dim}"] = _sample_recipe(
+                obj, "rvs", f"{obj}/params/d{dim}", SEED_FIT_MULTIVARIATE + dim
+            )
+    for copula in COPULA_FIT_METHODS:
+        obj = f"copulas.{copula}"
+        for dim in COPULA_DIMENSIONS[copula]:
+            params = f"{obj}/params/d{dim}"
+            recipes[f"{obj}/sample/x/d{dim}"] = _sample_recipe(
+                obj, "rvs", params, SEED_FIT_COPULA_X + dim
+            )
+            recipes[f"{obj}/sample/u/d{dim}"] = _sample_recipe(
+                obj, "copula_rvs", params, SEED_FIT_COPULA_U + dim
+            )
+    for model, (_, series) in TIMESERIES_MODELS.items():
+        recipes[f"timeseries.{model}/{series}"] = {"build": "series", "name": series}
+    for obj in ("timeseries.ArmaGarch", *TWO_STAGE_FUNCTIONS):
+        recipes[f"{obj}/{ARMA_GARCH_SERIES}"] = {
+            "build": "series",
+            "name": ARMA_GARCH_SERIES,
+        }
+    return recipes
+
+
+def _distribution_fit(obj: str, value: str, data: object) -> dict[str, object]:
+    """Return the configuration of a distribution's fit with one value of method."""
+    return {
+        "method": "fit",
+        "value": value,
+        "call": [data],
+        "kwargs": {} if obj in FIT_WITHOUT_METHOD else {"method": value},
+        "loglikelihood": "loglikelihood",
+    }
+
+
+def _timeseries_fits(
+    table: dict[tuple[str, str], dict[str, object]],
+    obj: str,
+    suffix: str,
+    constructor: Mapping[str, object],
+    series: str,
+    modes: tuple[str, ...],
+) -> None:
+    """Add the configuration of every mode of ``init`` of one time series model."""
+    default = modes[0]
+    for mode in modes:
+        kwargs: dict[str, object] = {}
+        if mode == "warm":
+            kwargs = {
+                "init": "warm",
+                "init_params": {
+                    "$fitted": f"fit.{default}{suffix}",
+                    "$attribute": "params",
+                },
+            }
+        elif mode != default:
+            kwargs = {"init": mode}
+        table[(obj, f"fit.{mode}{suffix}")] = {
+            "model": {"kwargs": dict(constructor)},
+            "method": "fit",
+            "value": mode,
+            "call": [_input(series)],
+            "kwargs": kwargs,
+            "loglikelihood": "loglikelihood",
+            "convergence": list(TIMESERIES_CONVERGENCE_FIELDS),
+        }
+
+
+def fit_configurations() -> dict[tuple[str, str], dict[str, object]]:
+    """Return every fit configuration, by ``(obj, name)``, in a fixed order.
+
+    A configuration is plain data with these keys:
+
+    ``"method"``
+        The method that fits: ``"fit"``, ``"fit_copula"`` or ``"fit_marginals"``.
+    ``"call"`` and ``"kwargs"``
+        Its arguments, items as in a case; the first positional argument is the data.
+    ``"model"``
+        Present for a time series model: ``{"kwargs": {...}}``, the arguments of the
+        constructor of the object, whose instance then fits; or
+        ``{"object": obj, "kwargs": {...}}`` to construct another public object.
+    ``"value"``
+        The value of ``_supported_methods`` the configuration records, where it
+        records one: the ``method`` of a distribution's fit or of ``fit_copula``,
+        the mode of ``init`` of a time series model.
+    ``"loglikelihood"``
+        How the fit case forms its log-likelihood: ``"loglikelihood"``, the fitted
+        object's public ``loglikelihood`` of the data (the fit returns an object,
+        whose ``params`` are recorded); ``"copula_logpdf"``, the sum of the object's
+        public ``copula_logpdf`` of the data under the returned parameters; or
+        ``"marginals"``, the public ``loglikelihood`` of each returned margin on its
+        column of the data.  The last two record the returned parameters
+        themselves.  Absent from a configuration without a case of its own.
+    ``"convergence"``
+        The convergence fields of the fitted object the fit case records.
+
+    A configuration that names another (a warm start, a fit to the residuals of
+    another model) comes after it.
+
+    Returns
+    -------
+    dict of (str, str) to dict
+        The configurations: those of the univariate, multivariate and copula
+        families, of the eleven time series classes, and of the two two-stage
+        functions, which fit an ARMA(1, 1) and then a GARCH(1, 1) on its residuals.
+    """
+    table: dict[tuple[str, str], dict[str, object]] = {}
+    for family in UNIVARIATE_FAMILIES:
+        obj = f"univariate.{family}"
+        for value in UNIVARIATE_FIT_METHODS[family]:
+            table[(obj, f"fit.{value}")] = _distribution_fit(
+                obj, value, _input("sample/p1")
+            )
+    for family in MULTIVARIATE_FAMILIES:
+        obj = f"multivariate.{family}"
+        for value in MULTIVARIATE_FIT_METHODS[family]:
+            for dim in MULTIVARIATE_DIMENSIONS:
+                table[(obj, f"fit.{value}/d{dim}")] = _distribution_fit(
+                    obj, value, _input(f"sample/d{dim}")
+                )
+    for copula, values in COPULA_FIT_METHODS.items():
+        obj = f"copulas.{copula}"
+        for dim in COPULA_DIMENSIONS[copula]:
+            x = _input(f"sample/x/d{dim}")
+            table[(obj, f"fit/d{dim}")] = {
+                "method": "fit",
+                "call": [x],
+                "kwargs": {},
+                "loglikelihood": "loglikelihood",
+            }
+            table[(obj, f"fit_marginals/d{dim}")] = {
+                "method": "fit_marginals",
+                "call": [x],
+                "kwargs": {},
+                "loglikelihood": "marginals",
+            }
+            for value in values:
+                table[(obj, f"fit_copula.{value}/d{dim}")] = {
+                    "method": "fit_copula",
+                    "value": value,
+                    "call": [_input(f"sample/u/d{dim}")],
+                    "kwargs": {"method": value},
+                    "loglikelihood": "copula_logpdf",
+                }
+    for model, (orders, series) in TIMESERIES_MODELS.items():
+        _timeseries_fits(
+            table,
+            f"timeseries.{model}",
+            "",
+            orders,
+            series,
+            TIMESERIES_FIT_MODES[model],
+        )
+    for setup, constructor in ARMA_GARCH_SETUPS.items():
+        _timeseries_fits(
+            table,
+            "timeseries.ArmaGarch",
+            f"/{setup}",
+            constructor,
+            ARMA_GARCH_SERIES,
+            TIMESERIES_FIT_MODES["ArmaGarch"],
+        )
+    y = _input(ARMA_GARCH_SERIES)
+    for function in TWO_STAGE_FUNCTIONS:
+        table[(function, "arma")] = {
+            "model": {"object": "timeseries.ARMA", "kwargs": {"p": 1, "q": 1}},
+            "method": "fit",
+            "call": [y],
+            "kwargs": {},
+        }
+        table[(function, "garch")] = {
+            "model": {"object": "timeseries.GARCH", "kwargs": {"p": 1, "q": 1}},
+            "method": "fit",
+            "call": [
+                {
+                    "$fitted": "arma",
+                    "$method": "residuals",
+                    "$call": [y],
+                    "$output": "residuals",
+                }
+            ],
+            "kwargs": {},
+        }
+    return table
+
+
+def _fitted(
+    obj: str,
+    case_id: str,
+    method: str,
+    configuration: str,
+    call: Iterable[object] = (),
+    kwargs: Mapping[str, object] | None = None,
+) -> Case:
+    """Return a case of a method of the fitted object of a configuration."""
+    args: dict[str, object] = {"fitted": configuration}
+    if call:
+        args["call"] = list(call)
+    if kwargs:
+        args["kwargs"] = dict(kwargs)
+    return Case(obj, case_id, method, "fit", False, args)
+
+
+#: The methods of a fitted time series model that take an optional series: called
+#: without it they return what the fit kept, with it they compute again.
+OPTIONAL_SERIES_METHODS: tuple[str, ...] = (
+    "loglikelihood",
+    "aic",
+    "bic",
+    "standard_errors",
+    "cov_matrix",
+    "acf",
+    "pacf",
+    "ljung_box",
+    "arch_lm",
+    "adf_residuals",
+    "kpss_residuals",
+)
+
+
+def _fitted_model_cases(
+    obj: str, setup: str, kind: str, series: str, modes: tuple[str, ...]
+) -> list[Case]:
+    """Return the fit cases of one time series model and the cases of its methods.
+
+    Every mode of ``init`` has its fit case.  The methods of the fitted model are
+    called on the fit of the default mode: once without the series where it is
+    optional, which returns what the fit kept, and once on the training series.  Each
+    value of an option with a fixed set of values is recorded once, on the training
+    series, the other options at their defaults: ``init`` on ``loglikelihood``
+    (``loglikelihood`` of the training series at the default ``init`` is an output of
+    the fit case), ``cov_type`` on ``cov_matrix``, ``regression`` on
+    ``adf_residuals``, ``regression`` by ``lags_choice`` on ``kpss_residuals``, and
+    ``dof_correction`` by ``on`` (where the class has it) on ``ljung_box``.
+    """
+    suffix = f"/{setup}" if setup else ""
+    fit = f"fit.{modes[0]}{suffix}"
+    y = _input(series)
+    cases = [Case(obj, fit, "fit", "fit", False, {"fit": fit})]
+
+    def add(case_id: str, method: str, /, *call: object, **kwargs: object) -> None:
+        """Append a case of a method of the default fit.
+
+        The two parameters are positional only, so that a keyword argument of the
+        method, such as ``forecast``'s own ``method``, can be passed through.
+        """
+        cases.append(_fitted(obj, case_id + suffix, method, fit, call, kwargs))
+
+    for method in OPTIONAL_SERIES_METHODS:
+        add(method, method)
+    for init in TIMESERIES_INIT_MODES[kind][1:]:
+        add(f"loglikelihood/y/init={init}", "loglikelihood", y, init=init)
+    for method in OPTIONAL_SERIES_METHODS[1:]:
+        add(f"{method}/y", method, y)
+    if kind == "joint":
+        for cov_type in ("classic", "opg"):
+            add(f"cov_matrix/y/cov_type={cov_type}", "cov_matrix", y, cov_type=cov_type)
+    if kind == "mean":
+        add("ljung_box/y/dof_correction=False", "ljung_box", y, dof_correction=False)
+    else:
+        add("ljung_box/y/on=squared_residuals", "ljung_box", y, on="squared_residuals")
+        add("ljung_box/y/dof_correction=False", "ljung_box", y, dof_correction=False)
+        add(
+            "ljung_box/y/on=squared_residuals/dof_correction=False",
+            "ljung_box",
+            y,
+            on="squared_residuals",
+            dof_correction=False,
+        )
+    for regression in ("n", "ct"):
+        add(
+            f"adf_residuals/y/regression={regression}",
+            "adf_residuals",
+            y,
+            regression=regression,
+        )
+    for regression, lags_choice in (("c", "long"), ("ct", "short"), ("ct", "long")):
+        add(
+            f"kpss_residuals/y/regression={regression}/lags_choice={lags_choice}",
+            "kpss_residuals",
+            y,
+            regression=regression,
+            lags_choice=lags_choice,
+        )
+    for method in ("conditional_mean", "conditional_variance", "residuals"):
+        add(f"{method}/y", method, y)
+    if kind != "joint":
+        # ArmaGarch has no standardised_residuals; its residuals return both.
+        add("standardised_residuals/y", "standardised_residuals", y)
+    add("terminal_state_from/y", "terminal_state_from", y)
+    add("confidence_intervals", "confidence_intervals")
+    add("stats", "stats")
+    horizon = FORECAST_HORIZON
+    add(f"forecast/analytical/h={horizon}", "forecast", horizon, method="analytical")
+    if (obj, setup) in ONE_STEP_ANALYTICAL_FORECAST:
+        add("forecast/analytical/h=1", "forecast", 1, method="analytical")
+    add(
+        f"forecast/simulation/h={horizon}",
+        "forecast",
+        horizon,
+        method="simulation",
+        n_paths=SAMPLE_SIZE,
+        key=_key(SAMPLING_SEED),
+    )
+    add("rvs", "rvs", SAMPLE_SIZE, key=_key(SAMPLING_SEED))
+    for mode in modes[1:]:
+        name = f"fit.{mode}{suffix}"
+        cases.append(Case(obj, name, "fit", "fit", False, {"fit": name}))
+    return cases
+
+
+def _fit_cases() -> list[Case]:
+    """Return the cases of the fit tier, every object's in a fixed order."""
+    table = fit_configurations()
+    cases: list[Case] = []
+    for (obj, name), spec in table.items():
+        if obj.startswith(("univariate.", "multivariate.", "copulas.")):
+            cases.append(
+                Case(obj, name, str(spec["method"]), "fit", False, {"fit": name})
+            )
+    for family in FITTER_FAMILIES:
+        cases.append(
+            Case(
+                "univariate.univariate_fitter",
+                family,
+                "__call__",
+                "fit",
+                False,
+                {"call": [_input(f"{family}/sample/p1")]},
+            )
+        )
+    cases.append(
+        Case(
+            "univariate.batch_univariate_fitter",
+            "columns",
+            "__call__",
+            "fit",
+            False,
+            {"call": [_input("columns")]},
+        )
+    )
+    for model, (_, series) in TIMESERIES_MODELS.items():
+        kind = "mean" if model in TIMESERIES_MEAN_MODELS else "variance"
+        cases += _fitted_model_cases(
+            f"timeseries.{model}", "", kind, series, TIMESERIES_FIT_MODES[model]
+        )
+    for setup in ARMA_GARCH_SETUPS:
+        cases += _fitted_model_cases(
+            "timeseries.ArmaGarch",
+            setup,
+            "joint",
+            ARMA_GARCH_SERIES,
+            TIMESERIES_FIT_MODES["ArmaGarch"],
+        )
+
+    def two_stage(obj: str, case_id: str, **kwargs: object) -> Case:
+        """Return a case of a two-stage function on the two fitted models."""
+        args: dict[str, object] = {
+            "call": [
+                {"$fitted": "arma"},
+                {"$fitted": "garch"},
+                _input(ARMA_GARCH_SERIES),
+            ]
+        }
+        if kwargs:
+            args["kwargs"] = dict(kwargs)
+        return Case(obj, case_id, "__call__", "fit", False, args)
+
+    cases.append(two_stage("timeseries.two_stage_cov", "default"))
+    # Each value of arma_init and of var_init once, the other options at their
+    # defaults; the defaults themselves are those of the case above.
+    for value in TIMESERIES_INIT_MODES["mean"][1:]:
+        cases.append(
+            two_stage("timeseries.two_stage_cov", f"arma_init={value}", arma_init=value)
+        )
+    for value in TIMESERIES_INIT_MODES["variance"][1:]:
+        cases.append(
+            two_stage("timeseries.two_stage_cov", f"var_init={value}", var_init=value)
+        )
+    cases.append(two_stage("timeseries.two_stage_standard_errors", "default"))
+    return cases
+
+
+# ---------------------------------------------------------------------------
 # The case list, the recipes and the references between them
 # ---------------------------------------------------------------------------
 
@@ -1415,10 +2078,10 @@ def all_cases(*, include_dropped: bool = False) -> tuple[Case, ...]:
     Returns
     -------
     tuple of Case
-        The cases of the univariate, multivariate and copula objects, of the time
-        series helper functions, of ``copulax.special``, ``copulax.stats`` and
-        ``DataScaler``.  The cases listed in :data:`DROPPED` are left out unless
-        ``include_dropped`` is true.
+        The cases of the evaluation tier, those of the univariate, multivariate and
+        copula objects, of the time series helper functions, of ``copulax.special``,
+        ``copulax.stats`` and ``DataScaler``, then those of the fit tier.  The cases
+        listed in :data:`DROPPED` are left out unless ``include_dropped`` is true.
     """
     cases = (
         _univariate_cases()
@@ -1428,6 +2091,7 @@ def all_cases(*, include_dropped: bool = False) -> tuple[Case, ...]:
         + _special_cases()
         + _stats_cases()
         + _preprocessing_cases()
+        + _fit_cases()
     )
     if include_dropped:
         return tuple(cases)
@@ -1438,8 +2102,9 @@ def input_recipes() -> dict[str, dict[str, object]]:
     """Return the recipe of every input, by its name.
 
     A recipe is a mapping whose ``"build"`` names what the driver does; the other
-    fields are its arguments, and the fields ``"of"``, ``"params"`` and ``"q"`` name
-    other inputs it is built from (:func:`recipe_dependencies`).  The builds are:
+    fields are its arguments, and the fields ``"of"`` (a name or a list of names),
+    ``"params"`` and ``"q"`` name other inputs it is built from
+    (:func:`recipe_dependencies`).  The builds are:
 
     ``"example_params"``
         ``obj.example_params(**kwargs)``, stored leaf by leaf.
@@ -1464,6 +2129,12 @@ def input_recipes() -> dict[str, dict[str, object]]:
         key of ``seed``.
     ``"series"``
         The series ``name`` of the frozen corpus of time series.
+    ``"sample"``
+        ``size`` draws of the public sampler ``method`` of ``obj`` (``rvs`` or
+        ``copula_rvs``) under the parameters ``params``, with the key of ``seed``;
+        every draw must be finite.
+    ``"columns"``
+        The one-dimensional inputs ``of``, stacked as the columns of one array.
 
     Returns
     -------
@@ -1479,6 +2150,7 @@ def input_recipes() -> dict[str, dict[str, object]]:
         _special_recipes(),
         _stats_recipes(),
         _preprocessing_recipes(),
+        _fit_recipes(),
     ):
         recipes.update(part)
     return recipes
@@ -1495,11 +2167,19 @@ def recipe_dependencies(recipe: Mapping[str, object]) -> tuple[str, ...]:
     Returns
     -------
     tuple of str
-        The values of its fields ``"of"``, ``"params"`` and ``"q"``, in that order.
+        The values of its fields ``"of"``, ``"params"`` and ``"q"``, in that order;
+        a list of names in ``"of"`` gives each of them, in its order.
     """
-    return tuple(
-        str(recipe[field]) for field in ("of", "params", "q") if field in recipe
-    )
+    names: list[str] = []
+    for field in ("of", "params", "q"):
+        if field not in recipe:
+            continue
+        value = recipe[field]
+        if isinstance(value, list):
+            names += [str(name) for name in value]
+        else:
+            names.append(str(value))
+    return tuple(names)
 
 
 def _item_references(item: object) -> list[str]:
@@ -1515,6 +2195,119 @@ def _item_references(item: object) -> list[str]:
     return []
 
 
+def _fitted_references(item: object) -> list[str]:
+    """Return the configurations the ``$fitted`` items of a structure name."""
+    if isinstance(item, Mapping):
+        names = [str(item["$fitted"])] if "$fitted" in item else []
+        return names + [
+            name for value in item.values() for name in _fitted_references(value)
+        ]
+    if isinstance(item, list):
+        return [name for value in item for name in _fitted_references(value)]
+    return []
+
+
+def _unique(names: Iterable[str]) -> tuple[str, ...]:
+    """Return the names without repetition, in the order of first appearance."""
+    return tuple(dict.fromkeys(names))
+
+
+def case_configurations(case: Case) -> tuple[str, ...]:
+    """Return the fit configurations a case names, without repetition.
+
+    Parameters
+    ----------
+    case : Case
+        The case.
+
+    Returns
+    -------
+    tuple of str
+        The configuration of its ``"fit"`` or ``"fitted"`` key, then those of the
+        ``$fitted`` items of its arguments, in the order of first appearance; empty
+        for a case of the evaluation tier.
+    """
+    args = dict(case.args)
+    direct = [str(args[key]) for key in ("fit", "fitted") if key in args]
+    rest = {key: value for key, value in args.items() if key not in ("fit", "fitted")}
+    return _unique(direct + _fitted_references(rest))
+
+
+def configuration_dependencies(spec: Mapping[str, object]) -> tuple[str, ...]:
+    """Return the configurations whose fitted objects a configuration's arguments name.
+
+    Parameters
+    ----------
+    spec : Mapping of str to object
+        A configuration of :func:`fit_configurations`.
+
+    Returns
+    -------
+    tuple of str
+        The configurations of the ``$fitted`` items of its constructor's arguments,
+        its positional and its keyword arguments, without repetition.
+    """
+    model = dict(spec.get("model", {}))
+    parts = [model.get("kwargs", {}), spec.get("call", []), spec.get("kwargs", {})]
+    return _unique(name for part in parts for name in _fitted_references(part))
+
+
+def needed_configurations(
+    obj: str,
+    names: Iterable[str],
+    table: Mapping[tuple[str, str], Mapping[str, object]] | None = None,
+) -> tuple[str, ...]:
+    """Return the configurations ``names`` and those they need, each after its needs.
+
+    Parameters
+    ----------
+    obj : str
+        The object the configurations belong to.
+    names : iterable of str
+        Names of configurations of ``obj``.
+    table : Mapping, optional
+        The configurations, as :func:`fit_configurations` returns them.  Default:
+        :func:`fit_configurations` is called.
+
+    Returns
+    -------
+    tuple of str
+        Every configuration named or needed by one named, each once, after the
+        configurations it needs.
+
+    Raises
+    ------
+    KeyError
+        If a configuration named or needed is not one of ``obj``.
+    ValueError
+        If configurations need each other in a cycle.
+    """
+    names = list(names)
+    if not names:
+        return ()
+    configurations = fit_configurations() if table is None else table
+    order: list[str] = []
+    visiting: set[str] = set()
+
+    def visit(name: str) -> None:
+        """Append ``name`` to ``order`` after the configurations it needs."""
+        if name in order:
+            return
+        if name in visiting:
+            raise ValueError(f"{obj}: the configuration {name!r} needs itself")
+        if (obj, name) not in configurations:
+            raise KeyError(f"{obj}: no fit configuration {name!r}")
+        visiting.add(name)
+        for dependency in configuration_dependencies(configurations[(obj, name)]):
+            visit(dependency)
+        visiting.discard(name)
+        order.append(name)
+
+    for name in names:
+        visit(name)
+    return tuple(order)
+
+
 def case_references(case: Case) -> tuple[str, ...]:
     """Return the full names of the inputs a case reads, without repetition.
 
@@ -1527,14 +2320,23 @@ def case_references(case: Case) -> tuple[str, ...]:
     -------
     tuple of str
         ``"<obj>/<name>"`` for every ``$input`` and ``$params`` item of its arguments,
-        in the order of first appearance.
+        then of the arguments of every fit configuration the case needs, in the
+        order of first appearance.
     """
-    names: list[str] = []
-    for name in _item_references(dict(case.args)):
-        full = f"{case.obj}/{name}"
-        if full not in names:
-            names.append(full)
-    return tuple(names)
+    names = list(_item_references(dict(case.args)))
+    configurations = case_configurations(case)
+    if configurations:
+        table = fit_configurations()
+        for name in needed_configurations(case.obj, configurations, table):
+            spec = table[(case.obj, name)]
+            model = dict(spec.get("model", {}))
+            for part in (
+                model.get("kwargs", {}),
+                spec.get("call", []),
+                spec.get("kwargs", {}),
+            ):
+                names += _item_references(part)
+    return _unique(f"{case.obj}/{name}" for name in names)
 
 
 def input_group(name: str, recipes: Mapping[str, object]) -> str:
@@ -1642,6 +2444,20 @@ _PLOT_CORRELATION = (
     "draws a stem plot and returns its matplotlib Axes; the values drawn are those of "
     "acf and pacf, which have cases"
 )
+_PLOT_TIMESERIES = (
+    "draws the series with the fitted conditional mean or variance and returns its "
+    "matplotlib Axes; the values drawn come from methods that have cases"
+)
+_PLOT_SCATTER = (
+    "draws the series against the fitted conditional mean or variance and returns a "
+    "tuple of matplotlib Axes; the values drawn come from methods that have cases"
+)
+_SUMMARY = (
+    "returns a printable table as text; the parameters, standard errors and "
+    "diagnostics it prints come from methods that have cases"
+)
+_SLOW_TIER = "exercised by the suite in its slow tier only"
+_RETIRED = "retired in 4.0.0 (the project's decision of 3 December 2026)"
 
 #: The public methods that have no case, by ``(obj, method)``, each with its reason.
 EXEMPT: dict[tuple[str, str], str] = {
@@ -1651,14 +2467,58 @@ EXEMPT: dict[tuple[str, str], str] = {
     **{(f"univariate.{family}", "save"): _SAVE for family in UNIVARIATE_FAMILIES},
     **{(f"multivariate.{family}", "save"): _SAVE for family in MULTIVARIATE_FAMILIES},
     **{(f"copulas.{copula}", "save"): _SAVE for copula in COPULA_DIMENSIONS},
+    **{
+        (f"copulas.{copula}", method): _SLOW_TIER
+        for copula in SLOW_TIER_COPULAS
+        for method in ("fit", "fit_copula", "fit_marginals")
+    },
     ("timeseries.plot_acf", "__call__"): _PLOT_CORRELATION,
     ("timeseries.plot_pacf", "__call__"): _PLOT_CORRELATION,
+    **{
+        (f"timeseries.{model}", method): reason
+        for model in TIMESERIES_CLASSES
+        for method, reason in (
+            ("plot_acf", _PLOT_CORRELATION),
+            ("plot_pacf", _PLOT_CORRELATION),
+            ("plot_scatter", _PLOT_SCATTER),
+            ("plot_timeseries", _PLOT_TIMESERIES),
+            ("save", _SAVE),
+            ("summary", _SUMMARY),
+        )
+    },
     ("preprocessing.DataScaler", "save"): _SAVE,
+}
+
+#: The values of ``_supported_methods`` that no fit configuration records, by
+#: ``(obj, callable, value)``, each with its reason.
+EXEMPT_VALUES: dict[tuple[str, str, str], str] = {
+    **{
+        (f"copulas.{copula}", "fit_copula", value): _RETIRED
+        for copula in SLOW_TIER_COPULAS
+        for value in RETIRED_COPULA_METHODS
+    },
+    **{
+        (f"copulas.{copula}", "fit_copula", "fc_mle"): _SLOW_TIER
+        for copula in SLOW_TIER_COPULAS
+    },
 }
 
 #: The cases that raise, by ``(precision, obj, case_id)``: the type name of the
 #: exception, each entry with the reason found by reading the library.
-EXPECTED_ERRORS: dict[tuple[str, str, str], str] = {}
+EXPECTED_ERRORS: dict[tuple[str, str, str], str] = {
+    # EGARCH and TGARCH have a closed-form analytical forecast for one step only and
+    # raise for a horizon of two or more (copulax/_src/timeseries/_variance/egarch.py
+    # and tgarch.py); ArmaGarch raises likewise when its variance model lacks a
+    # multi-step formula (copulax/_src/timeseries/_joint/arma_garch.py).
+    **{
+        (precision, obj, f"forecast/analytical/h={FORECAST_HORIZON}{suffix}"): (
+            "ValueError"
+        )
+        for precision in ("float64", "float32")
+        for obj, setup in sorted(ONE_STEP_ANALYTICAL_FORECAST)
+        for suffix in [f"/{setup}" if setup else ""]
+    },
+}
 
 #: The cases with floating outputs in another precision than the working one, by
 #: ``(precision, obj, case_id)``: the dtype name of those outputs, each entry with
@@ -1679,6 +2539,13 @@ EXPECTED_DTYPES: dict[tuple[str, str, str], str] = {
         if copula != "independence_copula"
         for dim in COPULA_DIMENSIONS[copula]
     },
+    # The stats of an ARMA model without an MA part (AR) or an AR part (MA) give
+    # the moduli of the missing polynomial's roots as jnp.abs of
+    # jnp.zeros((0,), dtype=jnp.complex64), an empty float32 array, whatever the
+    # precision of the run (stats in copulax/_src/timeseries/_mean/_arma_base.py,
+    # ar_polynomial_roots in copulax/_src/timeseries/_stationarity.py).
+    ("float64", "timeseries.AR", "stats"): "float32",
+    ("float64", "timeseries.MA", "stats"): "float32",
 }
 
 #: The cases removed from :func:`all_cases`, by ``(obj, case_id)``, each with the
