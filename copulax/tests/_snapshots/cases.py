@@ -85,6 +85,32 @@ configuration of a time series model names the constructor's arguments, and the
 cases of the methods of a fitted model call the configuration made with the default
 mode of ``init``.
 
+Which values of an option of a fit, or of ``univariate_fitter`` and
+``batch_univariate_fitter``, are recorded depends on what the option does:
+
+- ``method``, and ``init`` of a time series model: every value of
+  ``_supported_methods`` has a configuration of its own, or a line in
+  :data:`EXEMPT_VALUES` with the reason it has none.
+- An option whose values select code inside the callable itself: every value has a
+  case, the other arguments at their defaults.  These are ``metric``, ``gof_test``
+  and ``distributions`` of ``univariate_fitter`` (:data:`FITTER_OPTIONS`), recorded
+  on the sample of the normal family.
+- An option that a fit hands on unchanged to ``multivariate.cov`` or
+  ``multivariate.corr`` (:data:`ESTIMATOR_OPTIONS`): its default and one other value,
+  ``"spearman"``, for each recorded value of ``method``, on the data of dimension 2.
+  The estimator's own cases pin what each of its names computes; the fit's case pins
+  that the option reaches the estimator.
+- ``batch_univariate_fitter`` takes the three options of ``univariate_fitter`` and
+  builds on the same code, where each value is recorded on its own: beside its
+  default case it has one in which all three take a value other than the default
+  (:data:`BATCH_FITTER_OPTIONS`), which pins that they reach the fitting code.
+- An argument without a fixed set of values, such as a learning rate, a number of
+  iterations or a significance level, stays at its default.
+
+A case id names the value of an option as ``option=value``.  It holds no whitespace:
+a space in a value is written as an underscore (``distributions=common_discrete``),
+and the arguments hold the value itself.
+
 Inputs
 ------
 Every array the library computes on is a stored input, built once in float64 and frozen
@@ -108,6 +134,7 @@ one, so that a mistake of the driver cannot be recorded as the library's behavio
 reproducible.
 """
 
+import copy
 import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -152,7 +179,8 @@ class Case:
     obj : str
         The object, such as ``"univariate.gamma"`` or ``"timeseries.acf"``.
     case_id : str
-        Unique within ``obj``, such as ``"logpdf/p1"``.  It may contain ``/``.
+        Unique within ``obj``, such as ``"logpdf/p1"``.  It may contain ``/``, and
+        holds no whitespace.
     method : str
         The public method the case calls, or ``"__call__"`` for a function.
     tier : str
@@ -1628,6 +1656,52 @@ FIT_FUNCTIONS: tuple[str, ...] = (
 #: recorded on: one on the real line and one on the positive half-line.
 FITTER_FAMILIES: tuple[str, ...] = ("normal", "gamma")
 
+#: The values of the three options of univariate_fitter and batch_univariate_fitter,
+#: by option, the default first, the others in the order the library lists them.
+#: Each value selects code inside the helper, so univariate_fitter has a case for
+#: every value other than the default, the other options at their defaults.  A test
+#: holds the defaults to the signatures of both helpers.
+FITTER_OPTIONS: dict[str, tuple[str | None, ...]] = {
+    "metric": ("bic", "aic", "loglikelihood"),
+    "gof_test": (None, "ks", "cvm"),
+    "distributions": (
+        "common continuous",
+        "all",
+        "common",
+        "continuous",
+        "discrete",
+        "common discrete",
+    ),
+}
+
+#: The family on whose sample every value of FITTER_OPTIONS is recorded.
+FITTER_OPTIONS_FAMILY = "normal"
+
+#: The options of the second case of batch_univariate_fitter, on the columns: a value
+#: other than the default for each of the three, all in one call.
+BATCH_FITTER_OPTIONS: dict[str, str] = {
+    "metric": "aic",
+    "gof_test": "ks",
+    "distributions": "continuous",
+}
+
+#: The fits that hand an option on unchanged to multivariate.cov or multivariate.corr,
+#: by object: the fitting method, the option, and the estimator it reaches.
+ESTIMATOR_OPTIONS: dict[str, tuple[str, str, str]] = {
+    "multivariate.mvt_gh": ("fit", "cov_method", "multivariate.cov"),
+    "multivariate.mvt_normal": ("fit", "sigma_method", "multivariate.cov"),
+    "multivariate.mvt_skewed_t": ("fit", "cov_method", "multivariate.cov"),
+    "multivariate.mvt_student_t": ("fit", "cov_method", "multivariate.cov"),
+    "copulas.gaussian_copula": ("fit_copula", "corr_method", "multivariate.corr"),
+    "copulas.student_t_copula": ("fit_copula", "corr_method", "multivariate.corr"),
+}
+
+#: The value beside the default at which each option of ESTIMATOR_OPTIONS is recorded.
+ESTIMATOR_OPTION_VALUE = "spearman"
+
+#: The dimension of the data of the fits that pass an option of ESTIMATOR_OPTIONS.
+ESTIMATOR_OPTION_DIMENSION = 2
+
 
 def _sample_recipe(obj: str, method: str, params: str, seed: int) -> dict[str, object]:
     """Return the recipe of FIT_SAMPLE_SIZE draws of a public sampler."""
@@ -1746,6 +1820,24 @@ def _timeseries_fits(
         }
 
 
+def _estimator_option_fits(
+    table: dict[tuple[str, str], dict[str, object]], obj: str, values: Iterable[str]
+) -> None:
+    """Add the fits of an object that pass its option of ESTIMATOR_OPTIONS.
+
+    One for each value of ``method``: a copy of the default fit of that value on the
+    data of dimension ESTIMATOR_OPTION_DIMENSION, with the option set to
+    ESTIMATOR_OPTION_VALUE.  The default fits must already be in ``table``.
+    """
+    method, option, _ = ESTIMATOR_OPTIONS[obj]
+    suffix = f"/d{ESTIMATOR_OPTION_DIMENSION}"
+    for value in values:
+        spec = copy.deepcopy(table[(obj, f"{method}.{value}{suffix}")])
+        spec["kwargs"] = {**dict(spec["kwargs"]), option: ESTIMATOR_OPTION_VALUE}
+        name = f"{method}.{value}/{option}={ESTIMATOR_OPTION_VALUE}{suffix}"
+        table[(obj, name)] = spec
+
+
 def fit_configurations() -> dict[tuple[str, str], dict[str, object]]:
     """Return every fit configuration, by ``(obj, name)``, in a fixed order.
 
@@ -1781,8 +1873,9 @@ def fit_configurations() -> dict[tuple[str, str], dict[str, object]]:
     -------
     dict of (str, str) to dict
         The configurations: those of the univariate, multivariate and copula
-        families, of the eleven time series classes, and of the two two-stage
-        functions, which fit an ARMA(1, 1) and then a GARCH(1, 1) on its residuals.
+        families (with the fits that pass an option of :data:`ESTIMATOR_OPTIONS`),
+        of the eleven time series classes, and of the two two-stage functions, which
+        fit an ARMA(1, 1) and then a GARCH(1, 1) on its residuals.
     """
     table: dict[tuple[str, str], dict[str, object]] = {}
     for family in UNIVARIATE_FAMILIES:
@@ -1798,6 +1891,8 @@ def fit_configurations() -> dict[tuple[str, str], dict[str, object]]:
                 table[(obj, f"fit.{value}/d{dim}")] = _distribution_fit(
                     obj, value, _input(f"sample/d{dim}")
                 )
+        if obj in ESTIMATOR_OPTIONS:
+            _estimator_option_fits(table, obj, MULTIVARIATE_FIT_METHODS[family])
     for copula, values in COPULA_FIT_METHODS.items():
         obj = f"copulas.{copula}"
         for dim in COPULA_DIMENSIONS[copula]:
@@ -1822,6 +1917,8 @@ def fit_configurations() -> dict[tuple[str, str], dict[str, object]]:
                     "kwargs": {"method": value},
                     "loglikelihood": "copula_logpdf",
                 }
+        if obj in ESTIMATOR_OPTIONS:
+            _estimator_option_fits(table, obj, values)
     for model, (orders, series) in TIMESERIES_MODELS.items():
         _timeseries_fits(
             table,
@@ -1879,6 +1976,15 @@ def _fitted(
     if kwargs:
         args["kwargs"] = dict(kwargs)
     return Case(obj, case_id, method, "fit", False, args)
+
+
+def _option_id(option: str, value: object) -> str:
+    """Return the part of a case id that names one value of an option.
+
+    A case id holds no whitespace, so a space in the value is written as an
+    underscore; the case's arguments hold the value itself.
+    """
+    return f"{option}={str(value).replace(' ', '_')}"
 
 
 #: The methods of a fitted time series model that take an optional series: called
@@ -2009,6 +2115,23 @@ def _fit_cases() -> list[Case]:
                 {"call": [_input(f"{family}/sample/p1")]},
             )
         )
+    # Every value of an option of univariate_fitter other than the default, alone; the
+    # default case is the family's own case above.
+    for option, values in FITTER_OPTIONS.items():
+        for value in values[1:]:
+            cases.append(
+                Case(
+                    "univariate.univariate_fitter",
+                    f"{FITTER_OPTIONS_FAMILY}/{_option_id(option, value)}",
+                    "__call__",
+                    "fit",
+                    False,
+                    {
+                        "call": [_input(f"{FITTER_OPTIONS_FAMILY}/sample/p1")],
+                        "kwargs": {option: value},
+                    },
+                )
+            )
     cases.append(
         Case(
             "univariate.batch_univariate_fitter",
@@ -2017,6 +2140,21 @@ def _fit_cases() -> list[Case]:
             "fit",
             False,
             {"call": [_input("columns")]},
+        )
+    )
+    cases.append(
+        Case(
+            "univariate.batch_univariate_fitter",
+            "/".join(
+                [
+                    "columns",
+                    *(_option_id(o, v) for o, v in BATCH_FITTER_OPTIONS.items()),
+                ]
+            ),
+            "__call__",
+            "fit",
+            False,
+            {"call": [_input("columns")], "kwargs": dict(BATCH_FITTER_OPTIONS)},
         )
     )
     for model, (_, series) in TIMESERIES_MODELS.items():

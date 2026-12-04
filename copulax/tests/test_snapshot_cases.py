@@ -11,7 +11,9 @@
   line-endings file, which ``MANIFEST.in`` ships;
 - the fit configurations: each case names configurations of its own object, each
   configuration has its one case, the values of ``_supported_methods`` they record
-  and those exempted are the library's, and the data sets of the fits are drawn
+  and those exempted are the library's, every value of an option of
+  ``univariate_fitter`` has a case, an option a fit hands on to an estimator is
+  recorded at one value beside its default, and the data sets of the fits are drawn
   once with the public samplers;
 - the driver in a child: what a case returns, raises or warns is recorded as it is,
   a mistake of the driver itself is raised instead, and a fit is made once for
@@ -234,9 +236,11 @@ def test_arguments_are_plain_data():
 def test_object_names_case_ids_methods_and_tiers():
     """Names the store accepts, case ids it can key, and the tier of every case.
 
-    A case is in the evaluation tier unless it needs a fit: a case that names a fit
-    configuration (its own fit, a fitted object, or a ``$fitted`` item), and every
-    case of the four functions that fit inside, is in the fit tier.
+    A case id holds no whitespace: where the value of an option has a space, the id
+    writes an underscore.  A case is in the evaluation tier unless it needs a fit: a
+    case that names a fit configuration (its own fit, a fitted object, or a
+    ``$fitted`` item), and every case of the four functions that fit inside, is in the
+    fit tier.
     """
     objects = {case.obj for case in cases.all_cases()}
     lowered = [obj.lower() for obj in objects]
@@ -245,6 +249,7 @@ def test_object_names_case_ids_methods_and_tiers():
         assert OBJECT_NAME.fullmatch(case.obj), case.obj
         parts = case.case_id.split("/")
         assert all(parts), case.case_id
+        assert not any(char.isspace() for char in case.case_id), case.case_id
         assert not case.case_id.endswith(".npy"), case.case_id
         assert case.method == "__call__" or not case.method.startswith("_"), case
         assert case.tier in cases.TIERS
@@ -548,6 +553,134 @@ for obj, name in {pairs!r}:
 result = {{"problems": problems}}
 """
     assert run_isolated(code, x64=True, timeout=600.0) == {"problems": []}
+
+
+def test_every_value_of_a_fitter_option_has_a_case():
+    """Each value of an option of ``univariate_fitter`` has a case of its own.
+
+    The first value of each option in ``FITTER_OPTIONS`` is its default in the
+    signatures of both helpers, read in a child.  On the sample of
+    ``FITTER_OPTIONS_FAMILY``, ``univariate_fitter`` has the family's default case,
+    which passes no option, and one case for every other value, which passes that
+    option alone; the id names the option and the value, a space in the value written
+    as an underscore.  ``batch_univariate_fitter`` has its default case on the columns
+    and one more, which passes ``BATCH_FITTER_OPTIONS``: a value other than the
+    default for each of the three options.
+    """
+    helpers = ("univariate.univariate_fitter", "univariate.batch_univariate_fitter")
+    code = f"""
+import inspect
+
+from copulax.tests._snapshots.driver import resolve
+
+defaults = {{}}
+for obj in {helpers!r}:
+    parameters = inspect.signature(resolve(obj)).parameters
+    defaults[obj] = {{
+        option: parameters[option].default
+        for option in {list(cases.FITTER_OPTIONS)!r}
+        if option in parameters
+    }}
+result = {{"defaults": defaults}}
+"""
+    result = run_isolated(code, x64=True, timeout=600.0)
+    first = {option: values[0] for option, values in cases.FITTER_OPTIONS.items()}
+    for obj in helpers:
+        assert result["defaults"][obj] == first, obj
+
+    def option_id(option: str, value: object) -> str:
+        """Return the part of a case id that names one value of an option."""
+        return f"{option}={str(value).replace(' ', '_')}"
+
+    family = cases.FITTER_OPTIONS_FAMILY
+    sample = {"$input": f"{family}/sample/p1"}
+    expected: dict[str, dict[str, object]] = {family: {"call": [sample]}}
+    for option, values in cases.FITTER_OPTIONS.items():
+        assert len(set(values)) == len(values), option
+        for value in values[1:]:
+            expected[f"{family}/{option_id(option, value)}"] = {
+                "call": [sample],
+                "kwargs": {option: value},
+            }
+    recorded = {
+        case.case_id: dict(case.args)
+        for case in cases.all_cases()
+        if case.obj == helpers[0]
+        and (case.case_id == family or case.case_id.startswith(f"{family}/"))
+    }
+    assert recorded == expected
+    batch = cases.BATCH_FITTER_OPTIONS
+    assert list(batch) == list(cases.FITTER_OPTIONS)
+    for option, value in batch.items():
+        assert value in cases.FITTER_OPTIONS[option][1:], option
+    columns = {"$input": "columns"}
+    combined = "/".join(option_id(option, value) for option, value in batch.items())
+    assert {
+        case.case_id: dict(case.args)
+        for case in cases.all_cases()
+        if case.obj == helpers[1]
+    } == {
+        "columns": {"call": [columns]},
+        f"columns/{combined}": {"call": [columns], "kwargs": dict(batch)},
+    }
+
+
+def test_an_option_handed_to_an_estimator_is_recorded_at_one_other_value():
+    """An option a fit hands on to ``cov`` or ``corr`` is recorded beside its default.
+
+    Read in a child: the option of each fit in ``ESTIMATOR_OPTIONS`` is a parameter of
+    its fitting method, and ``ESTIMATOR_OPTION_VALUE`` differs from the parameter's
+    default.  The value is a case id of the estimator's own object, whose cases pin
+    what each estimator name computes.  For each value of ``method`` the fit records,
+    one configuration passes the option: the default fit of that value at
+    ``ESTIMATOR_OPTION_DIMENSION``, with the option added.  No other configuration
+    passes it.
+    """
+    code = f"""
+import inspect
+
+from copulax.tests._snapshots.driver import resolve
+
+parameters = {{}}
+for obj, (name, option, _) in {cases.ESTIMATOR_OPTIONS!r}.items():
+    signature = inspect.signature(getattr(resolve(obj), name)).parameters
+    parameters[obj] = {{
+        "takes": option in signature,
+        "default": signature[option].default if option in signature else None,
+    }}
+result = {{"parameters": parameters}}
+"""
+    result = run_isolated(code, x64=True, timeout=600.0)
+    table = cases.fit_configurations()
+    case_ids: dict[str, set[str]] = {}
+    for case in cases.all_cases():
+        case_ids.setdefault(case.obj, set()).add(case.case_id)
+    value = cases.ESTIMATOR_OPTION_VALUE
+    suffix = f"/d{cases.ESTIMATOR_OPTION_DIMENSION}"
+    expected = set()
+    for obj, (name, option, estimator) in cases.ESTIMATOR_OPTIONS.items():
+        parameter = result["parameters"][obj]
+        assert parameter["takes"], (obj, option)
+        assert value != parameter["default"], (obj, option)
+        assert value in case_ids[estimator], (obj, estimator)
+        methods = {
+            spec["value"]
+            for (owner, _), spec in table.items()
+            if owner == obj and spec["method"] == name and "value" in spec
+        }
+        assert methods, obj
+        for method in sorted(methods):
+            key = (obj, f"{name}.{method}/{option}={value}{suffix}")
+            assert key in table, key
+            base = table[(obj, f"{name}.{method}{suffix}")]
+            added = {**base, "kwargs": {**base["kwargs"], option: value}}
+            assert table[key] == added, key
+            expected.add(key)
+    options = {option for _, option, _ in cases.ESTIMATOR_OPTIONS.values()}
+    passing = {
+        key for key, spec in table.items() if options & set(spec.get("kwargs", {}))
+    }
+    assert passing == expected
 
 
 def test_fit_inputs_are_drawn_once_from_their_samplers():

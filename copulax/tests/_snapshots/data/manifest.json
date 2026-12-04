@@ -2037,6 +2037,30 @@
       "portable": false,
       "shape": []
     },
+    "float32/copulas.gaussian_copula/fit_copula.fc_mle/corr_method=spearman/d2/loglikelihood": {
+      "dtype": "float32",
+      "hash": "de5f3803a07312da61bd5102ec6835eb75bf32b6652b77271e7a53327be2ab78",
+      "portable": false,
+      "shape": []
+    },
+    "float32/copulas.gaussian_copula/fit_copula.fc_mle/corr_method=spearman/d2/params.copula.mu": {
+      "dtype": "float32",
+      "hash": "c3c171841c9d8c0920a48c47d9842aca9af6cedc59f8c2728c654c9d87c59e7c",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float32/copulas.gaussian_copula/fit_copula.fc_mle/corr_method=spearman/d2/params.copula.sigma": {
+      "dtype": "float32",
+      "hash": "6766fd0fe2923f5f1ca84ea1a1d52f999b13d47d926962930e1e5f8d0b0e4493",
+      "portable": false,
+      "shape": [
+        2,
+        2
+      ]
+    },
     "float32/copulas.gaussian_copula/fit_copula.fc_mle/d2/loglikelihood": {
       "dtype": "float32",
       "hash": "d4058fafc54cdea98766c91a39f5cacf1b4f84aabc3ffa59f2d9934277f0ff30",
@@ -5886,6 +5910,36 @@
       "portable": false,
       "shape": []
     },
+    "float32/copulas.student_t_copula/fit_copula.fc_mle/corr_method=spearman/d2/loglikelihood": {
+      "dtype": "float32",
+      "hash": "8c286eefbeef3b22c7fb5b624c112c0791349adcc1fbbdfe4d4c7a0e1fcb56ce",
+      "portable": false,
+      "shape": []
+    },
+    "float32/copulas.student_t_copula/fit_copula.fc_mle/corr_method=spearman/d2/params.copula.mu": {
+      "dtype": "float32",
+      "hash": "c3c171841c9d8c0920a48c47d9842aca9af6cedc59f8c2728c654c9d87c59e7c",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float32/copulas.student_t_copula/fit_copula.fc_mle/corr_method=spearman/d2/params.copula.nu": {
+      "dtype": "float32",
+      "hash": "d29a1df1db3a4482e2b80ce9e1d1cbe8c915fa533b77783dbf2a82a75d936791",
+      "portable": false,
+      "shape": []
+    },
+    "float32/copulas.student_t_copula/fit_copula.fc_mle/corr_method=spearman/d2/params.copula.sigma": {
+      "dtype": "float32",
+      "hash": "124e2fba5145710ca8de38f41ff53f79cb046d51b62e98cfb80aeeb365410948",
+      "portable": false,
+      "shape": [
+        2,
+        2
+      ]
+    },
     "float32/copulas.student_t_copula/fit_copula.fc_mle/d2/loglikelihood": {
       "dtype": "float32",
       "hash": "88c6dbdfc3f3a449cc60079101faaf1538706b0489d91d85905503b1c047f440",
@@ -6684,6 +6738,57 @@
         5
       ]
     },
+    "float32/multivariate.mvt_gh/fit.em/cov_method=spearman/d2/loglikelihood": {
+      "dtype": "float32",
+      "hash": "b2d9225c2ec03db165dd7c60a959efa37f213afab54590a683570f9c71c0b8ad",
+      "portable": false,
+      "shape": []
+    },
+    "float32/multivariate.mvt_gh/fit.em/cov_method=spearman/d2/params.chi": {
+      "dtype": "float32",
+      "hash": "a86d0242ad994bcd1a60ff114c5ceb4697e1ada609c7ed0812e70daf27060d77",
+      "portable": false,
+      "shape": []
+    },
+    "float32/multivariate.mvt_gh/fit.em/cov_method=spearman/d2/params.gamma": {
+      "dtype": "float32",
+      "hash": "be34a24cfb90aabc2e3dc09821d17f4abe96e2cf7f0f0ad1a0a4a52862259b4e",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float32/multivariate.mvt_gh/fit.em/cov_method=spearman/d2/params.lamb": {
+      "dtype": "float32",
+      "hash": "7b0f1c1852ae9558d2c7318919b76bf46df2d004d90ac035abc46135d8499337",
+      "portable": false,
+      "shape": []
+    },
+    "float32/multivariate.mvt_gh/fit.em/cov_method=spearman/d2/params.mu": {
+      "dtype": "float32",
+      "hash": "76aeb40c9d3d4c6928dbf6ad379ed23d1cdc2e1a7a78926897ccc01fe9b83d82",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float32/multivariate.mvt_gh/fit.em/cov_method=spearman/d2/params.psi": {
+      "dtype": "float32",
+      "hash": "bf2c29980cd597234c7b8d7a0868d3866500f829dea9a7491591c52777f8f2b1",
+      "portable": false,
+      "shape": []
+    },
+    "float32/multivariate.mvt_gh/fit.em/cov_method=spearman/d2/params.sigma": {
+      "dtype": "float32",
+      "hash": "3a0ce38861bda387ca855d4f3a768b26ed153e8aea2959c6dd6efbbc7deba15d",
+      "portable": false,
+      "shape": [
+        2,
+        2
+      ]
+    },
     "float32/multivariate.mvt_gh/fit.em/d2/loglikelihood": {
       "dtype": "float32",
       "hash": "b2d9225c2ec03db165dd7c60a959efa37f213afab54590a683570f9c71c0b8ad",
@@ -6784,6 +6889,57 @@
       "shape": [
         5,
         5
+      ]
+    },
+    "float32/multivariate.mvt_gh/fit.ldmle/cov_method=spearman/d2/loglikelihood": {
+      "dtype": "float32",
+      "hash": "025d3c4c4dc5210b70acc7ecdc825574407498dbf23de6e5f1f5682ff97ecdf2",
+      "portable": false,
+      "shape": []
+    },
+    "float32/multivariate.mvt_gh/fit.ldmle/cov_method=spearman/d2/params.chi": {
+      "dtype": "float32",
+      "hash": "3f28180c3eb367c63790a32741a6b8f8599b2a648ecb123e3db1e15534ab1a30",
+      "portable": false,
+      "shape": []
+    },
+    "float32/multivariate.mvt_gh/fit.ldmle/cov_method=spearman/d2/params.gamma": {
+      "dtype": "float32",
+      "hash": "265a1bc91976b08c987fb74a846b5da1b1604ae63cd68cbadc21a929696af345",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float32/multivariate.mvt_gh/fit.ldmle/cov_method=spearman/d2/params.lamb": {
+      "dtype": "float32",
+      "hash": "e12bf4275d6c646379c92ab64d4ba582d825d182687bd2fdc7b550087df3315b",
+      "portable": false,
+      "shape": []
+    },
+    "float32/multivariate.mvt_gh/fit.ldmle/cov_method=spearman/d2/params.mu": {
+      "dtype": "float32",
+      "hash": "4ea42fc5098011b55ec40e3afc064bb9efcad0c0d7f56a6c775bf16692d05552",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float32/multivariate.mvt_gh/fit.ldmle/cov_method=spearman/d2/params.psi": {
+      "dtype": "float32",
+      "hash": "24ac405a452211c72d6b24d971f2039c3f32a538660153a935172f1d2e63d7fb",
+      "portable": false,
+      "shape": []
+    },
+    "float32/multivariate.mvt_gh/fit.ldmle/cov_method=spearman/d2/params.sigma": {
+      "dtype": "float32",
+      "hash": "a7ede36b828efc97e0f24c37b6752ca95f71af7de4ccde6209ef0351799e6f3c",
+      "portable": false,
+      "shape": [
+        2,
+        2
       ]
     },
     "float32/multivariate.mvt_gh/fit.ldmle/d2/loglikelihood": {
@@ -7242,6 +7398,30 @@
         5
       ]
     },
+    "float32/multivariate.mvt_normal/fit.mle/sigma_method=spearman/d2/loglikelihood": {
+      "dtype": "float32",
+      "hash": "70552b9de2f281542a4f9b5425d3b8236d3a8e5df5653685d5bbe70a6c5a6e5a",
+      "portable": false,
+      "shape": []
+    },
+    "float32/multivariate.mvt_normal/fit.mle/sigma_method=spearman/d2/params.mu": {
+      "dtype": "float32",
+      "hash": "824aafc9860baf8f7e87e1c4c7a1ef9284eadb455d2dfbd60981f6c388c7800c",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float32/multivariate.mvt_normal/fit.mle/sigma_method=spearman/d2/params.sigma": {
+      "dtype": "float32",
+      "hash": "f6a38f5faa6b4d46b295882681014c9b2505bbd76e979baa50e3bbb8d80aeb82",
+      "portable": false,
+      "shape": [
+        2,
+        2
+      ]
+    },
     "float32/multivariate.mvt_normal/grad/logpdf/d2/grad.mu": {
       "dtype": "float32",
       "hash": "e660091e103a1da4bce09943a38fcaabb478b25fa7cc2e8c8afad7fdfdf62d9d",
@@ -7560,6 +7740,45 @@
         5
       ]
     },
+    "float32/multivariate.mvt_skewed_t/fit.em/cov_method=spearman/d2/loglikelihood": {
+      "dtype": "float32",
+      "hash": "88097b0d9a60f5215d94b354a23d17798747186df7b3383859993ae697a46bc4",
+      "portable": false,
+      "shape": []
+    },
+    "float32/multivariate.mvt_skewed_t/fit.em/cov_method=spearman/d2/params.gamma": {
+      "dtype": "float32",
+      "hash": "53d8efa49084b038d7427fa02ca5d4a1c5bdd905f340b3f685fe388ebef46039",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float32/multivariate.mvt_skewed_t/fit.em/cov_method=spearman/d2/params.mu": {
+      "dtype": "float32",
+      "hash": "ccb1955509cc4c151ef2046967325fa84b6a3f06d94550a0d97d0522f91f7684",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float32/multivariate.mvt_skewed_t/fit.em/cov_method=spearman/d2/params.nu": {
+      "dtype": "float32",
+      "hash": "5ad9354e3b662cd334a552b5c2871d2e516a37dd6560d060652f5f1c4411c0e5",
+      "portable": false,
+      "shape": []
+    },
+    "float32/multivariate.mvt_skewed_t/fit.em/cov_method=spearman/d2/params.sigma": {
+      "dtype": "float32",
+      "hash": "4716b771d83662f34894d648b0d887375760ca1d571e31fcd419724935ada7e8",
+      "portable": false,
+      "shape": [
+        2,
+        2
+      ]
+    },
     "float32/multivariate.mvt_skewed_t/fit.em/d2/loglikelihood": {
       "dtype": "float32",
       "hash": "88097b0d9a60f5215d94b354a23d17798747186df7b3383859993ae697a46bc4",
@@ -7636,6 +7855,45 @@
       "shape": [
         5,
         5
+      ]
+    },
+    "float32/multivariate.mvt_skewed_t/fit.ldmle/cov_method=spearman/d2/loglikelihood": {
+      "dtype": "float32",
+      "hash": "024baed61ac55b4099aa83cf5615d173b6a81433a1501f37ad4b83a7b90ff070",
+      "portable": false,
+      "shape": []
+    },
+    "float32/multivariate.mvt_skewed_t/fit.ldmle/cov_method=spearman/d2/params.gamma": {
+      "dtype": "float32",
+      "hash": "da9e58fddd82dd473813bc46d236e38b71fb65a4b8a2830b952c8699943af28b",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float32/multivariate.mvt_skewed_t/fit.ldmle/cov_method=spearman/d2/params.mu": {
+      "dtype": "float32",
+      "hash": "23719dbeaf11595b7e74cfe966c78fe9e2909765030932435c1f59672c8f5b07",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float32/multivariate.mvt_skewed_t/fit.ldmle/cov_method=spearman/d2/params.nu": {
+      "dtype": "float32",
+      "hash": "67a6f98a8291a95bba4461b39e1bca1a3e5d9975ffcca324cccf0046fa00a5b6",
+      "portable": false,
+      "shape": []
+    },
+    "float32/multivariate.mvt_skewed_t/fit.ldmle/cov_method=spearman/d2/params.sigma": {
+      "dtype": "float32",
+      "hash": "13e35b330af8bd6d53d9d1de980055c03c8a67e8835962ca616f0c883b09db7d",
+      "portable": false,
+      "shape": [
+        2,
+        2
       ]
     },
     "float32/multivariate.mvt_skewed_t/fit.ldmle/d2/loglikelihood": {
@@ -8008,6 +8266,36 @@
       "shape": [
         5,
         5
+      ]
+    },
+    "float32/multivariate.mvt_student_t/fit.ldmle/cov_method=spearman/d2/loglikelihood": {
+      "dtype": "float32",
+      "hash": "6314aab31d0e1fcf6d43fad8a7e011d789da2b753b5247108e5186edda4bff63",
+      "portable": false,
+      "shape": []
+    },
+    "float32/multivariate.mvt_student_t/fit.ldmle/cov_method=spearman/d2/params.mu": {
+      "dtype": "float32",
+      "hash": "c20d4072fb73b5ee48f560a81c947e9db8b50b95d5fc1d93524a15df7bc478c4",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float32/multivariate.mvt_student_t/fit.ldmle/cov_method=spearman/d2/params.nu": {
+      "dtype": "float32",
+      "hash": "d0c952aa92e975c783b2eba81812be3d4f569b273e25dc3c30ff2bbce0734628",
+      "portable": false,
+      "shape": []
+    },
+    "float32/multivariate.mvt_student_t/fit.ldmle/cov_method=spearman/d2/params.sigma": {
+      "dtype": "float32",
+      "hash": "11278eebb6e2bbf8b4c3e6d2dbe268434dff56e3543664fed2b35541b4a08c54",
+      "portable": false,
+      "shape": [
+        2,
+        2
       ]
     },
     "float32/multivariate.mvt_student_t/fit.ldmle/d2/loglikelihood": {
@@ -27095,6 +27383,552 @@
       "portable": false,
       "shape": []
     },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.0": {
+      "dtype": "int32",
+      "hash": "26adcd092a91828a588999656889bd8a5bf6ab0b0036a381fcaa1e9737d82022",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.0.dist": {
+      "dtype": "str",
+      "hash": "e6052fb3832e5165f18455e38f7961be938dd98d39754c0dddfccaa282e8ae23",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.0.gof.p_value": {
+      "dtype": "float32",
+      "hash": "c6468ca0705b57f4b4c2ad779fa708e24bef669688731930bbff6e5aa310f189",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.0.gof.statistic": {
+      "dtype": "float32",
+      "hash": "e554b20559b2e909ab58f459ca006ae71c82c98e33e200eff35a2c095f440d9e",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.0.metric": {
+      "dtype": "float32",
+      "hash": "fccdc9e4e84850ca604cd1cff1e7e244416077cfcc4684cafe401cf1e5297c85",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.0.params.alpha": {
+      "dtype": "float32",
+      "hash": "1098a908d31b079e0823b47bd58eccab818432ef97f454483af707cbf3242393",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.0.params.kappa": {
+      "dtype": "float32",
+      "hash": "1b115cdb66bdfe5a7fca8f960bfa69d3132ad11f11a98351138081bfff96d848",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.0.params.zeta": {
+      "dtype": "float32",
+      "hash": "27353741f39fca643a5c61702133c76e09d9922ebfa92e065b1cff96b119168e",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.1.dist": {
+      "dtype": "str",
+      "hash": "ed503e833432a3076b08c71111fd9e8aca12015771a4d9856573461c14439a52",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.1.gof.p_value": {
+      "dtype": "float32",
+      "hash": "0ce75386e78dcf56ae7067a6d41ff3f629d9bceb940ee55e2712ff7db1345db2",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.1.gof.statistic": {
+      "dtype": "float32",
+      "hash": "277b00ca6039a4807472fa2d957d3bbc9e1662a7064af209bbda67165309e1c8",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.1.metric": {
+      "dtype": "float32",
+      "hash": "d4118e7516279ae4998b3f4ffea6afb4c8740aaf6a429f9ff61bb8ea5673b65c",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.1.params.gamma": {
+      "dtype": "float32",
+      "hash": "dbc8510cf80923a8eab985dad735228bc1efa6b428ed96a59158e86b7f7aedba",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.1.params.mu": {
+      "dtype": "float32",
+      "hash": "b65630f35ab652263438233dfe3f525a6fa6b9a8003f157491f51496d9c498b0",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.1.params.nu": {
+      "dtype": "float32",
+      "hash": "fa324b336668336503abc629ca78711550eb42a872798f2db3a0b5f8c0db605c",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.1.params.sigma": {
+      "dtype": "float32",
+      "hash": "7fbad2d5476ceaa35b89c12584a3e77222ab2a12acdf6c62b757aab83d9fde5d",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.2.dist": {
+      "dtype": "str",
+      "hash": "ea6e0dc21cd48dcb49e093b718d3157baa5848f9bde6debd3e3dfdad85b920b2",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.2.gof.p_value": {
+      "dtype": "float32",
+      "hash": "8957f46d3881547d39cca65340e602bdce16a9ce3106e358f1a7f81586c57960",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.2.gof.statistic": {
+      "dtype": "float32",
+      "hash": "0dd397a8a856685fcd8e94d0f2d943eb19733f2af7026326ead66967461e0463",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.2.metric": {
+      "dtype": "float32",
+      "hash": "c8ddfd4d0deb5cb6dcdebfbd75248a919039c4a8b783118fbd6a3e6abae11feb",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.2.params.alpha": {
+      "dtype": "float32",
+      "hash": "6184d054ea05f4f988f0bebc7f53ceeb82f6b5dd838bac9e37bb11c6a936f473",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.2.params.beta": {
+      "dtype": "float32",
+      "hash": "34139a314406fe5f20a8a30e6e6449964ecc47f06f23fe5081124c080c6335ba",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.2.params.delta": {
+      "dtype": "float32",
+      "hash": "b71a2a689539c9c225ca5ca5e58ee529e777537d97973e61cf3c44bb4dd19c81",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.2.params.mu": {
+      "dtype": "float32",
+      "hash": "dcba793f9b75340473892582137e35c7222ec81f8f74e64e60319eeb821f4770",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.3.dist": {
+      "dtype": "str",
+      "hash": "e315455af567dd61be206f5636bb73953c89537a1e8e70b5c47439215d1d1fe9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.3.gof.p_value": {
+      "dtype": "float32",
+      "hash": "5db9791f26fb79b4af70e1189cb682184dc27db9333184452bfbf883651a7b2a",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.3.gof.statistic": {
+      "dtype": "float32",
+      "hash": "2fa9e22e5d465737310bb32be0c06173893dd736cf6ff08abe2e8b3da4a77653",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.3.metric": {
+      "dtype": "float32",
+      "hash": "ad91c3c065e6c86dc0a8b3e9477503f1727d0c98c5a60af0a25ca413dcf5736a",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.3.params.mu": {
+      "dtype": "float32",
+      "hash": "54c5fbc759f7fdc630664ae52fe05c278bd150c0619b041a5d342e94a57571fe",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.3.params.sigma": {
+      "dtype": "float32",
+      "hash": "1056a2378a8fbcc9f95af9c6a8403f96174f7482f36e6e9e2e88349a0d70c195",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.4.dist": {
+      "dtype": "str",
+      "hash": "a27b52a839ac393a948bcc54e60c5c01e66096c9515346f09babfd6a1d5f3f23",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.4.gof.p_value": {
+      "dtype": "float32",
+      "hash": "864f2d236911ea826a064de5ee575e96e8157c46d5a80d3e4e15a80f02c1f6d2",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.4.gof.statistic": {
+      "dtype": "float32",
+      "hash": "cf64c1d4ad5aaa22e59f224138f39a91cfe660de1429932c0aebc8fe52095831",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.4.metric": {
+      "dtype": "float32",
+      "hash": "2366be7ea29ca44998378cffa478f45bf231acffc72482f9c2169b61a1698146",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.4.params.mu": {
+      "dtype": "float32",
+      "hash": "54c5fbc759f7fdc630664ae52fe05c278bd150c0619b041a5d342e94a57571fe",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.4.params.nu": {
+      "dtype": "float32",
+      "hash": "0503802f4ed76db1a52700b2797fe9277f12b2ad895b8689e08fe991a5a45488",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.4.params.sigma": {
+      "dtype": "float32",
+      "hash": "b7749ed0ada8bd8fb964c617bddcedc55a442690c7febe4c63e4277267591fa6",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.5.dist": {
+      "dtype": "str",
+      "hash": "663d581523784d81dd521014cc1723a55c668ec693e22fd8f72db2ff0d7f8de6",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.5.gof.p_value": {
+      "dtype": "float32",
+      "hash": "537cfff5eff6973d80b1ceab625f7d63b77f61e0a51b68df2fd9b7ab6e8d78dc",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.5.gof.statistic": {
+      "dtype": "float32",
+      "hash": "f3923191527393066e0630970bd192c29e7ef36b5ef798d70018da6262b1dc86",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.5.metric": {
+      "dtype": "float32",
+      "hash": "f57f79080ade39a5c39a0a0049dd88af3a0c6301176619605f5759202a14f92a",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.5.params.chi": {
+      "dtype": "float32",
+      "hash": "bdd8b643c1ac790d8541d6c9f03debfa7957ce67957fa74a61076be071af218a",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.5.params.gamma": {
+      "dtype": "float32",
+      "hash": "32f27a60bf957bbce8cdce2d10a3eee63841d380613a3be74cf86917377a2b9f",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.5.params.lamb": {
+      "dtype": "float32",
+      "hash": "ff8aa3d11e21026e04a063952d9f58870a568add855f678396c7eb5bb402b26c",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.5.params.mu": {
+      "dtype": "float32",
+      "hash": "3acf82adff1a672931bfabbe3327ad23538386116ff849eb6ceb553c64e23888",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.5.params.psi": {
+      "dtype": "float32",
+      "hash": "f4bd04f49783a161de1939b04eccb9068c1f28003fbe78bbf10b5613aa2e033d",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.5.params.sigma": {
+      "dtype": "float32",
+      "hash": "ef29c526a33b1c4a1c7b43ab2ade852f12b7689d20c0e943d028bcf5cc309e53",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.0": {
+      "dtype": "int32",
+      "hash": "26adcd092a91828a588999656889bd8a5bf6ab0b0036a381fcaa1e9737d82022",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.0.dist": {
+      "dtype": "str",
+      "hash": "066e2680634dcf740e403a771fef85e88e06b414ec492e01c8a5e44a7e5ff90f",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.0.gof.p_value": {
+      "dtype": "float32",
+      "hash": "4b25ffe32d9081d0afdcf0188b5aa261761480c0c386e16d038cedadb3869c93",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.0.gof.statistic": {
+      "dtype": "float32",
+      "hash": "ef46a30d983e54be3a129428090fff92524211ab8fceedf8e4a506bb92d8c287",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.0.metric": {
+      "dtype": "float32",
+      "hash": "2362d93af65f5f51402cefdd720fbfdc8cb7655b4ca79d7560b5692256ab1b7b",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.0.params.chi": {
+      "dtype": "float32",
+      "hash": "129767b3c9dba9155ba93268f38c1e564e9b64757b77d84525898e6f649c6ce1",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.0.params.lamb": {
+      "dtype": "float32",
+      "hash": "a5dbb7d1b2b65bbf6f300607e45058b31291cc434bbf5c913434ca452726cd2b",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.0.params.psi": {
+      "dtype": "float32",
+      "hash": "9379cc705e870bd6ee7f1d8a2d13a10792600075c9bf227f41af4d8aa78fbb1a",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.1.dist": {
+      "dtype": "str",
+      "hash": "3ade16b021af41827a7fe57ba49257887c9bac32eeae1f7cb93df69beccf3d67",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.1.gof.p_value": {
+      "dtype": "float32",
+      "hash": "1dc980cc78e5105cda64b87f2fb0ff551daa4d1faab76deb94b5f68506ecd841",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.1.gof.statistic": {
+      "dtype": "float32",
+      "hash": "f82318b603381cb9d9b535f73202ec4cf0ae80a012714bdbb6079ae1bef9f288",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.1.metric": {
+      "dtype": "float32",
+      "hash": "cffa9cf6e6904535518b15571d1cba682700f3488745cade35b21123bde3e960",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.1.params.alpha": {
+      "dtype": "float32",
+      "hash": "a4f3f23d1819cda27d73419fec49ccb13657fa8fc771c9843e2c4ee4145050b6",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.1.params.beta": {
+      "dtype": "float32",
+      "hash": "bbc3750c82dd602206ff1352460b4a6b28590cd13d6f01f178c71ed839b6c452",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.2.dist": {
+      "dtype": "str",
+      "hash": "29093496028cf20653a0208b4b9cd5e81ad5498e7d73074c482b41aa67816779",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.2.gof.p_value": {
+      "dtype": "float32",
+      "hash": "e6fa888ded302d0ebcbf0e55cb1cad6795926c24730ad3f069891e598faf12de",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.2.gof.statistic": {
+      "dtype": "float32",
+      "hash": "d9029a303233265844f98563e6c2a38719215fbebf153739b7166469bf881699",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.2.metric": {
+      "dtype": "float32",
+      "hash": "df56d7c16579f800bc3d41257031f630c157c52231a9c65566c9d3e8c48a1e12",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.2.params.lamb": {
+      "dtype": "float32",
+      "hash": "9c99728e780a4c90f7698be4f78160952a946ee4914a05e88d2224c89eb909ea",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.dist": {
+      "dtype": "str",
+      "hash": "663d581523784d81dd521014cc1723a55c668ec693e22fd8f72db2ff0d7f8de6",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.gof.p_value": {
+      "dtype": "float32",
+      "hash": "35bd4ec9a823ac8dd47266ec978530c1b229340aedd1e23cd8271d1222e15741",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.gof.statistic": {
+      "dtype": "float32",
+      "hash": "9078d30d82bfeba3e5de02e27560cfbd30d4572ead5eb141c7b8960888702fac",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.metric": {
+      "dtype": "float32",
+      "hash": "fbe7e2dfcd6dec392eb60d9a84caab21cce0064bf8294f4399e5fdf60f749f83",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.params.chi": {
+      "dtype": "float32",
+      "hash": "ab1e5b7ec015be9d02e2b4ca36827d407355db3ea31a001689860fdca0747ddc",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.params.gamma": {
+      "dtype": "float32",
+      "hash": "c0e67ad0d1adae7960b24bb0fe79d12536eeed9faffdc454da42f0b8cf8a889e",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.params.lamb": {
+      "dtype": "float32",
+      "hash": "0660d6834bdbbb09cd87790517b086fdbf11ddeb79ce434be690afa8893ece2e",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.params.mu": {
+      "dtype": "float32",
+      "hash": "24468263dc041e5997ec0446a58f47dd68de4b89ac16b2aded0f0bb4b5ccfb27",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.params.psi": {
+      "dtype": "float32",
+      "hash": "5ba016bcc17d6a34c76ed0f7e78cce202d4e93a65555088108174692a0ec41ce",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.params.sigma": {
+      "dtype": "float32",
+      "hash": "377cabc23db44c6f63402135be277407a6b8faae2a3e7a50e7d7f87742a2a4c9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.4.dist": {
+      "dtype": "str",
+      "hash": "e6052fb3832e5165f18455e38f7961be938dd98d39754c0dddfccaa282e8ae23",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.4.gof.p_value": {
+      "dtype": "float32",
+      "hash": "e635cc1d4809560c1895315e9a1bae5d0af2cc51ca576fd172eebc26c33a7ef5",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.4.gof.statistic": {
+      "dtype": "float32",
+      "hash": "036d4317116458fdb9edd2d993c21c38c674c6c404e02f78c9d7757582452386",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.4.metric": {
+      "dtype": "float32",
+      "hash": "bab04a2b7c8b396135e0e1766f3fdffe091f669d4fb8bf329fd3cbbd3ee3c480",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.4.params.alpha": {
+      "dtype": "float32",
+      "hash": "69e43762fb4883f98b92a55e3d515edb1c2f62b5378c0b062709404104bb2665",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.4.params.kappa": {
+      "dtype": "float32",
+      "hash": "5a19ef392524cab0e119a194ef85ceca098b854781f56f934511064a229d2694",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.4.params.zeta": {
+      "dtype": "float32",
+      "hash": "9952e1a6af4e46d021c3bd26fbe4f1244c88caaef8f365a0f7cdf8fff80c7359",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.5.dist": {
+      "dtype": "str",
+      "hash": "ea6e0dc21cd48dcb49e093b718d3157baa5848f9bde6debd3e3dfdad85b920b2",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.5.gof.p_value": {
+      "dtype": "float32",
+      "hash": "6977309ca03ab9c4883c16cb2fed7fc54b2b1eeb7fee3b8bdf7648504b620bdf",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.5.gof.statistic": {
+      "dtype": "float32",
+      "hash": "a786f59a3d7bf7a392ad3531d8f27d0b8b36fc98354c2134d2111f13cb1f3f6d",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.5.metric": {
+      "dtype": "float32",
+      "hash": "98d368c6a4249f9f9eb45aa375f19901a694830a685cf03d5f36ea7693dba38d",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.5.params.alpha": {
+      "dtype": "float32",
+      "hash": "8db24810680986e6f64ba06771bd380de1270589dfd293dfbcfc5151f92a3f0f",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.5.params.beta": {
+      "dtype": "float32",
+      "hash": "8d47b02c081c9a5bf1e0fa5fef3debef6df528bd7b1a0381d42570008fcc5625",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.5.params.delta": {
+      "dtype": "float32",
+      "hash": "477e71b2f76cc8aa10b29127cbfa3c4ac2a997415826d671fcfddb3513d30fc5",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.5.params.mu": {
+      "dtype": "float32",
+      "hash": "4aa10951447340ea60da6376127f6b93592cf5d0b8090665ffcfa4b480f51ed1",
+      "portable": false,
+      "shape": []
+    },
     "float32/univariate.cvm_test/gamma/p0/p_value": {
       "dtype": "float32",
       "hash": "cd2b761796ede28110b62a53bb119ea880e0f7b79d5487721f48bebfce87bc8a",
@@ -36701,6 +37535,1068 @@
       "portable": false,
       "shape": []
     },
+    "float32/univariate.univariate_fitter/normal/distributions=all/0": {
+      "dtype": "int32",
+      "hash": "26adcd092a91828a588999656889bd8a5bf6ab0b0036a381fcaa1e9737d82022",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.0.dist": {
+      "dtype": "str",
+      "hash": "e6052fb3832e5165f18455e38f7961be938dd98d39754c0dddfccaa282e8ae23",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.0.metric": {
+      "dtype": "float32",
+      "hash": "732f6c5855e144c405c45e6fb0749fa780feb6f2ece194c5b6bb10473a2ea4c5",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.0.params.alpha": {
+      "dtype": "float32",
+      "hash": "16199950ea267e8c18e86bddb963749f2f7981c98f6a00247094822440fdf3e2",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.0.params.kappa": {
+      "dtype": "float32",
+      "hash": "e642747cbd7b51f809c1f0dc40e4cca18948a4781ce724c275f9cb02f8a2cbfe",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.0.params.zeta": {
+      "dtype": "float32",
+      "hash": "9ef5275a051a7ea91c20b12506f02139ae5035b81bb454b791494d229fe9caa4",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.1.dist": {
+      "dtype": "str",
+      "hash": "e315455af567dd61be206f5636bb73953c89537a1e8e70b5c47439215d1d1fe9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.1.metric": {
+      "dtype": "float32",
+      "hash": "4c44b48e6d80905954701ef0ec6cbcfceb129dec80fd78122430744e0ae657fa",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.1.params.mu": {
+      "dtype": "float32",
+      "hash": "54c5fbc759f7fdc630664ae52fe05c278bd150c0619b041a5d342e94a57571fe",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.1.params.sigma": {
+      "dtype": "float32",
+      "hash": "1056a2378a8fbcc9f95af9c6a8403f96174f7482f36e6e9e2e88349a0d70c195",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.2.dist": {
+      "dtype": "str",
+      "hash": "ed503e833432a3076b08c71111fd9e8aca12015771a4d9856573461c14439a52",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.2.metric": {
+      "dtype": "float32",
+      "hash": "f3443a2a9f0a9c6cab1ef9ff9ba2c3f1f853ba58afe5651e8c31eacd2c884fd8",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.2.params.gamma": {
+      "dtype": "float32",
+      "hash": "1dc34a4a85ca1167d7f16ed177f997519a0d8b9bb00930f016a28b97a1c33f26",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.2.params.mu": {
+      "dtype": "float32",
+      "hash": "e0c4f522a2577810028175f3fdf886ee055758c4d14ce390741036a7886f31ef",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.2.params.nu": {
+      "dtype": "float32",
+      "hash": "fa324b336668336503abc629ca78711550eb42a872798f2db3a0b5f8c0db605c",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.2.params.sigma": {
+      "dtype": "float32",
+      "hash": "1dfc0b7be7fb9e707347801aaf744041f5264bc14871b1b0499281cce70aa610",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.3.dist": {
+      "dtype": "str",
+      "hash": "ea6e0dc21cd48dcb49e093b718d3157baa5848f9bde6debd3e3dfdad85b920b2",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.3.metric": {
+      "dtype": "float32",
+      "hash": "b6b5efebd8ce90789ee23c41117eb55b8c9abf7078b5d0830667a7a036145b01",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.3.params.alpha": {
+      "dtype": "float32",
+      "hash": "3bc813100b6d173a1240621836ca973e5bf6e3a98eed5e8939ea03f50512a7ad",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.3.params.beta": {
+      "dtype": "float32",
+      "hash": "cff5aa57318ffbe9f4853948bae3731870b11aa9e2c7f1fe962123195e378ced",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.3.params.delta": {
+      "dtype": "float32",
+      "hash": "6443e76836e01d1334498871e9314a84266c2f8b8c8073ecabb14b0422c0aa5c",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.3.params.mu": {
+      "dtype": "float32",
+      "hash": "98bc268c38661035e0c15f397217abe94af48797a92a9f22ad8c93f6d67cc216",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.4.dist": {
+      "dtype": "str",
+      "hash": "a27b52a839ac393a948bcc54e60c5c01e66096c9515346f09babfd6a1d5f3f23",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.4.metric": {
+      "dtype": "float32",
+      "hash": "7d9ff855636fac80168207a259d46ee9c869287fc6a952e1731222d99b5267b9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.4.params.mu": {
+      "dtype": "float32",
+      "hash": "54c5fbc759f7fdc630664ae52fe05c278bd150c0619b041a5d342e94a57571fe",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.4.params.nu": {
+      "dtype": "float32",
+      "hash": "29437cd39bd89d37adc02be32808b8db6f6d74dbe9d60ada2e91df8fcd209032",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.4.params.sigma": {
+      "dtype": "float32",
+      "hash": "15279411ba8a473c4f470df50d0b3cf2c0260717829982088a2788846a692d4d",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.5.dist": {
+      "dtype": "str",
+      "hash": "663d581523784d81dd521014cc1723a55c668ec693e22fd8f72db2ff0d7f8de6",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.5.metric": {
+      "dtype": "float32",
+      "hash": "14ce17b5eab1571e7d53f8dd550e0fc1f642167fcdb33e4feb4651fa66b648ab",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.5.params.chi": {
+      "dtype": "float32",
+      "hash": "012a3a50611bd8b58e87f37c76eb93f76f2e5d1ff350d6abc965e28b81defdb9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.5.params.gamma": {
+      "dtype": "float32",
+      "hash": "441740a2f42ee9d8480d465533fb7354326fc65320e307c7b66d74aa2aceb675",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.5.params.lamb": {
+      "dtype": "float32",
+      "hash": "ae557ad3b4f0319ff8669b4d3bb7436947ced6042cd9b1d406c286f4bc45244e",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.5.params.mu": {
+      "dtype": "float32",
+      "hash": "7da2492955ba5e772fb7bf4741cda5c705163b0776f67d7fd04544ed2b6566c4",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.5.params.psi": {
+      "dtype": "float32",
+      "hash": "9f27a0bb47a883fa52d34b0e445a3496dea754d4dd7fac8f1664da44bc3a84fd",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.5.params.sigma": {
+      "dtype": "float32",
+      "hash": "f07e363490303337061b587b5666aa297006a959a73405e391728e2eaea6d31c",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.6.dist": {
+      "dtype": "str",
+      "hash": "09ff294907f64c9632a1054828b1165e0401ea88c4ae69425dfc38bcdf2dd275",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.6.metric": {
+      "dtype": "float32",
+      "hash": "add969c059e7cc813b466dbf701b6ad17af18dcc18307c299c20fe805c0dc9ef",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.6.params.a": {
+      "dtype": "float32",
+      "hash": "003f9fc74638196764af4e0989ab17d58709fce45425d7631169b2cc6d287de9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.6.params.b": {
+      "dtype": "float32",
+      "hash": "527c04b4b43380572352dfd43638c0dce9d7fd2075841e5ecebb2a4d51281f91",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.7.dist": {
+      "dtype": "str",
+      "hash": "6b204bf9ae2a00805fe9e27b0ef6d0fac19b7b87cfbfb2011d718e88049e0cd1",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.7.metric": {
+      "dtype": "float32",
+      "hash": "723d2cb9ca26547d9eaaf4898d140456d99b618049353ba7d9ac8c336b32719a",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.7.params.alpha": {
+      "dtype": "float32",
+      "hash": "cc6e460d4501b636002ad163223bd87a9f4b3a4d7c307aa4c3cab8c86a6aa32e",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.7.params.beta": {
+      "dtype": "float32",
+      "hash": "d7b026a72ef2baa9d4cb95253e134c447c4c55cd3b4b81ba96c8b5d4b22d30af",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=all/1.7.params.mu": {
+      "dtype": "float32",
+      "hash": "6a22e2d9b42c65b9f79d177a24b066de6e648488f9a4ef31836e188857a5b5cc",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/0": {
+      "dtype": "int32",
+      "hash": "26adcd092a91828a588999656889bd8a5bf6ab0b0036a381fcaa1e9737d82022",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/1.0.dist": {
+      "dtype": "str",
+      "hash": "e315455af567dd61be206f5636bb73953c89537a1e8e70b5c47439215d1d1fe9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/1.0.metric": {
+      "dtype": "float32",
+      "hash": "4c44b48e6d80905954701ef0ec6cbcfceb129dec80fd78122430744e0ae657fa",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/1.0.params.mu": {
+      "dtype": "float32",
+      "hash": "54c5fbc759f7fdc630664ae52fe05c278bd150c0619b041a5d342e94a57571fe",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/1.0.params.sigma": {
+      "dtype": "float32",
+      "hash": "1056a2378a8fbcc9f95af9c6a8403f96174f7482f36e6e9e2e88349a0d70c195",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/1.1.dist": {
+      "dtype": "str",
+      "hash": "a27b52a839ac393a948bcc54e60c5c01e66096c9515346f09babfd6a1d5f3f23",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/1.1.metric": {
+      "dtype": "float32",
+      "hash": "7d9ff855636fac80168207a259d46ee9c869287fc6a952e1731222d99b5267b9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/1.1.params.mu": {
+      "dtype": "float32",
+      "hash": "54c5fbc759f7fdc630664ae52fe05c278bd150c0619b041a5d342e94a57571fe",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/1.1.params.nu": {
+      "dtype": "float32",
+      "hash": "29437cd39bd89d37adc02be32808b8db6f6d74dbe9d60ada2e91df8fcd209032",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/1.1.params.sigma": {
+      "dtype": "float32",
+      "hash": "15279411ba8a473c4f470df50d0b3cf2c0260717829982088a2788846a692d4d",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/1.2.dist": {
+      "dtype": "str",
+      "hash": "09ff294907f64c9632a1054828b1165e0401ea88c4ae69425dfc38bcdf2dd275",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/1.2.metric": {
+      "dtype": "float32",
+      "hash": "add969c059e7cc813b466dbf701b6ad17af18dcc18307c299c20fe805c0dc9ef",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/1.2.params.a": {
+      "dtype": "float32",
+      "hash": "003f9fc74638196764af4e0989ab17d58709fce45425d7631169b2cc6d287de9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/1.2.params.b": {
+      "dtype": "float32",
+      "hash": "527c04b4b43380572352dfd43638c0dce9d7fd2075841e5ecebb2a4d51281f91",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/1.3.dist": {
+      "dtype": "str",
+      "hash": "6b204bf9ae2a00805fe9e27b0ef6d0fac19b7b87cfbfb2011d718e88049e0cd1",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/1.3.metric": {
+      "dtype": "float32",
+      "hash": "723d2cb9ca26547d9eaaf4898d140456d99b618049353ba7d9ac8c336b32719a",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/1.3.params.alpha": {
+      "dtype": "float32",
+      "hash": "cc6e460d4501b636002ad163223bd87a9f4b3a4d7c307aa4c3cab8c86a6aa32e",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/1.3.params.beta": {
+      "dtype": "float32",
+      "hash": "d7b026a72ef2baa9d4cb95253e134c447c4c55cd3b4b81ba96c8b5d4b22d30af",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common/1.3.params.mu": {
+      "dtype": "float32",
+      "hash": "6a22e2d9b42c65b9f79d177a24b066de6e648488f9a4ef31836e188857a5b5cc",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common_discrete/0": {
+      "dtype": "int32",
+      "hash": "26adcd092a91828a588999656889bd8a5bf6ab0b0036a381fcaa1e9737d82022",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=common_discrete/1": {
+      "dtype": "str",
+      "hash": "cbb0b298d89f154f6d22126c0cf6cfc6365eaacffb1554a63dfcd098a1f3283e",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/0": {
+      "dtype": "int32",
+      "hash": "26adcd092a91828a588999656889bd8a5bf6ab0b0036a381fcaa1e9737d82022",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.0.dist": {
+      "dtype": "str",
+      "hash": "e6052fb3832e5165f18455e38f7961be938dd98d39754c0dddfccaa282e8ae23",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.0.metric": {
+      "dtype": "float32",
+      "hash": "732f6c5855e144c405c45e6fb0749fa780feb6f2ece194c5b6bb10473a2ea4c5",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.0.params.alpha": {
+      "dtype": "float32",
+      "hash": "16199950ea267e8c18e86bddb963749f2f7981c98f6a00247094822440fdf3e2",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.0.params.kappa": {
+      "dtype": "float32",
+      "hash": "e642747cbd7b51f809c1f0dc40e4cca18948a4781ce724c275f9cb02f8a2cbfe",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.0.params.zeta": {
+      "dtype": "float32",
+      "hash": "9ef5275a051a7ea91c20b12506f02139ae5035b81bb454b791494d229fe9caa4",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.1.dist": {
+      "dtype": "str",
+      "hash": "e315455af567dd61be206f5636bb73953c89537a1e8e70b5c47439215d1d1fe9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.1.metric": {
+      "dtype": "float32",
+      "hash": "4c44b48e6d80905954701ef0ec6cbcfceb129dec80fd78122430744e0ae657fa",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.1.params.mu": {
+      "dtype": "float32",
+      "hash": "54c5fbc759f7fdc630664ae52fe05c278bd150c0619b041a5d342e94a57571fe",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.1.params.sigma": {
+      "dtype": "float32",
+      "hash": "1056a2378a8fbcc9f95af9c6a8403f96174f7482f36e6e9e2e88349a0d70c195",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.2.dist": {
+      "dtype": "str",
+      "hash": "ed503e833432a3076b08c71111fd9e8aca12015771a4d9856573461c14439a52",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.2.metric": {
+      "dtype": "float32",
+      "hash": "f3443a2a9f0a9c6cab1ef9ff9ba2c3f1f853ba58afe5651e8c31eacd2c884fd8",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.2.params.gamma": {
+      "dtype": "float32",
+      "hash": "1dc34a4a85ca1167d7f16ed177f997519a0d8b9bb00930f016a28b97a1c33f26",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.2.params.mu": {
+      "dtype": "float32",
+      "hash": "e0c4f522a2577810028175f3fdf886ee055758c4d14ce390741036a7886f31ef",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.2.params.nu": {
+      "dtype": "float32",
+      "hash": "fa324b336668336503abc629ca78711550eb42a872798f2db3a0b5f8c0db605c",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.2.params.sigma": {
+      "dtype": "float32",
+      "hash": "1dfc0b7be7fb9e707347801aaf744041f5264bc14871b1b0499281cce70aa610",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.3.dist": {
+      "dtype": "str",
+      "hash": "ea6e0dc21cd48dcb49e093b718d3157baa5848f9bde6debd3e3dfdad85b920b2",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.3.metric": {
+      "dtype": "float32",
+      "hash": "b6b5efebd8ce90789ee23c41117eb55b8c9abf7078b5d0830667a7a036145b01",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.3.params.alpha": {
+      "dtype": "float32",
+      "hash": "3bc813100b6d173a1240621836ca973e5bf6e3a98eed5e8939ea03f50512a7ad",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.3.params.beta": {
+      "dtype": "float32",
+      "hash": "cff5aa57318ffbe9f4853948bae3731870b11aa9e2c7f1fe962123195e378ced",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.3.params.delta": {
+      "dtype": "float32",
+      "hash": "6443e76836e01d1334498871e9314a84266c2f8b8c8073ecabb14b0422c0aa5c",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.3.params.mu": {
+      "dtype": "float32",
+      "hash": "98bc268c38661035e0c15f397217abe94af48797a92a9f22ad8c93f6d67cc216",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.4.dist": {
+      "dtype": "str",
+      "hash": "a27b52a839ac393a948bcc54e60c5c01e66096c9515346f09babfd6a1d5f3f23",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.4.metric": {
+      "dtype": "float32",
+      "hash": "7d9ff855636fac80168207a259d46ee9c869287fc6a952e1731222d99b5267b9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.4.params.mu": {
+      "dtype": "float32",
+      "hash": "54c5fbc759f7fdc630664ae52fe05c278bd150c0619b041a5d342e94a57571fe",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.4.params.nu": {
+      "dtype": "float32",
+      "hash": "29437cd39bd89d37adc02be32808b8db6f6d74dbe9d60ada2e91df8fcd209032",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.4.params.sigma": {
+      "dtype": "float32",
+      "hash": "15279411ba8a473c4f470df50d0b3cf2c0260717829982088a2788846a692d4d",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.5.dist": {
+      "dtype": "str",
+      "hash": "663d581523784d81dd521014cc1723a55c668ec693e22fd8f72db2ff0d7f8de6",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.5.metric": {
+      "dtype": "float32",
+      "hash": "14ce17b5eab1571e7d53f8dd550e0fc1f642167fcdb33e4feb4651fa66b648ab",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.5.params.chi": {
+      "dtype": "float32",
+      "hash": "012a3a50611bd8b58e87f37c76eb93f76f2e5d1ff350d6abc965e28b81defdb9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.5.params.gamma": {
+      "dtype": "float32",
+      "hash": "441740a2f42ee9d8480d465533fb7354326fc65320e307c7b66d74aa2aceb675",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.5.params.lamb": {
+      "dtype": "float32",
+      "hash": "ae557ad3b4f0319ff8669b4d3bb7436947ced6042cd9b1d406c286f4bc45244e",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.5.params.mu": {
+      "dtype": "float32",
+      "hash": "7da2492955ba5e772fb7bf4741cda5c705163b0776f67d7fd04544ed2b6566c4",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.5.params.psi": {
+      "dtype": "float32",
+      "hash": "9f27a0bb47a883fa52d34b0e445a3496dea754d4dd7fac8f1664da44bc3a84fd",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.5.params.sigma": {
+      "dtype": "float32",
+      "hash": "f07e363490303337061b587b5666aa297006a959a73405e391728e2eaea6d31c",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.6.dist": {
+      "dtype": "str",
+      "hash": "09ff294907f64c9632a1054828b1165e0401ea88c4ae69425dfc38bcdf2dd275",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.6.metric": {
+      "dtype": "float32",
+      "hash": "add969c059e7cc813b466dbf701b6ad17af18dcc18307c299c20fe805c0dc9ef",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.6.params.a": {
+      "dtype": "float32",
+      "hash": "003f9fc74638196764af4e0989ab17d58709fce45425d7631169b2cc6d287de9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.6.params.b": {
+      "dtype": "float32",
+      "hash": "527c04b4b43380572352dfd43638c0dce9d7fd2075841e5ecebb2a4d51281f91",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.7.dist": {
+      "dtype": "str",
+      "hash": "6b204bf9ae2a00805fe9e27b0ef6d0fac19b7b87cfbfb2011d718e88049e0cd1",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.7.metric": {
+      "dtype": "float32",
+      "hash": "723d2cb9ca26547d9eaaf4898d140456d99b618049353ba7d9ac8c336b32719a",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.7.params.alpha": {
+      "dtype": "float32",
+      "hash": "cc6e460d4501b636002ad163223bd87a9f4b3a4d7c307aa4c3cab8c86a6aa32e",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.7.params.beta": {
+      "dtype": "float32",
+      "hash": "d7b026a72ef2baa9d4cb95253e134c447c4c55cd3b4b81ba96c8b5d4b22d30af",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=continuous/1.7.params.mu": {
+      "dtype": "float32",
+      "hash": "6a22e2d9b42c65b9f79d177a24b066de6e648488f9a4ef31836e188857a5b5cc",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=discrete/0": {
+      "dtype": "int32",
+      "hash": "26adcd092a91828a588999656889bd8a5bf6ab0b0036a381fcaa1e9737d82022",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/distributions=discrete/1": {
+      "dtype": "str",
+      "hash": "cbb0b298d89f154f6d22126c0cf6cfc6365eaacffb1554a63dfcd098a1f3283e",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=cvm/0": {
+      "dtype": "int32",
+      "hash": "26adcd092a91828a588999656889bd8a5bf6ab0b0036a381fcaa1e9737d82022",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=cvm/1.0.dist": {
+      "dtype": "str",
+      "hash": "e315455af567dd61be206f5636bb73953c89537a1e8e70b5c47439215d1d1fe9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=cvm/1.0.gof.p_value": {
+      "dtype": "float32",
+      "hash": "3e8c26678410b4ac9a5eaf4eb8a47420967266cfe2e6f30880eede16728e811c",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=cvm/1.0.gof.statistic": {
+      "dtype": "float32",
+      "hash": "53fe2317b8c46e6146a6fd3520eb5e639f8f3b1fabb611889ac391c5c80af780",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=cvm/1.0.metric": {
+      "dtype": "float32",
+      "hash": "4c44b48e6d80905954701ef0ec6cbcfceb129dec80fd78122430744e0ae657fa",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=cvm/1.0.params.mu": {
+      "dtype": "float32",
+      "hash": "54c5fbc759f7fdc630664ae52fe05c278bd150c0619b041a5d342e94a57571fe",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=cvm/1.0.params.sigma": {
+      "dtype": "float32",
+      "hash": "1056a2378a8fbcc9f95af9c6a8403f96174f7482f36e6e9e2e88349a0d70c195",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=cvm/1.1.dist": {
+      "dtype": "str",
+      "hash": "a27b52a839ac393a948bcc54e60c5c01e66096c9515346f09babfd6a1d5f3f23",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=cvm/1.1.gof.p_value": {
+      "dtype": "float32",
+      "hash": "5f5492dc3afe49e0756e3465484ed502161c383b33b53b45dfea686965787cd4",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=cvm/1.1.gof.statistic": {
+      "dtype": "float32",
+      "hash": "36180e7cc13b4c511d0b7afbf9a4d747e9f4f12f2ffbb85ba683308f1198865c",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=cvm/1.1.metric": {
+      "dtype": "float32",
+      "hash": "7d9ff855636fac80168207a259d46ee9c869287fc6a952e1731222d99b5267b9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=cvm/1.1.params.mu": {
+      "dtype": "float32",
+      "hash": "54c5fbc759f7fdc630664ae52fe05c278bd150c0619b041a5d342e94a57571fe",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=cvm/1.1.params.nu": {
+      "dtype": "float32",
+      "hash": "29437cd39bd89d37adc02be32808b8db6f6d74dbe9d60ada2e91df8fcd209032",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=cvm/1.1.params.sigma": {
+      "dtype": "float32",
+      "hash": "15279411ba8a473c4f470df50d0b3cf2c0260717829982088a2788846a692d4d",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=ks/0": {
+      "dtype": "int32",
+      "hash": "26adcd092a91828a588999656889bd8a5bf6ab0b0036a381fcaa1e9737d82022",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=ks/1.0.dist": {
+      "dtype": "str",
+      "hash": "e315455af567dd61be206f5636bb73953c89537a1e8e70b5c47439215d1d1fe9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=ks/1.0.gof.p_value": {
+      "dtype": "float32",
+      "hash": "5db9791f26fb79b4af70e1189cb682184dc27db9333184452bfbf883651a7b2a",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=ks/1.0.gof.statistic": {
+      "dtype": "float32",
+      "hash": "2fa9e22e5d465737310bb32be0c06173893dd736cf6ff08abe2e8b3da4a77653",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=ks/1.0.metric": {
+      "dtype": "float32",
+      "hash": "4c44b48e6d80905954701ef0ec6cbcfceb129dec80fd78122430744e0ae657fa",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=ks/1.0.params.mu": {
+      "dtype": "float32",
+      "hash": "54c5fbc759f7fdc630664ae52fe05c278bd150c0619b041a5d342e94a57571fe",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=ks/1.0.params.sigma": {
+      "dtype": "float32",
+      "hash": "1056a2378a8fbcc9f95af9c6a8403f96174f7482f36e6e9e2e88349a0d70c195",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=ks/1.1.dist": {
+      "dtype": "str",
+      "hash": "a27b52a839ac393a948bcc54e60c5c01e66096c9515346f09babfd6a1d5f3f23",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=ks/1.1.gof.p_value": {
+      "dtype": "float32",
+      "hash": "2da721679838b9faba9ddfc51dbb68c1bd88cc96e50fc4249a89c34a25cce18f",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=ks/1.1.gof.statistic": {
+      "dtype": "float32",
+      "hash": "8f57023905b01db61b237f5a486763283ff07e08ff46d0b4eacc6d92b48405c1",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=ks/1.1.metric": {
+      "dtype": "float32",
+      "hash": "7d9ff855636fac80168207a259d46ee9c869287fc6a952e1731222d99b5267b9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=ks/1.1.params.mu": {
+      "dtype": "float32",
+      "hash": "54c5fbc759f7fdc630664ae52fe05c278bd150c0619b041a5d342e94a57571fe",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=ks/1.1.params.nu": {
+      "dtype": "float32",
+      "hash": "29437cd39bd89d37adc02be32808b8db6f6d74dbe9d60ada2e91df8fcd209032",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/gof_test=ks/1.1.params.sigma": {
+      "dtype": "float32",
+      "hash": "15279411ba8a473c4f470df50d0b3cf2c0260717829982088a2788846a692d4d",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/0": {
+      "dtype": "int32",
+      "hash": "26adcd092a91828a588999656889bd8a5bf6ab0b0036a381fcaa1e9737d82022",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/1.0.dist": {
+      "dtype": "str",
+      "hash": "e315455af567dd61be206f5636bb73953c89537a1e8e70b5c47439215d1d1fe9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/1.0.metric": {
+      "dtype": "float32",
+      "hash": "ad91c3c065e6c86dc0a8b3e9477503f1727d0c98c5a60af0a25ca413dcf5736a",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/1.0.params.mu": {
+      "dtype": "float32",
+      "hash": "54c5fbc759f7fdc630664ae52fe05c278bd150c0619b041a5d342e94a57571fe",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/1.0.params.sigma": {
+      "dtype": "float32",
+      "hash": "1056a2378a8fbcc9f95af9c6a8403f96174f7482f36e6e9e2e88349a0d70c195",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/1.1.dist": {
+      "dtype": "str",
+      "hash": "a27b52a839ac393a948bcc54e60c5c01e66096c9515346f09babfd6a1d5f3f23",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/1.1.metric": {
+      "dtype": "float32",
+      "hash": "bf87bccab6e84bef13e170eef4fab6f06190eae762fe33b40bd292b98a2d20a4",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/1.1.params.mu": {
+      "dtype": "float32",
+      "hash": "54c5fbc759f7fdc630664ae52fe05c278bd150c0619b041a5d342e94a57571fe",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/1.1.params.nu": {
+      "dtype": "float32",
+      "hash": "29437cd39bd89d37adc02be32808b8db6f6d74dbe9d60ada2e91df8fcd209032",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/1.1.params.sigma": {
+      "dtype": "float32",
+      "hash": "15279411ba8a473c4f470df50d0b3cf2c0260717829982088a2788846a692d4d",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/1.2.dist": {
+      "dtype": "str",
+      "hash": "09ff294907f64c9632a1054828b1165e0401ea88c4ae69425dfc38bcdf2dd275",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/1.2.metric": {
+      "dtype": "float32",
+      "hash": "c8857de66cfd0f697b6b72fef4c51434f9a96af9059b0c732f71709b5727ca68",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/1.2.params.a": {
+      "dtype": "float32",
+      "hash": "003f9fc74638196764af4e0989ab17d58709fce45425d7631169b2cc6d287de9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/1.2.params.b": {
+      "dtype": "float32",
+      "hash": "527c04b4b43380572352dfd43638c0dce9d7fd2075841e5ecebb2a4d51281f91",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/1.3.dist": {
+      "dtype": "str",
+      "hash": "6b204bf9ae2a00805fe9e27b0ef6d0fac19b7b87cfbfb2011d718e88049e0cd1",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/1.3.metric": {
+      "dtype": "float32",
+      "hash": "5674529c4e819d8a8dbccb63c24ae6a600d7222d328ae4f953178aea8118d356",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/1.3.params.alpha": {
+      "dtype": "float32",
+      "hash": "cc6e460d4501b636002ad163223bd87a9f4b3a4d7c307aa4c3cab8c86a6aa32e",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/1.3.params.beta": {
+      "dtype": "float32",
+      "hash": "d7b026a72ef2baa9d4cb95253e134c447c4c55cd3b4b81ba96c8b5d4b22d30af",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=aic/1.3.params.mu": {
+      "dtype": "float32",
+      "hash": "6a22e2d9b42c65b9f79d177a24b066de6e648488f9a4ef31836e188857a5b5cc",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/0": {
+      "dtype": "int32",
+      "hash": "26adcd092a91828a588999656889bd8a5bf6ab0b0036a381fcaa1e9737d82022",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/1.0.dist": {
+      "dtype": "str",
+      "hash": "e315455af567dd61be206f5636bb73953c89537a1e8e70b5c47439215d1d1fe9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/1.0.metric": {
+      "dtype": "float32",
+      "hash": "96f4004792833e32fc3acefaff47c3853055b306d4442b4c31792fd7e40eaf10",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/1.0.params.mu": {
+      "dtype": "float32",
+      "hash": "54c5fbc759f7fdc630664ae52fe05c278bd150c0619b041a5d342e94a57571fe",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/1.0.params.sigma": {
+      "dtype": "float32",
+      "hash": "1056a2378a8fbcc9f95af9c6a8403f96174f7482f36e6e9e2e88349a0d70c195",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/1.1.dist": {
+      "dtype": "str",
+      "hash": "a27b52a839ac393a948bcc54e60c5c01e66096c9515346f09babfd6a1d5f3f23",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/1.1.metric": {
+      "dtype": "float32",
+      "hash": "a9c23a91f76dd8ef5f241cf76c9d883504246f5e15838dd44194a025cd553dfb",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/1.1.params.mu": {
+      "dtype": "float32",
+      "hash": "54c5fbc759f7fdc630664ae52fe05c278bd150c0619b041a5d342e94a57571fe",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/1.1.params.nu": {
+      "dtype": "float32",
+      "hash": "29437cd39bd89d37adc02be32808b8db6f6d74dbe9d60ada2e91df8fcd209032",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/1.1.params.sigma": {
+      "dtype": "float32",
+      "hash": "15279411ba8a473c4f470df50d0b3cf2c0260717829982088a2788846a692d4d",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/1.2.dist": {
+      "dtype": "str",
+      "hash": "09ff294907f64c9632a1054828b1165e0401ea88c4ae69425dfc38bcdf2dd275",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/1.2.metric": {
+      "dtype": "float32",
+      "hash": "b67406d751281cf35486ed7c103c3593bac13fb78422d2d525f9485b8452ec60",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/1.2.params.a": {
+      "dtype": "float32",
+      "hash": "003f9fc74638196764af4e0989ab17d58709fce45425d7631169b2cc6d287de9",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/1.2.params.b": {
+      "dtype": "float32",
+      "hash": "527c04b4b43380572352dfd43638c0dce9d7fd2075841e5ecebb2a4d51281f91",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/1.3.dist": {
+      "dtype": "str",
+      "hash": "6b204bf9ae2a00805fe9e27b0ef6d0fac19b7b87cfbfb2011d718e88049e0cd1",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/1.3.metric": {
+      "dtype": "float32",
+      "hash": "b61c70795325eb806a7442a5a3a546b5d850830d8be7345a611d51648ee5e70a",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/1.3.params.alpha": {
+      "dtype": "float32",
+      "hash": "cc6e460d4501b636002ad163223bd87a9f4b3a4d7c307aa4c3cab8c86a6aa32e",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/1.3.params.beta": {
+      "dtype": "float32",
+      "hash": "d7b026a72ef2baa9d4cb95253e134c447c4c55cd3b4b81ba96c8b5d4b22d30af",
+      "portable": false,
+      "shape": []
+    },
+    "float32/univariate.univariate_fitter/normal/metric=loglikelihood/1.3.params.mu": {
+      "dtype": "float32",
+      "hash": "6a22e2d9b42c65b9f79d177a24b066de6e648488f9a4ef31836e188857a5b5cc",
+      "portable": false,
+      "shape": []
+    },
     "float32/univariate.wald/aic/p0/value": {
       "dtype": "float32",
       "hash": "f8100982c48f839ad5e5570172fd7e65e55ea0e7c747a02ae27d188414b1775c",
@@ -39427,6 +41323,30 @@
       "hash": "31ee9f2b1813ec8be03a09bb077db188ac059fe921519b3ff590e8c569d2a530",
       "portable": false,
       "shape": []
+    },
+    "float64/copulas.gaussian_copula/fit_copula.fc_mle/corr_method=spearman/d2/loglikelihood": {
+      "dtype": "float64",
+      "hash": "47af22735f8c7ce2f05bc58fdd9ff4d83f8e9da5035f4da01bd16e35e549ae61",
+      "portable": false,
+      "shape": []
+    },
+    "float64/copulas.gaussian_copula/fit_copula.fc_mle/corr_method=spearman/d2/params.copula.mu": {
+      "dtype": "float64",
+      "hash": "697486fd7d656cdb59e68f10c124494073cc1da5de063026dff7beef5b05d0ef",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float64/copulas.gaussian_copula/fit_copula.fc_mle/corr_method=spearman/d2/params.copula.sigma": {
+      "dtype": "float64",
+      "hash": "6aa01d4c3b4fecb447f54e477976b9d942cb99de0ddba8dffb70754a6fd4917a",
+      "portable": false,
+      "shape": [
+        2,
+        2
+      ]
     },
     "float64/copulas.gaussian_copula/fit_copula.fc_mle/d2/loglikelihood": {
       "dtype": "float64",
@@ -43277,6 +45197,36 @@
       "portable": false,
       "shape": []
     },
+    "float64/copulas.student_t_copula/fit_copula.fc_mle/corr_method=spearman/d2/loglikelihood": {
+      "dtype": "float64",
+      "hash": "ac11f54a0b4fbf000d6b9e6e85b124be4a26c04a736851e83bb6fabc1a79f5eb",
+      "portable": false,
+      "shape": []
+    },
+    "float64/copulas.student_t_copula/fit_copula.fc_mle/corr_method=spearman/d2/params.copula.mu": {
+      "dtype": "float64",
+      "hash": "697486fd7d656cdb59e68f10c124494073cc1da5de063026dff7beef5b05d0ef",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float64/copulas.student_t_copula/fit_copula.fc_mle/corr_method=spearman/d2/params.copula.nu": {
+      "dtype": "float64",
+      "hash": "566abefdf343fa2b07ac68d6c3132127acea8cbac2b752cf0413923114288270",
+      "portable": false,
+      "shape": []
+    },
+    "float64/copulas.student_t_copula/fit_copula.fc_mle/corr_method=spearman/d2/params.copula.sigma": {
+      "dtype": "float64",
+      "hash": "06d0adff71e1595d556a7ce684dbe3f249f5066baf17f95f0cc38f3675444b5f",
+      "portable": false,
+      "shape": [
+        2,
+        2
+      ]
+    },
     "float64/copulas.student_t_copula/fit_copula.fc_mle/d2/loglikelihood": {
       "dtype": "float64",
       "hash": "1029bc7f032276d3a7aaca331918cec486dfbb12bea49a166c4b24cda4d035ce",
@@ -44075,6 +46025,57 @@
         5
       ]
     },
+    "float64/multivariate.mvt_gh/fit.em/cov_method=spearman/d2/loglikelihood": {
+      "dtype": "float64",
+      "hash": "572f26a20dae6d21d481f1e2cedce0fe7a713d06e75ed0325323c7f9f55e5e1d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/multivariate.mvt_gh/fit.em/cov_method=spearman/d2/params.chi": {
+      "dtype": "float64",
+      "hash": "a0c4eace46c2ccdabc8df3719a13a10d59a6c71fb459e2cbbaf36220176851ef",
+      "portable": false,
+      "shape": []
+    },
+    "float64/multivariate.mvt_gh/fit.em/cov_method=spearman/d2/params.gamma": {
+      "dtype": "float64",
+      "hash": "f5185f19eecfda4cc4fe6779ccbe59c18bc78720f3610946c1e84def31ddea81",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float64/multivariate.mvt_gh/fit.em/cov_method=spearman/d2/params.lamb": {
+      "dtype": "float64",
+      "hash": "08f8fb5f944f555c7632922ae1c47ca38f6a90a606803e23c42ab0803918cb0a",
+      "portable": false,
+      "shape": []
+    },
+    "float64/multivariate.mvt_gh/fit.em/cov_method=spearman/d2/params.mu": {
+      "dtype": "float64",
+      "hash": "7099b662c2a69d598da19293104aee844c95e7d92d8b07e59aec0d2b5b3f471e",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float64/multivariate.mvt_gh/fit.em/cov_method=spearman/d2/params.psi": {
+      "dtype": "float64",
+      "hash": "3e7eb53b006a5827c2a9e65ff3c319bd229f8c9b1be3ae41f4c56c8a812f03ed",
+      "portable": false,
+      "shape": []
+    },
+    "float64/multivariate.mvt_gh/fit.em/cov_method=spearman/d2/params.sigma": {
+      "dtype": "float64",
+      "hash": "cec857219d01f7348b52e21527130f5a9c5c9ea12602d69f6a6c0d238eafdd5e",
+      "portable": false,
+      "shape": [
+        2,
+        2
+      ]
+    },
     "float64/multivariate.mvt_gh/fit.em/d2/loglikelihood": {
       "dtype": "float64",
       "hash": "572f26a20dae6d21d481f1e2cedce0fe7a713d06e75ed0325323c7f9f55e5e1d",
@@ -44175,6 +46176,57 @@
       "shape": [
         5,
         5
+      ]
+    },
+    "float64/multivariate.mvt_gh/fit.ldmle/cov_method=spearman/d2/loglikelihood": {
+      "dtype": "float64",
+      "hash": "abaf52ce560af07378b5c959289e443cd33daf4234d9a171d0da3a794be0178f",
+      "portable": false,
+      "shape": []
+    },
+    "float64/multivariate.mvt_gh/fit.ldmle/cov_method=spearman/d2/params.chi": {
+      "dtype": "float64",
+      "hash": "9ed7231b4acf22900126bccb7adbf33d1037fb492d0a20ee084031c9dfc5c5ee",
+      "portable": false,
+      "shape": []
+    },
+    "float64/multivariate.mvt_gh/fit.ldmle/cov_method=spearman/d2/params.gamma": {
+      "dtype": "float64",
+      "hash": "e1168fd0bb9b9e70d0cc8215492c03ae5fa7c3d99fc481ef101cc6702ec9d0c4",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float64/multivariate.mvt_gh/fit.ldmle/cov_method=spearman/d2/params.lamb": {
+      "dtype": "float64",
+      "hash": "fac5c0fe4d01877273aa5d1a6b355412df7cd864da8941135c1b16f2b316cf26",
+      "portable": false,
+      "shape": []
+    },
+    "float64/multivariate.mvt_gh/fit.ldmle/cov_method=spearman/d2/params.mu": {
+      "dtype": "float64",
+      "hash": "f240da88cc6c068258c771f2aff52d0c20b4a6a85479c7dc6ee076c7165f4d18",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float64/multivariate.mvt_gh/fit.ldmle/cov_method=spearman/d2/params.psi": {
+      "dtype": "float64",
+      "hash": "0eec9c809213aa8be3415bd68c49c55a21cc4e1c53120734f4bbc0d020edd3fc",
+      "portable": false,
+      "shape": []
+    },
+    "float64/multivariate.mvt_gh/fit.ldmle/cov_method=spearman/d2/params.sigma": {
+      "dtype": "float64",
+      "hash": "a0820058b6ae108ba0b16032e1ecd74bd4f9719d50bb15221cc69856fe28aec9",
+      "portable": false,
+      "shape": [
+        2,
+        2
       ]
     },
     "float64/multivariate.mvt_gh/fit.ldmle/d2/loglikelihood": {
@@ -44633,6 +46685,30 @@
         5
       ]
     },
+    "float64/multivariate.mvt_normal/fit.mle/sigma_method=spearman/d2/loglikelihood": {
+      "dtype": "float64",
+      "hash": "63c4653e421562c2e469c388b50034aea3e564d65af87e99a3774d4f454fab05",
+      "portable": false,
+      "shape": []
+    },
+    "float64/multivariate.mvt_normal/fit.mle/sigma_method=spearman/d2/params.mu": {
+      "dtype": "float64",
+      "hash": "1f80e6b704f7d82805bc3dbf34bd614fb3719dc7befc79295883b980b9c6a137",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float64/multivariate.mvt_normal/fit.mle/sigma_method=spearman/d2/params.sigma": {
+      "dtype": "float64",
+      "hash": "c8dd375fd744f73df3d5d7beebfd864e17ed2ae014a1fbf6949782a1b6fd180a",
+      "portable": false,
+      "shape": [
+        2,
+        2
+      ]
+    },
     "float64/multivariate.mvt_normal/grad/logpdf/d2/grad.mu": {
       "dtype": "float64",
       "hash": "c73479c9a0fb1233e37c903a34b2b346fb94855fe44787760f3764f6742cfe93",
@@ -44951,6 +47027,45 @@
         5
       ]
     },
+    "float64/multivariate.mvt_skewed_t/fit.em/cov_method=spearman/d2/loglikelihood": {
+      "dtype": "float64",
+      "hash": "c69a6e7f185b20b7071f7504d54e6d4958a4a37e09c7683406c1d5a76ef0cccb",
+      "portable": false,
+      "shape": []
+    },
+    "float64/multivariate.mvt_skewed_t/fit.em/cov_method=spearman/d2/params.gamma": {
+      "dtype": "float64",
+      "hash": "54572104bff7e5aa07ec0b46ee0ddfb14a932ba42cf849b0927ca079098704d2",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float64/multivariate.mvt_skewed_t/fit.em/cov_method=spearman/d2/params.mu": {
+      "dtype": "float64",
+      "hash": "c1bab15c67d49d0d7006beaf732322bae6dae6c777fd2368abc278b9857a03c1",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float64/multivariate.mvt_skewed_t/fit.em/cov_method=spearman/d2/params.nu": {
+      "dtype": "float64",
+      "hash": "a7adc51351ce6eae6c70f5f55f683d4b2f9fca37be72fcb50988c03efbb425a2",
+      "portable": false,
+      "shape": []
+    },
+    "float64/multivariate.mvt_skewed_t/fit.em/cov_method=spearman/d2/params.sigma": {
+      "dtype": "float64",
+      "hash": "d617189d48a1f347ef3309fdcbdf7cb0c2f99a9ba6d0290b90f60fe3c0857106",
+      "portable": false,
+      "shape": [
+        2,
+        2
+      ]
+    },
     "float64/multivariate.mvt_skewed_t/fit.em/d2/loglikelihood": {
       "dtype": "float64",
       "hash": "c69a6e7f185b20b7071f7504d54e6d4958a4a37e09c7683406c1d5a76ef0cccb",
@@ -45027,6 +47142,45 @@
       "shape": [
         5,
         5
+      ]
+    },
+    "float64/multivariate.mvt_skewed_t/fit.ldmle/cov_method=spearman/d2/loglikelihood": {
+      "dtype": "float64",
+      "hash": "064e79ab9b2519516ff2242ffdf16e52cf8f1f3bdc81ed267859c2bce38e512e",
+      "portable": false,
+      "shape": []
+    },
+    "float64/multivariate.mvt_skewed_t/fit.ldmle/cov_method=spearman/d2/params.gamma": {
+      "dtype": "float64",
+      "hash": "01fd6840ec798351b1eee149731152c89571d7e73de6b1ab38f4e39f4b612344",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float64/multivariate.mvt_skewed_t/fit.ldmle/cov_method=spearman/d2/params.mu": {
+      "dtype": "float64",
+      "hash": "a793037f9092b4d7b619109ef99c38caeda0b5dbf7a4cc5ebc3250e8f4525876",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float64/multivariate.mvt_skewed_t/fit.ldmle/cov_method=spearman/d2/params.nu": {
+      "dtype": "float64",
+      "hash": "fcf5c4d8b66cbab79fbf6995458a8e6bbd45403058a2e2b0fb83c418ef2f0de7",
+      "portable": false,
+      "shape": []
+    },
+    "float64/multivariate.mvt_skewed_t/fit.ldmle/cov_method=spearman/d2/params.sigma": {
+      "dtype": "float64",
+      "hash": "c979ae50809086c0cee908c0dcfa475c3f0eaf3d274990ebc8956cf9df345ea0",
+      "portable": false,
+      "shape": [
+        2,
+        2
       ]
     },
     "float64/multivariate.mvt_skewed_t/fit.ldmle/d2/loglikelihood": {
@@ -45399,6 +47553,36 @@
       "shape": [
         5,
         5
+      ]
+    },
+    "float64/multivariate.mvt_student_t/fit.ldmle/cov_method=spearman/d2/loglikelihood": {
+      "dtype": "float64",
+      "hash": "a340383c96189ef35c7fb73b916df07a02202fed79a84b15e32767744ded819b",
+      "portable": false,
+      "shape": []
+    },
+    "float64/multivariate.mvt_student_t/fit.ldmle/cov_method=spearman/d2/params.mu": {
+      "dtype": "float64",
+      "hash": "a4fac8e544a5a4376c1379d6a2626112e4a15d39e3058bf81ddba6de8cd6ad74",
+      "portable": false,
+      "shape": [
+        2,
+        1
+      ]
+    },
+    "float64/multivariate.mvt_student_t/fit.ldmle/cov_method=spearman/d2/params.nu": {
+      "dtype": "float64",
+      "hash": "e9330d3e64db1f42d37f077d3066493e7e803eda4c81fd107899296f6efb2c10",
+      "portable": false,
+      "shape": []
+    },
+    "float64/multivariate.mvt_student_t/fit.ldmle/cov_method=spearman/d2/params.sigma": {
+      "dtype": "float64",
+      "hash": "5ebd834a09aa2cc2935da27f948c2f10b6c53507b2a3c3d846c323258c12d15e",
+      "portable": false,
+      "shape": [
+        2,
+        2
       ]
     },
     "float64/multivariate.mvt_student_t/fit.ldmle/d2/loglikelihood": {
@@ -64486,6 +66670,594 @@
       "portable": false,
       "shape": []
     },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.0": {
+      "dtype": "int64",
+      "hash": "1f206e930475d70e513a9f6c3d496b750f95c0e36df037ead7f85058f306d5ba",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.0.dist": {
+      "dtype": "str",
+      "hash": "e6052fb3832e5165f18455e38f7961be938dd98d39754c0dddfccaa282e8ae23",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.0.gof.p_value": {
+      "dtype": "float64",
+      "hash": "4ae7b34d3e7359a2f413c594877ce591376581b6afd266d13f209143151bd797",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.0.gof.statistic": {
+      "dtype": "float64",
+      "hash": "25db5131a2f60797d5bebbbe02cc4ba4ca2fc238dce7d07ed7c3e08e1f8a2811",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.0.metric": {
+      "dtype": "float64",
+      "hash": "4708a4541e1213a238a671e468d9a96c290253a2bfb80dc243a968625d9012ee",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.0.params.alpha": {
+      "dtype": "float64",
+      "hash": "234529529369cafedd0ebcd459bd1d67888cfae7d06f2f595f4437faac25fc90",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.0.params.kappa": {
+      "dtype": "float64",
+      "hash": "0d0c49c8a8662e0ff718a4c98204c676e50d243e4dfaa1cadb26a35cbdc0736f",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.0.params.zeta": {
+      "dtype": "float64",
+      "hash": "556fc46ca0e94230cdb77090be2370076befe8e552f6342680ade6672fdce4c4",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.1.dist": {
+      "dtype": "str",
+      "hash": "ed503e833432a3076b08c71111fd9e8aca12015771a4d9856573461c14439a52",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.1.gof.p_value": {
+      "dtype": "float64",
+      "hash": "efd2f11f6530786bf0e493befb36bbff3e2a2889a0170ff2f214af81a8ff983d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.1.gof.statistic": {
+      "dtype": "float64",
+      "hash": "fcefefaf873de3188cbe90810dd0d2964906cc7d456b7896c323be467e49b591",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.1.metric": {
+      "dtype": "float64",
+      "hash": "97cea095d9cf38c78d7c13c4e6f48490331d59859dad94da70d5c08b014722e0",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.1.params.gamma": {
+      "dtype": "float64",
+      "hash": "73ceebac4d1dfd73af7a034c371865f1289d411330ea9b2ad371f7da267dcb77",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.1.params.mu": {
+      "dtype": "float64",
+      "hash": "ceefe8dc6fd88c48c038def2fa4f000de7ce98ffcd6c63a8c4eb69e042c46b26",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.1.params.nu": {
+      "dtype": "float64",
+      "hash": "870a4e8f4aff8116ab2b5d516c082f957b3ec1b23271b02e340a90a5009af10b",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.1.params.sigma": {
+      "dtype": "float64",
+      "hash": "24e0f60a682babcac9859bdb3ca5bb9ca996a7d73824c119ce934c34c01ab820",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.2.dist": {
+      "dtype": "str",
+      "hash": "ea6e0dc21cd48dcb49e093b718d3157baa5848f9bde6debd3e3dfdad85b920b2",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.2.gof.p_value": {
+      "dtype": "float64",
+      "hash": "13c11bd6b014f869bd50cd337937931968b68c3bc88f160ff3a6d157d626570e",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.2.gof.statistic": {
+      "dtype": "float64",
+      "hash": "baff74765fbc7dabbb23cafab6fa3be841d958a8b6f3cef3394b3bd363eb32b4",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.2.metric": {
+      "dtype": "float64",
+      "hash": "ab6aea78f4353b41249323b0d883fb5a674f261a26c9d0a2fc33abc877dfb094",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.2.params.alpha": {
+      "dtype": "float64",
+      "hash": "37c64c1b29b699c73d939f113a5849cb12e5384dcd1bb67056781df7cdad3ae7",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.2.params.beta": {
+      "dtype": "float64",
+      "hash": "b31b68d6fcdcf603e4acb8c26da943b702a843a45a49afea28dc47b84d052cc5",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.2.params.delta": {
+      "dtype": "float64",
+      "hash": "aec7630224b8591d91b812120056671f2b603344edda113a495477e39ecd79e0",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.2.params.mu": {
+      "dtype": "float64",
+      "hash": "909ab42e17f31ae4ffb993bda91a1f1085e8d8162676fd040730c00d52c3c3ba",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.3.dist": {
+      "dtype": "str",
+      "hash": "e315455af567dd61be206f5636bb73953c89537a1e8e70b5c47439215d1d1fe9",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.3.gof.p_value": {
+      "dtype": "float64",
+      "hash": "b8adadd21db0a74801377db335ce163069490766cd43b8b8fbc9f94ab660a803",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.3.gof.statistic": {
+      "dtype": "float64",
+      "hash": "2858b91f584be52f84aac06fe8ade91d53b314c5a1e803be9d35a1edb0bdadc8",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.3.metric": {
+      "dtype": "float64",
+      "hash": "aeaff62b1e27e428685688c8f1245c7d8c99089a4cd910e3dc6c95c719a7ee3b",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.3.params.mu": {
+      "dtype": "float64",
+      "hash": "4955bd5b1887b3ed88dcc3c16d3187e3b0cbd33b8d6ffd2f47994b7dedf3141d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.3.params.sigma": {
+      "dtype": "float64",
+      "hash": "d857f75f235f0ef3cdfa92f52bbf43450ada87285de48ac441543c313d91b6cb",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.4.dist": {
+      "dtype": "str",
+      "hash": "6b204bf9ae2a00805fe9e27b0ef6d0fac19b7b87cfbfb2011d718e88049e0cd1",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.4.gof.p_value": {
+      "dtype": "float64",
+      "hash": "32a8d666895db593bf28b0c191efa7140b58d60280a9df2b01a165b69fbee043",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.4.gof.statistic": {
+      "dtype": "float64",
+      "hash": "e72f3425a9c6d30a4dbdf9bb98bdd248dfe89709afd9c71773fa8d3d718d280f",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.4.metric": {
+      "dtype": "float64",
+      "hash": "b4ee297765a8d559341725efbb38e53f99419dd8c10917e738ea9b1c3af4d86f",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.4.params.alpha": {
+      "dtype": "float64",
+      "hash": "d3d7595c08d5f737393559f31306632f59b161730e54e3373fba7fe5a15c807c",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.4.params.beta": {
+      "dtype": "float64",
+      "hash": "91f97d227d1fcbc87189b262a0206e915fec3c2d4a60694d3c2614c8a23620ed",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.4.params.mu": {
+      "dtype": "float64",
+      "hash": "194f184df249b542a6c09a69d73b78ad7c765c575945cc8ee6262f6d5f91d0be",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.5.dist": {
+      "dtype": "str",
+      "hash": "a27b52a839ac393a948bcc54e60c5c01e66096c9515346f09babfd6a1d5f3f23",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.5.gof.p_value": {
+      "dtype": "float64",
+      "hash": "207f57eeaf91a2cebe20536aaf8c057c530c9ef619891acdd5bf9a77be6968c9",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.5.gof.statistic": {
+      "dtype": "float64",
+      "hash": "aa1da4482e18e02e1ca43eb8084415fcf0f6683042ea88891005e9b2e73ef1cb",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.5.metric": {
+      "dtype": "float64",
+      "hash": "6968fc59e15df5b3b33ddadaa3b09fa83c0d4a4461aa899491b82e8a5d1c2079",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.5.params.mu": {
+      "dtype": "float64",
+      "hash": "4955bd5b1887b3ed88dcc3c16d3187e3b0cbd33b8d6ffd2f47994b7dedf3141d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.5.params.nu": {
+      "dtype": "float64",
+      "hash": "0ae52b23366876841baa47a1b90eeb34ef4407d86ba4457238c499d4cfcd636f",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.5.params.sigma": {
+      "dtype": "float64",
+      "hash": "f5487c442836151759bcece483afc7413fe094124222725629859a91228c1b4d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.6.dist": {
+      "dtype": "str",
+      "hash": "663d581523784d81dd521014cc1723a55c668ec693e22fd8f72db2ff0d7f8de6",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.6.gof.p_value": {
+      "dtype": "float64",
+      "hash": "947d6e49e22828980dda787a608aaa82b4dec5f5d80b52618e729eecc2115669",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.6.gof.statistic": {
+      "dtype": "float64",
+      "hash": "f1139f01ffda7bbdfb847196f4eeb99fbd9fd0941a7831bb957b398df48ac7b2",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.6.metric": {
+      "dtype": "float64",
+      "hash": "a65cffc70bee1a0a7105ab6b44ec563bfb42e12d4967320c74696036bb19b828",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.6.params.chi": {
+      "dtype": "float64",
+      "hash": "d57f8f20eb320c269b8815d55b6d87ea2a6d531aa5d431803c1694d02dacd859",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.6.params.gamma": {
+      "dtype": "float64",
+      "hash": "ab26e931faff8ea38b5f0d7b9f38e1f8df606cb9ee1aecf5be567e36c0f90393",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.6.params.lamb": {
+      "dtype": "float64",
+      "hash": "8b019410dc8115b850bae640bbbdbb1d83692db943d91e92a38fab76d9baf119",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.6.params.mu": {
+      "dtype": "float64",
+      "hash": "3e3576209ddb0287d23894ee11ce4295c110cadf9e05ed6658c27590d5c53b68",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.6.params.psi": {
+      "dtype": "float64",
+      "hash": "29aedd814f6b729617bd63d534f547957cd08ff5ac094eb5b62216961dc0ae3f",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/0.1.6.params.sigma": {
+      "dtype": "float64",
+      "hash": "c4e786348ace1b78770b138ef630c925414bf240b274ad38d373c15cd261dd2e",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.0": {
+      "dtype": "int64",
+      "hash": "1f206e930475d70e513a9f6c3d496b750f95c0e36df037ead7f85058f306d5ba",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.0.dist": {
+      "dtype": "str",
+      "hash": "066e2680634dcf740e403a771fef85e88e06b414ec492e01c8a5e44a7e5ff90f",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.0.gof.p_value": {
+      "dtype": "float64",
+      "hash": "ba1eb9f02988296d59dae61b8d30d5dda40654fa764abf7494111ea4159ca1de",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.0.gof.statistic": {
+      "dtype": "float64",
+      "hash": "716d0d22963f97674c690e5e5873b72bed5848d733a6e17c974afdd07513a232",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.0.metric": {
+      "dtype": "float64",
+      "hash": "8e1866d6515307d65c841a080d457c6c97001d592a2cea5ef88ceb5bdbe395d4",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.0.params.chi": {
+      "dtype": "float64",
+      "hash": "e7d08ced1ae1c95a2f65839d8f4eef0a7c2d40f76ec4003236ff3859edc0a2e9",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.0.params.lamb": {
+      "dtype": "float64",
+      "hash": "4f8131af0b322979da14e9cb39a2c495b5419bf6d714829057d26ce2d762baaf",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.0.params.psi": {
+      "dtype": "float64",
+      "hash": "4c44c648861782486189f215ae5a832baa6ec0b2d26635695757c3988049b173",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.1.dist": {
+      "dtype": "str",
+      "hash": "3ade16b021af41827a7fe57ba49257887c9bac32eeae1f7cb93df69beccf3d67",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.1.gof.p_value": {
+      "dtype": "float64",
+      "hash": "7102a29e2af7c4043b5da7598e0689fee6062fb39433818e7f6501be984faa7d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.1.gof.statistic": {
+      "dtype": "float64",
+      "hash": "120602374ce02ddb84e475f41f0a99b63462b08d7783acf68e480b017a659540",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.1.metric": {
+      "dtype": "float64",
+      "hash": "47bfbe353ccd268d8525945f155c741e9af78d204a4613f780d615c1c7b365c8",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.1.params.alpha": {
+      "dtype": "float64",
+      "hash": "35609774f17991f7512637a4992e1189057edeaf69b3dc92bdde4ffa748928ee",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.1.params.beta": {
+      "dtype": "float64",
+      "hash": "a25eaca0de374fbbf0ded6f095f22df817de8158fbe55d22ead3c2342a824251",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.2.dist": {
+      "dtype": "str",
+      "hash": "29093496028cf20653a0208b4b9cd5e81ad5498e7d73074c482b41aa67816779",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.2.gof.p_value": {
+      "dtype": "float64",
+      "hash": "6aac831c3aee46feeeed03ba77d0628b7c776c3beef722ee5c3426b9d5a7f6de",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.2.gof.statistic": {
+      "dtype": "float64",
+      "hash": "61d31ff7a6b8156514f62c6b3738b2c380c4b6bb8110b2603f5e35ae7d0969c9",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.2.metric": {
+      "dtype": "float64",
+      "hash": "709dffc024a915c699aa64442f249ad6ffaa4391f311b63d20dd7fd727740063",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.2.params.lamb": {
+      "dtype": "float64",
+      "hash": "d2efc4bef8d90908f261d52e68c404e6e27b650a3430739706e1057fa3f8249e",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.dist": {
+      "dtype": "str",
+      "hash": "663d581523784d81dd521014cc1723a55c668ec693e22fd8f72db2ff0d7f8de6",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.gof.p_value": {
+      "dtype": "float64",
+      "hash": "cae08f62eb1f648a3d1a554a119c1ebe440034da9efa0410e97f559016e03064",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.gof.statistic": {
+      "dtype": "float64",
+      "hash": "1f0f1c878b170829b39e31cbc048f68857489a6974bc7bbfdee467b9d3aa6df1",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.metric": {
+      "dtype": "float64",
+      "hash": "770607c884cb96f9b2d3fae630f03fde555ccdf4fbc07dbbd2d8ec3f49db1a97",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.params.chi": {
+      "dtype": "float64",
+      "hash": "06e446adb9193ccf44244e7b44861a41079321205d75874b348d967dec7f7b22",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.params.gamma": {
+      "dtype": "float64",
+      "hash": "373191efcaaf3b861d8b851e5659a5421d1e22d7e2f927065c236f10d639356b",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.params.lamb": {
+      "dtype": "float64",
+      "hash": "c3786f7ba697792c32ba264a5990cbdb4f1144613b6a251f72d4b2c3faee3e72",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.params.mu": {
+      "dtype": "float64",
+      "hash": "86b8cf99a5bf704a31e7891c96a20179b78ee9a4c8c186a4e90203afc97c56a7",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.params.psi": {
+      "dtype": "float64",
+      "hash": "7dd74d70ab4e6ebc78a008a67424535dd2fa5e62f1f82fee4990674dfa4ef86c",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.3.params.sigma": {
+      "dtype": "float64",
+      "hash": "5e6fcc50bc5c4ad9c40d8f0347d72f26a8004977242413e8adf6c60e415cb8a3",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.4.dist": {
+      "dtype": "str",
+      "hash": "e6052fb3832e5165f18455e38f7961be938dd98d39754c0dddfccaa282e8ae23",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.4.gof.p_value": {
+      "dtype": "float64",
+      "hash": "e7e104434a024fc5f5b58b7b13fa1373e4efb2d74129e78809b59659652e7dbc",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.4.gof.statistic": {
+      "dtype": "float64",
+      "hash": "406ff6d57ace0501146eefa05a6ea72a458db994927bff1bae04cacdbda37e57",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.4.metric": {
+      "dtype": "float64",
+      "hash": "3cb1b33ca5e7b218e1f47bbe36c87065dc1dbc44cbce95e4026b72383c3a8f2d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.4.params.alpha": {
+      "dtype": "float64",
+      "hash": "8948ee23e51b55c4c9952f88f3fecd0a1509d357c4fcf4ee69d68f393f560fcb",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.4.params.kappa": {
+      "dtype": "float64",
+      "hash": "126ebc9bd44641ca2adf4b105782ba63ad70112a354508e0524d314221e6d596",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.4.params.zeta": {
+      "dtype": "float64",
+      "hash": "a95ecae240140b6cbb0a646f59949444c84fe29d9f3a9fc3d4a6250a087c6475",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.5.dist": {
+      "dtype": "str",
+      "hash": "ea6e0dc21cd48dcb49e093b718d3157baa5848f9bde6debd3e3dfdad85b920b2",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.5.gof.p_value": {
+      "dtype": "float64",
+      "hash": "58f0db7f1d89c1f47c08c63e24f0b11edfb33413a8929283a8c331d18b14e744",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.5.gof.statistic": {
+      "dtype": "float64",
+      "hash": "ecf33e6aeea45ed57670eba82ebbff0c11076fe99b377520abb238c2418d8e99",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.5.metric": {
+      "dtype": "float64",
+      "hash": "1b37c98c863f5ab51ca58323ddcee559737da67042f35812ee37f11f4bf1f8d6",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.5.params.alpha": {
+      "dtype": "float64",
+      "hash": "9962cf316675e64f046788d8319d190809d022e5b364445f63f145f27412dceb",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.5.params.beta": {
+      "dtype": "float64",
+      "hash": "04dec566b0c761e3722ba4927b45c1c47e0d58880b5e7e0b405195b1da61ae11",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.5.params.delta": {
+      "dtype": "float64",
+      "hash": "369e108b13ab7f3b9eb84ce603395a173a426f0e8a595a6a66301eaf80093523",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.batch_univariate_fitter/columns/metric=aic/gof_test=ks/distributions=continuous/1.1.5.params.mu": {
+      "dtype": "float64",
+      "hash": "2ada045df26171e8b1a0ccb18c1272a67017527c3b04cdbd4728234a7969a567",
+      "portable": false,
+      "shape": []
+    },
     "float64/univariate.cvm_test/gamma/p0/p_value": {
       "dtype": "float64",
       "hash": "c55580305b82fa874a1f6077e48ab9a8d75f4b114934311cd523de578ede28ae",
@@ -74087,6 +76859,1152 @@
       "shape": []
     },
     "float64/univariate.univariate_fitter/normal/1.3.params.b": {
+      "dtype": "float64",
+      "hash": "776070f67c6ea8fc593b203ca4855cd040c8a06026fec121dece2a6044cd8e06",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/0": {
+      "dtype": "int64",
+      "hash": "1f206e930475d70e513a9f6c3d496b750f95c0e36df037ead7f85058f306d5ba",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.0.dist": {
+      "dtype": "str",
+      "hash": "e6052fb3832e5165f18455e38f7961be938dd98d39754c0dddfccaa282e8ae23",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.0.metric": {
+      "dtype": "float64",
+      "hash": "41a53acacd87fb87a03491e50a9250c24d6a4be89ce628627863c6a882098ea5",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.0.params.alpha": {
+      "dtype": "float64",
+      "hash": "6cb26fce747c62181b6797c10499f153a721c4c7d61d06bf9a694d266291b73a",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.0.params.kappa": {
+      "dtype": "float64",
+      "hash": "1a3e09bfc84caf57f3abd2e4a3a972f3250e72cce41a4cefcdb91ccabef8a7b2",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.0.params.zeta": {
+      "dtype": "float64",
+      "hash": "6d69e9a702b17797dd95521d2ff11e463fa2f64818a369ac7ac2bb9210d4c2e6",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.1.dist": {
+      "dtype": "str",
+      "hash": "e315455af567dd61be206f5636bb73953c89537a1e8e70b5c47439215d1d1fe9",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.1.metric": {
+      "dtype": "float64",
+      "hash": "978501e1f6ec55978f6d659365d881308f50df7b7136c9743e74a6103a915b76",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.1.params.mu": {
+      "dtype": "float64",
+      "hash": "4955bd5b1887b3ed88dcc3c16d3187e3b0cbd33b8d6ffd2f47994b7dedf3141d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.1.params.sigma": {
+      "dtype": "float64",
+      "hash": "d857f75f235f0ef3cdfa92f52bbf43450ada87285de48ac441543c313d91b6cb",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.2.dist": {
+      "dtype": "str",
+      "hash": "ed503e833432a3076b08c71111fd9e8aca12015771a4d9856573461c14439a52",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.2.metric": {
+      "dtype": "float64",
+      "hash": "19fc39e56167d4711959aa670758abffae8ee7f68fc7907766bfc4937b0a77e0",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.2.params.gamma": {
+      "dtype": "float64",
+      "hash": "c6c88d0bd658e7ed7755ee59b9bf223ffb5a14dd51d96997a57d12e7216c0984",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.2.params.mu": {
+      "dtype": "float64",
+      "hash": "d5cbb2e1f76e623b4dc7a4343348662dd73f9a770c81f4793c912f6978d9b8a0",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.2.params.nu": {
+      "dtype": "float64",
+      "hash": "25e99ae6159a51c4713075298a49f18b52863f5892df831b8b2ba056b175faba",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.2.params.sigma": {
+      "dtype": "float64",
+      "hash": "c930528dd93074ae66bf6ec9c675a43b252d8f20c0d44e91e615ca6779f721eb",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.3.dist": {
+      "dtype": "str",
+      "hash": "6b204bf9ae2a00805fe9e27b0ef6d0fac19b7b87cfbfb2011d718e88049e0cd1",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.3.metric": {
+      "dtype": "float64",
+      "hash": "3283bc73a119a8a464df51590d6223780aadfe3b3f8fd3419d045fd21a27c810",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.3.params.alpha": {
+      "dtype": "float64",
+      "hash": "d3d7595c08d5f737393559f31306632f59b161730e54e3373fba7fe5a15c807c",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.3.params.beta": {
+      "dtype": "float64",
+      "hash": "91f97d227d1fcbc87189b262a0206e915fec3c2d4a60694d3c2614c8a23620ed",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.3.params.mu": {
+      "dtype": "float64",
+      "hash": "194f184df249b542a6c09a69d73b78ad7c765c575945cc8ee6262f6d5f91d0be",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.4.dist": {
+      "dtype": "str",
+      "hash": "ea6e0dc21cd48dcb49e093b718d3157baa5848f9bde6debd3e3dfdad85b920b2",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.4.metric": {
+      "dtype": "float64",
+      "hash": "a76d8c5223ca70e9ee16901ccc7dc5317233c7e0915a06c49d1af5ed67d00a76",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.4.params.alpha": {
+      "dtype": "float64",
+      "hash": "12f0f440b72dc8661c3ce180cbca2f23995db4b99cc6d3fa3d3dac9da18e0b40",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.4.params.beta": {
+      "dtype": "float64",
+      "hash": "ed4703d12593639f59200352af225eb7bc87471d77d2183a67f818c8497f1b84",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.4.params.delta": {
+      "dtype": "float64",
+      "hash": "9535bee795050fb6dd8d5733af550e530719116a5d426c8c3f25f0189ff3e084",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.4.params.mu": {
+      "dtype": "float64",
+      "hash": "b5b89495a83fd21eec88f8d40c7afbaa83623fba8294553334f6bf063e52fccd",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.5.dist": {
+      "dtype": "str",
+      "hash": "a27b52a839ac393a948bcc54e60c5c01e66096c9515346f09babfd6a1d5f3f23",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.5.metric": {
+      "dtype": "float64",
+      "hash": "cad2560878933ac7b27586757caad0795b50d66b683d2309620f358d9ab87b2a",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.5.params.mu": {
+      "dtype": "float64",
+      "hash": "4955bd5b1887b3ed88dcc3c16d3187e3b0cbd33b8d6ffd2f47994b7dedf3141d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.5.params.nu": {
+      "dtype": "float64",
+      "hash": "1e8d1a5a7b398fdc0ccec13a3fc1d904ddfa94750e971e72525c187739ca77f9",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.5.params.sigma": {
+      "dtype": "float64",
+      "hash": "a1ea4e7acc7018ace631f370eca79c11f5d8507d3b570130cce4b420caea83cc",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.6.dist": {
+      "dtype": "str",
+      "hash": "663d581523784d81dd521014cc1723a55c668ec693e22fd8f72db2ff0d7f8de6",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.6.metric": {
+      "dtype": "float64",
+      "hash": "2e872234e904d7d8a56806fdd12fd3e27a46b105e2f8b3871ad6018f1faae45e",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.6.params.chi": {
+      "dtype": "float64",
+      "hash": "a67df553be1f2a4ad2fa3063cedfd18c5da99967bb776922e8b7ef907cd37e22",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.6.params.gamma": {
+      "dtype": "float64",
+      "hash": "6bec61af42183373219075f6c96dcf9e13c4d21193d1a1e61eff86dd6e990830",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.6.params.lamb": {
+      "dtype": "float64",
+      "hash": "67647353fb2b35a07360861659cb3ccd70e9ddb927e98be55ca9a223d50bbb43",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.6.params.mu": {
+      "dtype": "float64",
+      "hash": "b15540b789962e4f5b77c1801ebd7a8dcaa0291718d3ff0a83ed9ee0dc9ce3af",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.6.params.psi": {
+      "dtype": "float64",
+      "hash": "da9e99e3e2eae5f569c630e20f9405a71fa93897ca79a015ff1e53383332e0ec",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.6.params.sigma": {
+      "dtype": "float64",
+      "hash": "c4e786348ace1b78770b138ef630c925414bf240b274ad38d373c15cd261dd2e",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.7.dist": {
+      "dtype": "str",
+      "hash": "09ff294907f64c9632a1054828b1165e0401ea88c4ae69425dfc38bcdf2dd275",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.7.metric": {
+      "dtype": "float64",
+      "hash": "52a50f0fe513cf8da00d58882dcea119daa382f050bc2192113e71bf7ce6978c",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.7.params.a": {
+      "dtype": "float64",
+      "hash": "0bd7783bd7562898548ab471d4bca9d839a782b6900f502a8b7c5a1fc18dd641",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=all/1.7.params.b": {
+      "dtype": "float64",
+      "hash": "776070f67c6ea8fc593b203ca4855cd040c8a06026fec121dece2a6044cd8e06",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/0": {
+      "dtype": "int64",
+      "hash": "1f206e930475d70e513a9f6c3d496b750f95c0e36df037ead7f85058f306d5ba",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/1.0.dist": {
+      "dtype": "str",
+      "hash": "e315455af567dd61be206f5636bb73953c89537a1e8e70b5c47439215d1d1fe9",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/1.0.metric": {
+      "dtype": "float64",
+      "hash": "978501e1f6ec55978f6d659365d881308f50df7b7136c9743e74a6103a915b76",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/1.0.params.mu": {
+      "dtype": "float64",
+      "hash": "4955bd5b1887b3ed88dcc3c16d3187e3b0cbd33b8d6ffd2f47994b7dedf3141d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/1.0.params.sigma": {
+      "dtype": "float64",
+      "hash": "d857f75f235f0ef3cdfa92f52bbf43450ada87285de48ac441543c313d91b6cb",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/1.1.dist": {
+      "dtype": "str",
+      "hash": "6b204bf9ae2a00805fe9e27b0ef6d0fac19b7b87cfbfb2011d718e88049e0cd1",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/1.1.metric": {
+      "dtype": "float64",
+      "hash": "3283bc73a119a8a464df51590d6223780aadfe3b3f8fd3419d045fd21a27c810",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/1.1.params.alpha": {
+      "dtype": "float64",
+      "hash": "d3d7595c08d5f737393559f31306632f59b161730e54e3373fba7fe5a15c807c",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/1.1.params.beta": {
+      "dtype": "float64",
+      "hash": "91f97d227d1fcbc87189b262a0206e915fec3c2d4a60694d3c2614c8a23620ed",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/1.1.params.mu": {
+      "dtype": "float64",
+      "hash": "194f184df249b542a6c09a69d73b78ad7c765c575945cc8ee6262f6d5f91d0be",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/1.2.dist": {
+      "dtype": "str",
+      "hash": "a27b52a839ac393a948bcc54e60c5c01e66096c9515346f09babfd6a1d5f3f23",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/1.2.metric": {
+      "dtype": "float64",
+      "hash": "cad2560878933ac7b27586757caad0795b50d66b683d2309620f358d9ab87b2a",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/1.2.params.mu": {
+      "dtype": "float64",
+      "hash": "4955bd5b1887b3ed88dcc3c16d3187e3b0cbd33b8d6ffd2f47994b7dedf3141d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/1.2.params.nu": {
+      "dtype": "float64",
+      "hash": "1e8d1a5a7b398fdc0ccec13a3fc1d904ddfa94750e971e72525c187739ca77f9",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/1.2.params.sigma": {
+      "dtype": "float64",
+      "hash": "a1ea4e7acc7018ace631f370eca79c11f5d8507d3b570130cce4b420caea83cc",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/1.3.dist": {
+      "dtype": "str",
+      "hash": "09ff294907f64c9632a1054828b1165e0401ea88c4ae69425dfc38bcdf2dd275",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/1.3.metric": {
+      "dtype": "float64",
+      "hash": "52a50f0fe513cf8da00d58882dcea119daa382f050bc2192113e71bf7ce6978c",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/1.3.params.a": {
+      "dtype": "float64",
+      "hash": "0bd7783bd7562898548ab471d4bca9d839a782b6900f502a8b7c5a1fc18dd641",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common/1.3.params.b": {
+      "dtype": "float64",
+      "hash": "776070f67c6ea8fc593b203ca4855cd040c8a06026fec121dece2a6044cd8e06",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common_discrete/0": {
+      "dtype": "int64",
+      "hash": "1f206e930475d70e513a9f6c3d496b750f95c0e36df037ead7f85058f306d5ba",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=common_discrete/1": {
+      "dtype": "str",
+      "hash": "cbb0b298d89f154f6d22126c0cf6cfc6365eaacffb1554a63dfcd098a1f3283e",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/0": {
+      "dtype": "int64",
+      "hash": "1f206e930475d70e513a9f6c3d496b750f95c0e36df037ead7f85058f306d5ba",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.0.dist": {
+      "dtype": "str",
+      "hash": "e6052fb3832e5165f18455e38f7961be938dd98d39754c0dddfccaa282e8ae23",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.0.metric": {
+      "dtype": "float64",
+      "hash": "41a53acacd87fb87a03491e50a9250c24d6a4be89ce628627863c6a882098ea5",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.0.params.alpha": {
+      "dtype": "float64",
+      "hash": "6cb26fce747c62181b6797c10499f153a721c4c7d61d06bf9a694d266291b73a",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.0.params.kappa": {
+      "dtype": "float64",
+      "hash": "1a3e09bfc84caf57f3abd2e4a3a972f3250e72cce41a4cefcdb91ccabef8a7b2",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.0.params.zeta": {
+      "dtype": "float64",
+      "hash": "6d69e9a702b17797dd95521d2ff11e463fa2f64818a369ac7ac2bb9210d4c2e6",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.1.dist": {
+      "dtype": "str",
+      "hash": "e315455af567dd61be206f5636bb73953c89537a1e8e70b5c47439215d1d1fe9",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.1.metric": {
+      "dtype": "float64",
+      "hash": "978501e1f6ec55978f6d659365d881308f50df7b7136c9743e74a6103a915b76",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.1.params.mu": {
+      "dtype": "float64",
+      "hash": "4955bd5b1887b3ed88dcc3c16d3187e3b0cbd33b8d6ffd2f47994b7dedf3141d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.1.params.sigma": {
+      "dtype": "float64",
+      "hash": "d857f75f235f0ef3cdfa92f52bbf43450ada87285de48ac441543c313d91b6cb",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.2.dist": {
+      "dtype": "str",
+      "hash": "ed503e833432a3076b08c71111fd9e8aca12015771a4d9856573461c14439a52",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.2.metric": {
+      "dtype": "float64",
+      "hash": "19fc39e56167d4711959aa670758abffae8ee7f68fc7907766bfc4937b0a77e0",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.2.params.gamma": {
+      "dtype": "float64",
+      "hash": "c6c88d0bd658e7ed7755ee59b9bf223ffb5a14dd51d96997a57d12e7216c0984",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.2.params.mu": {
+      "dtype": "float64",
+      "hash": "d5cbb2e1f76e623b4dc7a4343348662dd73f9a770c81f4793c912f6978d9b8a0",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.2.params.nu": {
+      "dtype": "float64",
+      "hash": "25e99ae6159a51c4713075298a49f18b52863f5892df831b8b2ba056b175faba",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.2.params.sigma": {
+      "dtype": "float64",
+      "hash": "c930528dd93074ae66bf6ec9c675a43b252d8f20c0d44e91e615ca6779f721eb",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.3.dist": {
+      "dtype": "str",
+      "hash": "6b204bf9ae2a00805fe9e27b0ef6d0fac19b7b87cfbfb2011d718e88049e0cd1",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.3.metric": {
+      "dtype": "float64",
+      "hash": "3283bc73a119a8a464df51590d6223780aadfe3b3f8fd3419d045fd21a27c810",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.3.params.alpha": {
+      "dtype": "float64",
+      "hash": "d3d7595c08d5f737393559f31306632f59b161730e54e3373fba7fe5a15c807c",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.3.params.beta": {
+      "dtype": "float64",
+      "hash": "91f97d227d1fcbc87189b262a0206e915fec3c2d4a60694d3c2614c8a23620ed",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.3.params.mu": {
+      "dtype": "float64",
+      "hash": "194f184df249b542a6c09a69d73b78ad7c765c575945cc8ee6262f6d5f91d0be",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.4.dist": {
+      "dtype": "str",
+      "hash": "ea6e0dc21cd48dcb49e093b718d3157baa5848f9bde6debd3e3dfdad85b920b2",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.4.metric": {
+      "dtype": "float64",
+      "hash": "a76d8c5223ca70e9ee16901ccc7dc5317233c7e0915a06c49d1af5ed67d00a76",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.4.params.alpha": {
+      "dtype": "float64",
+      "hash": "12f0f440b72dc8661c3ce180cbca2f23995db4b99cc6d3fa3d3dac9da18e0b40",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.4.params.beta": {
+      "dtype": "float64",
+      "hash": "ed4703d12593639f59200352af225eb7bc87471d77d2183a67f818c8497f1b84",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.4.params.delta": {
+      "dtype": "float64",
+      "hash": "9535bee795050fb6dd8d5733af550e530719116a5d426c8c3f25f0189ff3e084",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.4.params.mu": {
+      "dtype": "float64",
+      "hash": "b5b89495a83fd21eec88f8d40c7afbaa83623fba8294553334f6bf063e52fccd",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.5.dist": {
+      "dtype": "str",
+      "hash": "a27b52a839ac393a948bcc54e60c5c01e66096c9515346f09babfd6a1d5f3f23",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.5.metric": {
+      "dtype": "float64",
+      "hash": "cad2560878933ac7b27586757caad0795b50d66b683d2309620f358d9ab87b2a",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.5.params.mu": {
+      "dtype": "float64",
+      "hash": "4955bd5b1887b3ed88dcc3c16d3187e3b0cbd33b8d6ffd2f47994b7dedf3141d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.5.params.nu": {
+      "dtype": "float64",
+      "hash": "1e8d1a5a7b398fdc0ccec13a3fc1d904ddfa94750e971e72525c187739ca77f9",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.5.params.sigma": {
+      "dtype": "float64",
+      "hash": "a1ea4e7acc7018ace631f370eca79c11f5d8507d3b570130cce4b420caea83cc",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.6.dist": {
+      "dtype": "str",
+      "hash": "663d581523784d81dd521014cc1723a55c668ec693e22fd8f72db2ff0d7f8de6",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.6.metric": {
+      "dtype": "float64",
+      "hash": "2e872234e904d7d8a56806fdd12fd3e27a46b105e2f8b3871ad6018f1faae45e",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.6.params.chi": {
+      "dtype": "float64",
+      "hash": "a67df553be1f2a4ad2fa3063cedfd18c5da99967bb776922e8b7ef907cd37e22",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.6.params.gamma": {
+      "dtype": "float64",
+      "hash": "6bec61af42183373219075f6c96dcf9e13c4d21193d1a1e61eff86dd6e990830",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.6.params.lamb": {
+      "dtype": "float64",
+      "hash": "67647353fb2b35a07360861659cb3ccd70e9ddb927e98be55ca9a223d50bbb43",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.6.params.mu": {
+      "dtype": "float64",
+      "hash": "b15540b789962e4f5b77c1801ebd7a8dcaa0291718d3ff0a83ed9ee0dc9ce3af",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.6.params.psi": {
+      "dtype": "float64",
+      "hash": "da9e99e3e2eae5f569c630e20f9405a71fa93897ca79a015ff1e53383332e0ec",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.6.params.sigma": {
+      "dtype": "float64",
+      "hash": "c4e786348ace1b78770b138ef630c925414bf240b274ad38d373c15cd261dd2e",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.7.dist": {
+      "dtype": "str",
+      "hash": "09ff294907f64c9632a1054828b1165e0401ea88c4ae69425dfc38bcdf2dd275",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.7.metric": {
+      "dtype": "float64",
+      "hash": "52a50f0fe513cf8da00d58882dcea119daa382f050bc2192113e71bf7ce6978c",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.7.params.a": {
+      "dtype": "float64",
+      "hash": "0bd7783bd7562898548ab471d4bca9d839a782b6900f502a8b7c5a1fc18dd641",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=continuous/1.7.params.b": {
+      "dtype": "float64",
+      "hash": "776070f67c6ea8fc593b203ca4855cd040c8a06026fec121dece2a6044cd8e06",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=discrete/0": {
+      "dtype": "int64",
+      "hash": "1f206e930475d70e513a9f6c3d496b750f95c0e36df037ead7f85058f306d5ba",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/distributions=discrete/1": {
+      "dtype": "str",
+      "hash": "cbb0b298d89f154f6d22126c0cf6cfc6365eaacffb1554a63dfcd098a1f3283e",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/0": {
+      "dtype": "int64",
+      "hash": "1f206e930475d70e513a9f6c3d496b750f95c0e36df037ead7f85058f306d5ba",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.0.dist": {
+      "dtype": "str",
+      "hash": "e315455af567dd61be206f5636bb73953c89537a1e8e70b5c47439215d1d1fe9",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.0.gof.p_value": {
+      "dtype": "float64",
+      "hash": "8d4f2d3ad378482c11aa1e62e1670bd5e35d58431fd88d96e6d196bf89468d44",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.0.gof.statistic": {
+      "dtype": "float64",
+      "hash": "353a581e24f7bbf0863b56b07418ff9b2c01601860cdc19a02cb3bb545d6c436",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.0.metric": {
+      "dtype": "float64",
+      "hash": "978501e1f6ec55978f6d659365d881308f50df7b7136c9743e74a6103a915b76",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.0.params.mu": {
+      "dtype": "float64",
+      "hash": "4955bd5b1887b3ed88dcc3c16d3187e3b0cbd33b8d6ffd2f47994b7dedf3141d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.0.params.sigma": {
+      "dtype": "float64",
+      "hash": "d857f75f235f0ef3cdfa92f52bbf43450ada87285de48ac441543c313d91b6cb",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.1.dist": {
+      "dtype": "str",
+      "hash": "6b204bf9ae2a00805fe9e27b0ef6d0fac19b7b87cfbfb2011d718e88049e0cd1",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.1.gof.p_value": {
+      "dtype": "float64",
+      "hash": "ceb3bd9d5eb1339d50e40f9d90c5d0f5ba16409c2d5a79ed8c4c0af2ac8f7d37",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.1.gof.statistic": {
+      "dtype": "float64",
+      "hash": "d683f992982267c91f609a07b6e2ddfc92dfcbeef7660f7876241ea6ae6f292e",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.1.metric": {
+      "dtype": "float64",
+      "hash": "3283bc73a119a8a464df51590d6223780aadfe3b3f8fd3419d045fd21a27c810",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.1.params.alpha": {
+      "dtype": "float64",
+      "hash": "d3d7595c08d5f737393559f31306632f59b161730e54e3373fba7fe5a15c807c",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.1.params.beta": {
+      "dtype": "float64",
+      "hash": "91f97d227d1fcbc87189b262a0206e915fec3c2d4a60694d3c2614c8a23620ed",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.1.params.mu": {
+      "dtype": "float64",
+      "hash": "194f184df249b542a6c09a69d73b78ad7c765c575945cc8ee6262f6d5f91d0be",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.2.dist": {
+      "dtype": "str",
+      "hash": "a27b52a839ac393a948bcc54e60c5c01e66096c9515346f09babfd6a1d5f3f23",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.2.gof.p_value": {
+      "dtype": "float64",
+      "hash": "d5dc790a001f4127a8c95e9df0d783f8b659561426fc0f9bd57501ac6c573858",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.2.gof.statistic": {
+      "dtype": "float64",
+      "hash": "789dd23fee0d3b9f4e9f128f4333fe7c8f803c593b3d249eda3c0ffab59f39b1",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.2.metric": {
+      "dtype": "float64",
+      "hash": "cad2560878933ac7b27586757caad0795b50d66b683d2309620f358d9ab87b2a",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.2.params.mu": {
+      "dtype": "float64",
+      "hash": "4955bd5b1887b3ed88dcc3c16d3187e3b0cbd33b8d6ffd2f47994b7dedf3141d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.2.params.nu": {
+      "dtype": "float64",
+      "hash": "1e8d1a5a7b398fdc0ccec13a3fc1d904ddfa94750e971e72525c187739ca77f9",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=cvm/1.2.params.sigma": {
+      "dtype": "float64",
+      "hash": "a1ea4e7acc7018ace631f370eca79c11f5d8507d3b570130cce4b420caea83cc",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/0": {
+      "dtype": "int64",
+      "hash": "1f206e930475d70e513a9f6c3d496b750f95c0e36df037ead7f85058f306d5ba",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.0.dist": {
+      "dtype": "str",
+      "hash": "e315455af567dd61be206f5636bb73953c89537a1e8e70b5c47439215d1d1fe9",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.0.gof.p_value": {
+      "dtype": "float64",
+      "hash": "e7f10d4d72c2326d80d59eeb73005bf12d3dee7ef701819d281f0ff481c42a76",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.0.gof.statistic": {
+      "dtype": "float64",
+      "hash": "2858b91f584be52f84aac06fe8ade91d53b314c5a1e803be9d35a1edb0bdadc8",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.0.metric": {
+      "dtype": "float64",
+      "hash": "978501e1f6ec55978f6d659365d881308f50df7b7136c9743e74a6103a915b76",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.0.params.mu": {
+      "dtype": "float64",
+      "hash": "4955bd5b1887b3ed88dcc3c16d3187e3b0cbd33b8d6ffd2f47994b7dedf3141d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.0.params.sigma": {
+      "dtype": "float64",
+      "hash": "d857f75f235f0ef3cdfa92f52bbf43450ada87285de48ac441543c313d91b6cb",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.1.dist": {
+      "dtype": "str",
+      "hash": "6b204bf9ae2a00805fe9e27b0ef6d0fac19b7b87cfbfb2011d718e88049e0cd1",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.1.gof.p_value": {
+      "dtype": "float64",
+      "hash": "dd1d43f8903651f54103f724b1fe0421e2aee6f79bbc2dbc9944877db0c6eec4",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.1.gof.statistic": {
+      "dtype": "float64",
+      "hash": "f6b033c402c8011d508d43ac8907fa3a56adb003c4d529b46ca246c8f269c000",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.1.metric": {
+      "dtype": "float64",
+      "hash": "3283bc73a119a8a464df51590d6223780aadfe3b3f8fd3419d045fd21a27c810",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.1.params.alpha": {
+      "dtype": "float64",
+      "hash": "d3d7595c08d5f737393559f31306632f59b161730e54e3373fba7fe5a15c807c",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.1.params.beta": {
+      "dtype": "float64",
+      "hash": "91f97d227d1fcbc87189b262a0206e915fec3c2d4a60694d3c2614c8a23620ed",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.1.params.mu": {
+      "dtype": "float64",
+      "hash": "194f184df249b542a6c09a69d73b78ad7c765c575945cc8ee6262f6d5f91d0be",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.2.dist": {
+      "dtype": "str",
+      "hash": "a27b52a839ac393a948bcc54e60c5c01e66096c9515346f09babfd6a1d5f3f23",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.2.gof.p_value": {
+      "dtype": "float64",
+      "hash": "7fc2f00849715fd9f7236a7a5eb8bb9445f41bf0f5b393a8c0cc6ea6b446ac21",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.2.gof.statistic": {
+      "dtype": "float64",
+      "hash": "2d20b0ec564344ec14c361285eb700ff16a6f2db6c20ec5e44fe3567840a42fa",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.2.metric": {
+      "dtype": "float64",
+      "hash": "cad2560878933ac7b27586757caad0795b50d66b683d2309620f358d9ab87b2a",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.2.params.mu": {
+      "dtype": "float64",
+      "hash": "4955bd5b1887b3ed88dcc3c16d3187e3b0cbd33b8d6ffd2f47994b7dedf3141d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.2.params.nu": {
+      "dtype": "float64",
+      "hash": "1e8d1a5a7b398fdc0ccec13a3fc1d904ddfa94750e971e72525c187739ca77f9",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/gof_test=ks/1.2.params.sigma": {
+      "dtype": "float64",
+      "hash": "a1ea4e7acc7018ace631f370eca79c11f5d8507d3b570130cce4b420caea83cc",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/0": {
+      "dtype": "int64",
+      "hash": "1f206e930475d70e513a9f6c3d496b750f95c0e36df037ead7f85058f306d5ba",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/1.0.dist": {
+      "dtype": "str",
+      "hash": "e315455af567dd61be206f5636bb73953c89537a1e8e70b5c47439215d1d1fe9",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/1.0.metric": {
+      "dtype": "float64",
+      "hash": "aeaff62b1e27e428685688c8f1245c7d8c99089a4cd910e3dc6c95c719a7ee3b",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/1.0.params.mu": {
+      "dtype": "float64",
+      "hash": "4955bd5b1887b3ed88dcc3c16d3187e3b0cbd33b8d6ffd2f47994b7dedf3141d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/1.0.params.sigma": {
+      "dtype": "float64",
+      "hash": "d857f75f235f0ef3cdfa92f52bbf43450ada87285de48ac441543c313d91b6cb",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/1.1.dist": {
+      "dtype": "str",
+      "hash": "6b204bf9ae2a00805fe9e27b0ef6d0fac19b7b87cfbfb2011d718e88049e0cd1",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/1.1.metric": {
+      "dtype": "float64",
+      "hash": "b4ee297765a8d559341725efbb38e53f99419dd8c10917e738ea9b1c3af4d86f",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/1.1.params.alpha": {
+      "dtype": "float64",
+      "hash": "d3d7595c08d5f737393559f31306632f59b161730e54e3373fba7fe5a15c807c",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/1.1.params.beta": {
+      "dtype": "float64",
+      "hash": "91f97d227d1fcbc87189b262a0206e915fec3c2d4a60694d3c2614c8a23620ed",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/1.1.params.mu": {
+      "dtype": "float64",
+      "hash": "194f184df249b542a6c09a69d73b78ad7c765c575945cc8ee6262f6d5f91d0be",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/1.2.dist": {
+      "dtype": "str",
+      "hash": "a27b52a839ac393a948bcc54e60c5c01e66096c9515346f09babfd6a1d5f3f23",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/1.2.metric": {
+      "dtype": "float64",
+      "hash": "dd6a88f4c2ed04b06c29719189c1bb39c95d42bbbc21a81a8e360bf533a3711b",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/1.2.params.mu": {
+      "dtype": "float64",
+      "hash": "4955bd5b1887b3ed88dcc3c16d3187e3b0cbd33b8d6ffd2f47994b7dedf3141d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/1.2.params.nu": {
+      "dtype": "float64",
+      "hash": "1e8d1a5a7b398fdc0ccec13a3fc1d904ddfa94750e971e72525c187739ca77f9",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/1.2.params.sigma": {
+      "dtype": "float64",
+      "hash": "a1ea4e7acc7018ace631f370eca79c11f5d8507d3b570130cce4b420caea83cc",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/1.3.dist": {
+      "dtype": "str",
+      "hash": "09ff294907f64c9632a1054828b1165e0401ea88c4ae69425dfc38bcdf2dd275",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/1.3.metric": {
+      "dtype": "float64",
+      "hash": "c40af3dc2a90ed3ec8c9b52a42cbb6cdbc3a3af8dec2c18cf6b4e76ae502ced1",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/1.3.params.a": {
+      "dtype": "float64",
+      "hash": "0bd7783bd7562898548ab471d4bca9d839a782b6900f502a8b7c5a1fc18dd641",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=aic/1.3.params.b": {
+      "dtype": "float64",
+      "hash": "776070f67c6ea8fc593b203ca4855cd040c8a06026fec121dece2a6044cd8e06",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/0": {
+      "dtype": "int64",
+      "hash": "1f206e930475d70e513a9f6c3d496b750f95c0e36df037ead7f85058f306d5ba",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/1.0.dist": {
+      "dtype": "str",
+      "hash": "e315455af567dd61be206f5636bb73953c89537a1e8e70b5c47439215d1d1fe9",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/1.0.metric": {
+      "dtype": "float64",
+      "hash": "8f42b47c19b3025abb44fd94f6f419d1c908fd2e54fddb7a6b9b9993ddb76bb6",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/1.0.params.mu": {
+      "dtype": "float64",
+      "hash": "4955bd5b1887b3ed88dcc3c16d3187e3b0cbd33b8d6ffd2f47994b7dedf3141d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/1.0.params.sigma": {
+      "dtype": "float64",
+      "hash": "d857f75f235f0ef3cdfa92f52bbf43450ada87285de48ac441543c313d91b6cb",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/1.1.dist": {
+      "dtype": "str",
+      "hash": "6b204bf9ae2a00805fe9e27b0ef6d0fac19b7b87cfbfb2011d718e88049e0cd1",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/1.1.metric": {
+      "dtype": "float64",
+      "hash": "dc7655e22782fffa4dfa147e87cd257be2bb7d18adbaa6e3edcf337e38d59e7d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/1.1.params.alpha": {
+      "dtype": "float64",
+      "hash": "d3d7595c08d5f737393559f31306632f59b161730e54e3373fba7fe5a15c807c",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/1.1.params.beta": {
+      "dtype": "float64",
+      "hash": "91f97d227d1fcbc87189b262a0206e915fec3c2d4a60694d3c2614c8a23620ed",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/1.1.params.mu": {
+      "dtype": "float64",
+      "hash": "194f184df249b542a6c09a69d73b78ad7c765c575945cc8ee6262f6d5f91d0be",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/1.2.dist": {
+      "dtype": "str",
+      "hash": "a27b52a839ac393a948bcc54e60c5c01e66096c9515346f09babfd6a1d5f3f23",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/1.2.metric": {
+      "dtype": "float64",
+      "hash": "cbdf018463167572051847866156494bad720e0abfe4e2172ee99fdde6c375e4",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/1.2.params.mu": {
+      "dtype": "float64",
+      "hash": "4955bd5b1887b3ed88dcc3c16d3187e3b0cbd33b8d6ffd2f47994b7dedf3141d",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/1.2.params.nu": {
+      "dtype": "float64",
+      "hash": "1e8d1a5a7b398fdc0ccec13a3fc1d904ddfa94750e971e72525c187739ca77f9",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/1.2.params.sigma": {
+      "dtype": "float64",
+      "hash": "a1ea4e7acc7018ace631f370eca79c11f5d8507d3b570130cce4b420caea83cc",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/1.3.dist": {
+      "dtype": "str",
+      "hash": "09ff294907f64c9632a1054828b1165e0401ea88c4ae69425dfc38bcdf2dd275",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/1.3.metric": {
+      "dtype": "float64",
+      "hash": "e264f0d45646f6be5d774f2a2578abaaaf0beaaeff57fc5424fcea10ef962097",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/1.3.params.a": {
+      "dtype": "float64",
+      "hash": "0bd7783bd7562898548ab471d4bca9d839a782b6900f502a8b7c5a1fc18dd641",
+      "portable": false,
+      "shape": []
+    },
+    "float64/univariate.univariate_fitter/normal/metric=loglikelihood/1.3.params.b": {
       "dtype": "float64",
       "hash": "776070f67c6ea8fc593b203ca4855cd040c8a06026fec121dece2a6044cd8e06",
       "portable": false,
