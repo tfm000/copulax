@@ -2,9 +2,10 @@
 
 Anchored on rugarch reference data for joint-fit cross-validation.
 The rugarch regenerator script and committed Python reference module
-live in ``copulax/tests/_r_reference/``; this file loads the hardcoded
-``RUGARCH_REFERENCE`` dict at import time and treats it as ground
-truth for every matrix entry rugarch covers.
+live in ``copulax/tests/_r_reference/``; this file imports the hardcoded
+``RUGARCH_REFERENCE`` dict (through ``_timeseries_helpers``, which also
+names the matrix labels) and treats it as ground truth for every matrix
+entry rugarch covers.
 
 Coverage:
 
@@ -51,10 +52,13 @@ from copulax._src.timeseries._residuals._standardise import (
 from copulax.tests._timeseries_helpers import (
     BEHAVIOURAL,
     FIT_LR,
+    HANDROLLED_LABELS,
+    MATRIX_LABELS,
     MAXITER_REFERENCE,
     N_STARTS_FULL,
     PRECISION,
     REFERENCE,
+    RUGARCH_REFERENCE,
     STANDARD,
     assert_snapshot_intact,
     fit_key,
@@ -73,22 +77,6 @@ from copulax.timeseries import (
     ArmaGarch,
 )
 from copulax.univariate import gen_normal, gh, nig, normal, skewed_t, student_t
-
-# ---------------------------------------------------------------------------
-# Load the rugarch reference module
-# ---------------------------------------------------------------------------
-
-_RUGARCH_REF_PATH = (
-    Path(__file__).parent / "_r_reference" / "arma_garch_reference_data.py"
-)
-_rg_spec = _ilu.spec_from_file_location(
-    "_arma_garch_rugarch_reference",
-    _RUGARCH_REF_PATH,
-)
-_rg_module = _ilu.module_from_spec(_rg_spec)
-_rg_spec.loader.exec_module(_rg_module)
-RUGARCH_REFERENCE = _rg_module.RUGARCH_REFERENCE
-
 
 # ---------------------------------------------------------------------------
 # Load the COMMON-SERIES model-selection reference (rugarch fits all four
@@ -130,13 +118,7 @@ _RESIDUAL_DIST_FROM_NAME = {
 # ---------------------------------------------------------------------------
 # Hand-rolled cases (TGARCH, QGARCH, gh, skewed_t; no rugarch parity)
 # ---------------------------------------------------------------------------
-
-_HANDROLLED_LABELS = (
-    "arma11_tgarch11_normal",
-    "arma11_qgarch11_normal",
-    "arma11_garch11_gh",
-    "arma11_garch11_skewedt",
-)
+# Their labels, ``HANDROLLED_LABELS``, come from ``_timeseries_helpers``.
 
 _HANDROLLED_TRUTH = {
     "arma11_tgarch11_normal": {
@@ -211,7 +193,7 @@ _HANDROLLED_RESIDUAL_DIST = {
 #: values are bit-identical to what the runtime path produced, so no
 #: matrix assertion moved when they were adopted.
 _HANDROLLED_FROZEN_NAME = {
-    label: f"matrix_{label}_n2000" for label in _HANDROLLED_LABELS
+    label: f"matrix_{label}_n2000" for label in HANDROLLED_LABELS
 }
 
 
@@ -219,7 +201,6 @@ _HANDROLLED_FROZEN_NAME = {
 # Matrix construction
 # ---------------------------------------------------------------------------
 
-_MATRIX_LABELS = list(RUGARCH_REFERENCE.keys()) + list(_HANDROLLED_LABELS)
 _RUGARCH_LABELS = tuple(RUGARCH_REFERENCE.keys())
 
 #: The REFERENCE tier's iteration budget and learning rate.  Aliased
@@ -428,7 +409,7 @@ def _matrix_case_view(label):
     return view
 
 
-@pytest.fixture(scope="module", params=_MATRIX_LABELS, ids=lambda x: x)
+@pytest.fixture(scope="module", params=MATRIX_LABELS, ids=lambda x: x)
 def matrix_fit(request):
     return _matrix_case_view(request.param)
 
@@ -3161,7 +3142,7 @@ class TestSharedFitIsolation:
         other_series = fit_key(
             _matrix_model(case),
             _matrix_series_name(
-                next(label for label in _MATRIX_LABELS if label != base_fit.label)
+                next(label for label in MATRIX_LABELS if label != base_fit.label)
             ),
             tier=REFERENCE,
             y=case.y,

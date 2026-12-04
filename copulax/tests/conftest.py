@@ -9,6 +9,7 @@ import importlib
 import os
 import sys
 from types import ModuleType
+from typing import Any
 
 import jax
 
@@ -697,8 +698,8 @@ def pytest_sessionfinish(
 ) -> None:
     """Emit this process's shared-fit-registry key count, once.
 
-    This is the repository's only pytest hook, and the construct is
-    what the job requires: the registry is complete only after the last
+    This is the repository's only end-of-session hook, and the construct
+    is what the job requires: the registry is complete only after the last
     test in the process has run, and no fixture — not even a
     session-scoped one — is called at that moment, so there is no
     fixture-shaped way to observe the number this line reports.  It
@@ -770,3 +771,44 @@ def pytest_sessionfinish(
         f"unique-fits={len(registry_keys())}",
         file=sys.stderr,
     )
+
+
+# ---------------------------------------------------------------------------
+# xdist scheduling
+# ---------------------------------------------------------------------------
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_xdist_make_scheduler(config: pytest.Config, log: Any) -> Any:
+    """Keep the tests that share an ARMA-GARCH matrix fit on one xdist worker.
+
+    ``--dist loadscope`` stays the mode the suite is run with; what changes
+    is the unit of work it distributes.  Under xdist's own rule that unit is
+    a test class, so every worker that runs a class of the matrix module
+    repeats the fit of each label the class uses.
+    :class:`copulax.tests._xdist_scopes.FitScopeScheduling` groups the tests
+    of one label instead; that module holds the rule and the reasoning.
+
+    The hook specification belongs to ``pytest-xdist``, so the hook is
+    declared optional and the scheduler is imported only once the hook runs.
+    A run without xdist never calls it, and this conftest still loads.
+
+    Parameters
+    ----------
+    config : pytest.Config
+        The controller's configuration.  Read only for the ``--dist`` mode.
+    log : Any
+        xdist's log producer, handed on to the scheduler unchanged.
+
+    Returns
+    -------
+    FitScopeScheduling or None
+        The grouping scheduler when ``--dist loadscope`` was requested.
+        ``None`` for every other mode, which leaves xdist to build its own
+        scheduler for that mode.
+    """
+    if config.getoption("dist") != "loadscope":
+        return None
+    from copulax.tests._xdist_scopes import FitScopeScheduling
+
+    return FitScopeScheduling(config, log)

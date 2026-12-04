@@ -15,6 +15,11 @@ This module is the single data-and-fit gateway for the nine
    per distinct fit**, shared across every consumer in every module, with
    an explicit tier that fixes the iteration budget.
 
+It also names the cases of the ARMA-GARCH matrix --
+:data:`RUGARCH_REFERENCE`, :data:`HANDROLLED_LABELS` and
+:data:`MATRIX_LABELS` -- so that the matrix test module and the xdist
+grouping rule in ``_xdist_scopes`` read one list of labels.
+
 The module name does not match ``test_*.py``, so pytest never collects
 it.  ``copulax/tests/__init__.py`` exists and ``pytest.ini`` sets
 ``pythonpath = .``, so ``from copulax.tests._timeseries_helpers import
@@ -87,9 +92,10 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
+from copulax.tests._r_reference.arma_garch_reference_data import RUGARCH_REFERENCE
 from copulax.tests._r_reference.frozen_series_data import FROZEN_SERIES
 
-# __all__ groups the public names by role (frozen data / tiers / registry)
+# __all__ groups the public names by role (frozen data / matrix / tiers / registry)
 # with comments mirroring this module's own structure. An isort-style sort
 # destroys the grouping, so the unsorted-dunder-all rule is waived here --
 # the same ruling plan 01.1-05 applied to copulax/timeseries/__init__.py.
@@ -98,6 +104,10 @@ __all__ = [
     "FROZEN_SERIES_NAMES",
     "series",
     "series_provenance",
+    # The ARMA-GARCH matrix
+    "RUGARCH_REFERENCE",
+    "HANDROLLED_LABELS",
+    "MATRIX_LABELS",
     # Tiers and their canonical arguments
     "REFERENCE",
     "STANDARD",
@@ -207,6 +217,33 @@ def series_provenance(name: str) -> dict[str, Any]:
     """
     series(name)  # reuse the error message and the existence check
     return dict(FROZEN_SERIES[name]["provenance"])
+
+
+# ---------------------------------------------------------------------------
+# The ARMA-GARCH matrix
+# ---------------------------------------------------------------------------
+
+# ``RUGARCH_REFERENCE`` is imported above: the committed rugarch fixture,
+# ``{label: case}``, in the order its regenerator writes the cases.  Each
+# case holds the model definition, the series rugarch was run on and
+# rugarch's own estimates.
+
+#: Labels of the four matrix cases no third-party engine can represent:
+#: TGARCH's sigma-form recursion, QGARCH's asymmetric ``psi`` term and the
+#: copulax ``gh`` / ``skewed_t`` residual parameterisations.  Their series
+#: are frozen in the corpus as ``matrix_<label>_n2000``.
+HANDROLLED_LABELS: tuple[str, ...] = (
+    "arma11_tgarch11_normal",
+    "arma11_qgarch11_normal",
+    "arma11_garch11_gh",
+    "arma11_garch11_skewedt",
+)
+
+#: Every label of the matrix: the labels of :data:`RUGARCH_REFERENCE` in
+#: the order the reference lists them, then :data:`HANDROLLED_LABELS`.
+#: Each label names one REFERENCE-tier joint fit, so this is also the list
+#: of fits the matrix tests share.
+MATRIX_LABELS: tuple[str, ...] = (*RUGARCH_REFERENCE, *HANDROLLED_LABELS)
 
 
 # ---------------------------------------------------------------------------
