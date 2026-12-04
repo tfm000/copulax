@@ -6,14 +6,15 @@
 
 - the case list itself: identifiers, plain-data arguments, object names, portable
   flags, the recipes of the inputs, the four tables, the parameter maps that make the
-  second univariate parameter set the image of the first under a rescaling, and the
-  imports of the modules that must not compute;
+  second univariate parameter set the image of the first under a rescaling, the
+  imports of the modules that must not compute, and the data folder with its
+  line-endings file, which ``MANIFEST.in`` ships;
 - the driver in a child: what a case returns, raises or warns is recorded as it is,
   and a mistake of the driver itself is raised instead;
 - the rules of the command, written as small functions of plain data and tested
   without a child: the mode of a comparison, the refusal of a partial recording, the
-  refusals that follow from a child's summary, what a recording prunes, and the last
-  line of ``check``;
+  refusal of a stored input built again, the refusals that follow from a child's
+  summary, what a recording prunes, and the last line of ``check``;
 - the command end to end on the two cheap objects of ``copulax.stats``, recorded
   once into a temporary root by a module-scoped fixture, each test working on a copy;
 - the store recorded under ``DATA``: sound, every case recorded once with its
@@ -42,13 +43,14 @@ import numpy as np
 import pytest
 
 import copulax.tests._snapshots as snapshots_package
-from copulax.tests._isolated import run_isolated
+from copulax.tests._isolated import REPO_ROOT, run_isolated
 from copulax.tests._snapshots import DATA, cases
 from copulax.tests._snapshots.__main__ import (
     PrunePlan,
     SnapshotError,
     check,
     comparison_mode,
+    input_replacement_refusal,
     last_line,
     main,
     partial_recording_refusal,
@@ -109,6 +111,10 @@ FORBIDDEN_IN_THE_PARENT = (
 #: The objects of the end-to-end tests: two cheap ones, recorded in two children.
 CHEAP = "stats."
 SKEW = "stats.skew/"
+
+#: A root given relative to the working folder.  The tests that use it move to a
+#: folder of their own, which is not the repository root, where the children start.
+RELATIVE_ROOT = Path("relative-store")
 
 FINGERPRINT = Fingerprint(
     system="Linux",
@@ -347,9 +353,10 @@ def test_driver_records_library_behaviour_but_not_its_own_mistakes():
     by one that warns, raises, or returns a structure with every kind of leaf.  A
     warning is counted per case, an exception becomes the ``__error__`` output with
     its type name, the leaves keep their dtypes (a Python float takes the working
-    precision, a float32 array stays float32), an empty mapping and ``None`` are
-    stored as their ``repr``, and a mistake of the driver itself (an input that is
-    not stored) is raised, not recorded.
+    precision, a float32 array stays float32 and is reported, by its output name, as
+    outside the working precision), an empty mapping and ``None`` are stored as their
+    ``repr``, and a mistake of the driver itself (an input that is not stored) is
+    raised, not recorded.
     """
     code = """
 import warnings
@@ -399,6 +406,7 @@ report = driver.run_cases("stats.skew", "eval", inputs, case_ids=case)
 result["structured"] = [
     {key: str(value.dtype) for key, value in report.outputs.items()},
     report.reprs,
+    report.off_precision,
 ]
 copulax.stats.skew = original
 try:
@@ -427,6 +435,7 @@ except KeyError as error:
             f"{case_id}/e": "bool",
         },
         {case_id: {"b": "{}", "c": "None"}},
+        {case_id: {"a.1": "float32"}},
     ]
     assert result["missing input"] == "KeyError"
 
@@ -522,10 +531,26 @@ def test_modules_that_must_not_compute_import_no_numerics():
 
 
 def test_data_folder_and_its_line_endings():
-    """``DATA`` is the package's ``data`` folder, whose files no checkout rewrites."""
+    """``DATA`` is the package's ``data`` folder, whose files no checkout rewrites.
+
+    The lines of ``data/.gitattributes`` are compared, not its bytes: the file
+    matches neither of its own two rules, so a checkout may give it other line
+    endings.
+    """
     assert Path(cases.__file__).resolve().parent / "data" == DATA
-    attributes = (DATA / ".gitattributes").read_bytes()
-    assert attributes == b"*.npz binary\nmanifest.json text eol=lf\n"
+    lines = (DATA / ".gitattributes").read_text(encoding="utf-8").splitlines()
+    assert lines == ["*.npz binary", "manifest.json text eol=lf"]
+
+
+def test_source_archive_ships_the_line_endings_file():
+    """``MANIFEST.in`` names ``data/.gitattributes``, which the test above reads.
+
+    The suite is also run from the unpacked source archive, which holds only what
+    ``MANIFEST.in`` names; ``MANIFEST.in`` ships itself, so this test runs there too.
+    """
+    shipped = (DATA / ".gitattributes").relative_to(REPO_ROOT).as_posix()
+    lines = (REPO_ROOT / "MANIFEST.in").read_text(encoding="utf-8").splitlines()
+    assert f"include {shipped}" in lines
 
 
 # ---------------------------------------------------------------------------
@@ -573,6 +598,17 @@ def test_partial_recording_refusal():
     assert "cpus 18 -> 4" in reason and "120 stored outputs" in reason
     python_only = dataclasses.replace(FINGERPRINT, python="3.11.9")
     assert partial_recording_refusal(python_only, FINGERPRINT, 120) is None
+
+
+def test_input_replacement_refusal():
+    """A built input with the name of a stored one is refused, each such name listed."""
+    assert input_replacement_refusal({}, {}) is None
+    assert input_replacement_refusal(["o/a", "o/b"], []) is None
+    assert input_replacement_refusal(["o/a"], ["o/b", "p/a"]) is None
+    assert input_replacement_refusal(["o/a", "o/b", "p/c"], ["p/c", "o/d", "o/b"]) == (
+        "2 inputs that are stored were built again: o/b, p/c; a stored input is "
+        "replaced only by --regenerate-inputs"
+    )
 
 
 def test_summary_refusals_in_both_directions():
@@ -752,6 +788,58 @@ def test_second_recording_changes_no_byte(recorded, tmp_path):
     assert _contents(root) == before
 
 
+def test_relative_root_names_one_store_in_the_parent_and_its_children(
+    tmp_path, monkeypatch
+):
+    """A recording through a relative root, then ``check`` through it: no difference.
+
+    The working folder is not the repository root, where the children start, so the
+    relative root names another folder there unless the parent resolves it first.
+    """
+    monkeypatch.chdir(tmp_path)
+    record(precision="float64", tier="eval", root=RELATIVE_ROOT, only=SKEW, jobs=1)
+    assert verify_store(tmp_path / RELATIVE_ROOT) == []
+    assert check(precision="float64", tier="eval", root=RELATIVE_ROOT, only=SKEW) == []
+
+
+def test_relative_root_builds_the_missing_input_only(
+    recorded, tmp_path, monkeypatch, capsys
+):
+    """Through a relative root, the missing input is built and the stored one kept.
+
+    ``stats.skew/gamma`` is removed from a copy of the store, and the stored
+    ``stats.skew/normal`` moved by one ulp, as an input frozen before a change of
+    the library differs from what the library builds now.  A recording through the
+    relative root builds exactly the missing input, the same as the first time, and
+    leaves the bytes of the stored one as they were.
+    """
+    root = tmp_path / RELATIVE_ROOT
+    shutil.copytree(recorded, root)
+    inputs = read_inputs(root)
+    frozen = np.nextafter(inputs["stats.skew/normal"], np.inf)
+    inputs["stats.skew/normal"] = frozen
+    del inputs["stats.skew/gamma"]
+    write_inputs(root, inputs)
+    write_manifest(root, current_fingerprint(), _flags())
+    monkeypatch.chdir(tmp_path)
+    capsys.readouterr()
+    record(precision="float64", tier="eval", root=RELATIVE_ROOT, only=SKEW, jobs=1)
+    built = [line for line in capsys.readouterr().out.splitlines() if "built" in line]
+    assert len(built) == 1, built
+    assert built[0].startswith("stats.skew: built 1 inputs, "), built
+    stored = read_inputs(root)
+    first = read_inputs(recorded)
+    assert sorted(stored) == sorted(first)
+    for name, expected in (
+        ("stats.skew/normal", frozen),
+        ("stats.skew/gamma", first["stats.skew/gamma"]),
+    ):
+        array = stored[name]
+        assert (array.dtype, array.shape) == (expected.dtype, expected.shape), name
+        assert array.tobytes() == expected.tobytes(), name
+    assert verify_store(root) == []
+
+
 def test_one_ulp_gives_exactly_one_difference(recorded, tmp_path):
     """A stored value moved by one ulp is the one difference ``check`` reports."""
     root = _copy(recorded, tmp_path)
@@ -771,7 +859,11 @@ def test_one_ulp_gives_exactly_one_difference(recorded, tmp_path):
 def test_refused_recording_leaves_the_root_untouched(
     recorded, tmp_path, monkeypatch, capsys
 ):
-    """A listed error that does not occur refuses the recording; no file changes."""
+    """A listed error that does not occur refuses the recording; no file changes.
+
+    The reason is in the message of the exception, which ``main`` prints to standard
+    error: it is printed once, and not on standard output as well.
+    """
     root = _copy(recorded, tmp_path)
     before = _files(root)
     monkeypatch.setattr(
@@ -782,11 +874,37 @@ def test_refused_recording_leaves_the_root_untouched(
     base = ["--precision", "float64", "--tier", "eval", "--root", str(root)]
     assert main(["record", *base, "--only", SKEW]) == 2
     captured = capsys.readouterr()
-    assert (
+    refusal = (
         "refused: float64/stats.skew/normal/bias=True: listed to raise ValueError, "
         "but did not raise"
-    ) in captured.out.splitlines()
+    )
+    assert refusal in captured.err.splitlines()
+    assert refusal not in captured.out
     assert "the recording was refused for 1 reasons" in captured.err
+    assert _files(root) == before
+
+
+def test_refusal_holds_the_object_and_output_of_a_failed_child(
+    recorded, tmp_path, monkeypatch
+):
+    """A run child that fails refuses the recording, its output in the exception.
+
+    The parent's case list gains a case of ``stats.skew`` that the child's case list
+    does not have, so the child raises.  The exception alone tells a caller of
+    ``record`` which object failed and what its child printed; no file changes.
+    """
+    root = _copy(recorded, tmp_path)
+    before = _files(root)
+    every = cases.all_cases()
+    template = next(case for case in every if case.obj == "stats.skew")
+    unknown = dataclasses.replace(template, case_id="normal/unknown-to-the-child")
+    monkeypatch.setattr(cases, "all_cases", lambda: (*every, unknown))
+    with pytest.raises(SnapshotError) as refused:
+        record(precision="float64", tier="eval", root=root, only=SKEW, jobs=1)
+    message = str(refused.value)
+    assert message.startswith("the recording was refused for 1 reasons")
+    assert "\nrefused: the child of stats.skew failed:\n" in message
+    assert "no such case in tier 'eval': ['normal/unknown-to-the-child']" in message
     assert _files(root) == before
 
 

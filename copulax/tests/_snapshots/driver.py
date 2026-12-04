@@ -43,7 +43,6 @@ import numpy as np
 from copulax.tests._snapshots import cases as snapshot_cases
 from copulax.tests._snapshots.cases import Case
 from copulax.tests._snapshots.store import (
-    case_of,
     read_inputs,
     write_inputs,
     write_outputs,
@@ -381,6 +380,10 @@ class RunReport:
         The distinct warnings of each case that warned: category, message, count.
     reprs : dict of str to dict of str to str
         The leaves of each case stored as their ``repr``, by output name.
+    off_precision : dict of str to dict of str to str
+        The floating outputs of each case whose dtype is not the working precision
+        (float64 when ``jax_enable_x64`` is set, float32 otherwise): their dtype
+        names, by output name.
     """
 
     outputs: dict[str, np.ndarray] = field(default_factory=dict)
@@ -388,6 +391,7 @@ class RunReport:
     errors: dict[str, tuple[str, str]] = field(default_factory=dict)
     warnings: dict[str, list[tuple[str, str, int]]] = field(default_factory=dict)
     reprs: dict[str, dict[str, str]] = field(default_factory=dict)
+    off_precision: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 def _function(path: str) -> Callable:
@@ -604,8 +608,9 @@ def run_cases(
     Returns
     -------
     RunReport
-        The outputs, the seconds per case, the exceptions, the warnings and the
-        outputs stored as their ``repr``.
+        The outputs, the seconds per case, the exceptions, the warnings, the
+        outputs stored as their ``repr`` and the floating outputs outside the
+        working precision.
 
     Raises
     ------
@@ -625,6 +630,7 @@ def run_cases(
         wanted = set(case_ids)
         selected = [case for case in selected if case.case_id in wanted]
     target = resolve(obj)
+    working = "float64" if jax.config.jax_enable_x64 else "float32"
     report = RunReport()
     for case in selected:
         start = time.perf_counter()
@@ -642,6 +648,10 @@ def run_cases(
                 outputs, reprs = _flatten(result)
                 for name, array in outputs.items():
                     report.outputs[f"{case.case_id}/{name}"] = array
+                    if array.dtype.kind == "f" and array.dtype.name != working:
+                        report.off_precision.setdefault(case.case_id, {})[name] = (
+                            array.dtype.name
+                        )
                 if reprs:
                     report.reprs[case.case_id] = reprs
         report.seconds[case.case_id] = time.perf_counter() - start
@@ -769,14 +779,6 @@ def _child_run(request: Mapping[str, object]) -> dict[str, object]:
         case_ids=list(request["case_ids"]),
     )
     _check_flag(precision, "after the last case")
-    working = "float64" if precision == "float64" else "float32"
-    off_precision: dict[str, dict[str, str]] = {}
-    for key, array in report.outputs.items():
-        if array.dtype.kind == "f" and array.dtype.name != working:
-            case_id = case_of(key)
-            off_precision.setdefault(case_id, {})[key[len(case_id) + 1 :]] = (
-                array.dtype.name
-            )
     write_outputs(Path(str(request["output_root"])), precision, obj, report.outputs)
     return {
         "obj": obj,
@@ -790,7 +792,7 @@ def _child_run(request: Mapping[str, object]) -> dict[str, object]:
             case_id: [list(entry) for entry in entries]
             for case_id, entries in report.warnings.items()
         },
-        "off_precision": off_precision,
+        "off_precision": report.off_precision,
         "reprs": report.reprs,
         "n_cases": len(report.seconds),
         "n_outputs": len(report.outputs),

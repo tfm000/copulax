@@ -18,6 +18,8 @@ include pytest.ini
 # plus common fixture-data extensions so future test additions ship in
 # the sdist without needing an update here.
 recursive-include copulax/tests *.py *.R *.csv *.json *.npy *.npz *.parquet *.txt
+# The snapshot tests read this file, and no pattern above matches its name.
+include copulax/tests/_snapshots/data/.gitattributes
 
 # Defensive: never ship build/cache artefacts in the sdist.
 global-exclude __pycache__

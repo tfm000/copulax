@@ -30,8 +30,10 @@ outputs into the root, remove what the case list no longer has, and write the in
 and the manifest.  A recording is refused when a case raises or keeps an exception
 other than :data:`~copulax.tests._snapshots.cases.EXPECTED_ERRORS` says, when a case's
 floating outputs leave the working precision other than
-:data:`~copulax.tests._snapshots.cases.EXPECTED_DTYPES` says, or when it would mix two
-environments in one store.
+:data:`~copulax.tests._snapshots.cases.EXPECTED_DTYPES` says, when a child builds an
+input that is stored already, or when it would mix two environments in one store.
+The root and the timings file are resolved first: the children start in the
+repository root, whatever the working folder of this process.
 
 Exit codes: 0 no difference, 1 differences, 2 nothing selected, a store that is not
 sound, a refused recording, or a child that failed or ran out of time.
@@ -85,6 +87,7 @@ __all__ = [
     "comparison_mode",
     "fingerprint_changes",
     "format_difference",
+    "input_replacement_refusal",
     "last_line",
     "main",
     "partial_recording_refusal",
@@ -269,6 +272,41 @@ def partial_recording_refusal(
         + f"), and this recording would leave {surviving} stored outputs of that "
         "environment beside the new ones; record everything again into an empty "
         "root instead"
+    )
+
+
+def input_replacement_refusal(
+    stored: Collection[str], built: Collection[str]
+) -> str | None:
+    """Say why the built inputs may not join the stored ones, or return ``None``.
+
+    A stored input is never built again and never replaced: the outputs recorded
+    from it, and any input built from it, rest on its bytes.  Only
+    ``--regenerate-inputs`` builds stored inputs again, and it takes those of the
+    selected objects out of ``stored`` before anything is built.  A built input that
+    has the name of a stored one is therefore refused, whatever made a child build
+    it.
+
+    Parameters
+    ----------
+    stored : collection of str
+        The names of the stored inputs the recording keeps.
+    built : collection of str
+        The names of the inputs the children built.
+
+    Returns
+    -------
+    str or None
+        The reason for the refusal, naming every such input, or ``None`` when no
+        built input has the name of a stored one.
+    """
+    replaced = sorted(set(stored) & set(built))
+    if not replaced:
+        return None
+    return (
+        f"{len(replaced)} inputs that are stored were built again: "
+        + ", ".join(replaced)
+        + "; a stored input is replaced only by --regenerate-inputs"
     )
 
 
@@ -596,10 +634,27 @@ def _failures(outcomes: Mapping[str, _ChildOutcome]) -> list[str]:
     ]
 
 
-def _check_timings(timings: Path | None, root: Path) -> None:
-    """Refuse a timings file under the root, which a check must never write to."""
-    if timings is not None and Path(timings).resolve().is_relative_to(root.resolve()):
+def _resolved_paths(root: Path, timings: Path | None) -> tuple[Path, Path | None]:
+    """Resolve the root and the timings file; refuse a timings file under the root.
+
+    The children start in the repository root, not in this process's working
+    folder, so a relative root handed to a child names another folder there and the
+    child finds no stored inputs: a recording would build again the inputs that
+    exist, and a check could not run its cases.  :func:`record` and :func:`check`
+    resolve both paths before anything else.
+
+    Raises
+    ------
+    SnapshotError
+        If the timings file lies under the root, which a check must never write to.
+    """
+    root = Path(root).resolve()
+    if timings is None:
+        return root, None
+    timings = Path(timings).resolve()
+    if timings.is_relative_to(root):
         raise SnapshotError(f"the timings file {timings} must lie outside {root}")
+    return root, timings
 
 
 def _write_timings(
@@ -822,11 +877,14 @@ def record(
     """Record the outputs of the selected cases into the store.
 
     The missing inputs of the selected objects are built first, by children in
-    float64; then one child per object runs its selected cases.  Only when every
-    child has ended and nothing is refused are the outputs merged into ``root``
-    (replacing those of the selected cases only), what the case list no longer has
-    removed, and the inputs and the manifest (for the whole store, with the flags of
-    every case) written.  Otherwise ``root`` is left exactly as it was.
+    float64; a stored input is never built again or replaced, unless
+    ``regenerate_inputs`` is given.  Then one child per object runs its selected
+    cases.  Only when every child has ended and nothing is refused are the outputs
+    merged into ``root`` (replacing those of the selected cases only), what the case
+    list no longer has removed, and the inputs and the manifest (for the whole
+    store, with the flags of every case) written.  Otherwise ``root`` is left exactly
+    as it was, and the exception says why: every reason found, with the output of
+    each child that failed.
 
     Parameters
     ----------
@@ -835,7 +893,8 @@ def record(
     tier : {"eval", "fit", "all"}
         The tier of the cases to record.
     root : pathlib.Path, optional
-        The root of the store.  Default: :data:`copulax.tests._snapshots.DATA`.
+        The root of the store; a relative path is taken from the working folder.
+        Default: :data:`copulax.tests._snapshots.DATA`.
     only : str, optional
         Record only the cases whose ``"<obj>/<case_id>"`` contains this substring.
     regenerate_inputs : bool, optional
@@ -853,13 +912,15 @@ def record(
     SnapshotError
         If nothing is selected, ``regenerate_inputs`` comes with ``only``, the store
         is not sound, the recording would mix two environments, a child failed or
-        ran out of time, or a child's exceptions or dtypes do not match
-        :data:`~copulax.tests._snapshots.cases.EXPECTED_ERRORS` and
-        :data:`~copulax.tests._snapshots.cases.EXPECTED_DTYPES`.
+        ran out of time, a built input has the name of a stored one (see
+        :func:`input_replacement_refusal`), or a child's exceptions or dtypes do not
+        match :data:`~copulax.tests._snapshots.cases.EXPECTED_ERRORS` and
+        :data:`~copulax.tests._snapshots.cases.EXPECTED_DTYPES`.  The message holds
+        every reason, each starting a line with ``refused:``: a child that failed
+        is named with its output, a child that ran out of time with its limit.
     """
     _check_arguments(precision, tier, jobs)
-    root = Path(root)
-    _check_timings(timings, root)
+    root, timings = _resolved_paths(root, timings)
     start = time.perf_counter()
     if regenerate_inputs and only is not None:
         raise SnapshotError(
@@ -948,6 +1009,13 @@ def record(
             for obj, outcome in input_outcomes.items():
                 if outcome.summary and outcome.summary["built"]:
                     built.update(read_inputs(scratch / "inputs-build" / obj))
+        replacement = input_replacement_refusal(existing_inputs, built)
+        if replacement is not None:
+            _write_timings(timings, "record", precision, jobs, start, input_outcomes)
+            raise SnapshotError(
+                f"the recording was refused: {replacement}; nothing under {root} "
+                "changed"
+            )
         inputs = {**existing_inputs, **built}
         if inputs:
             write_inputs(scratch, inputs)
@@ -997,11 +1065,10 @@ def record(
                 "its inputs file"
             )
         if refusals:
-            for line in refusals:
-                print(f"refused: {line}", flush=True)
             raise SnapshotError(
-                f"the recording was refused for {len(refusals)} reasons, listed "
-                f"above; nothing under {root} changed"
+                f"the recording was refused for {len(refusals)} reasons; nothing "
+                f"under {root} changed:\n"
+                + "\n".join(f"refused: {line}" for line in refusals)
             )
 
         n_outputs = 0
@@ -1109,7 +1176,8 @@ def check(
     tier : {"eval", "fit", "all"}
         The tier of the cases to check.
     root : pathlib.Path, optional
-        The root of the store.  Default: :data:`copulax.tests._snapshots.DATA`.
+        The root of the store; a relative path is taken from the working folder.
+        Default: :data:`copulax.tests._snapshots.DATA`.
     mode : {"auto", "exact", "close"}, optional
         The comparison; ``auto`` follows :func:`comparison_mode`.  Default
         ``"auto"``.
@@ -1138,8 +1206,7 @@ def check(
     _check_arguments(precision, tier, jobs)
     if mode not in MODES:
         raise ValueError(f"mode must be one of {', '.join(MODES)}, not {mode!r}")
-    root = Path(root)
-    _check_timings(timings, root)
+    root, timings = _resolved_paths(root, timings)
     start = time.perf_counter()
     every_case = snapshot_cases.all_cases()
     selected = select_cases(every_case, tier=tier, only=only)
