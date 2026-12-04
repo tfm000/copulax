@@ -994,8 +994,8 @@ def test_snapshot_error_is_a_runtime_error():
 # The recorded store under DATA
 # ---------------------------------------------------------------------------
 
-#: The precisions recorded under ``DATA``.
-RECORDED_PRECISIONS: tuple[str, ...] = ("float64",)
+#: The precisions recorded under ``DATA``: both.
+RECORDED_PRECISIONS: tuple[str, ...] = PRECISIONS
 
 
 def _recorded_outputs(precision: str) -> dict[str, dict[str, np.ndarray]]:
