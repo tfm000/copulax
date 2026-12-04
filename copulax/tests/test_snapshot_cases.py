@@ -15,7 +15,12 @@
   refusals that follow from a child's summary, what a recording prunes, and the last
   line of ``check``;
 - the command end to end on the two cheap objects of ``copulax.stats``, recorded
-  once into a temporary root by a module-scoped fixture, each test working on a copy.
+  once into a temporary root by a module-scoped fixture, each test working on a copy;
+- the store recorded under ``DATA``: sound, every case recorded once with its
+  portable flag, the inputs those the cases read, the grids and the second parameter
+  sets as they were built, and the exceptions and dtypes those of the two tables.
+  These read the files and run nothing; ``python -m copulax.tests._snapshots check``
+  runs the cases again.
 
 No test is marked slow or heavy.  The slowest, the end-to-end tests that start child
 interpreters and the rescaling identity, take a few seconds each here.
@@ -62,6 +67,7 @@ from copulax.tests._snapshots.store import (
     read_manifest,
     read_outputs,
     remove_outputs,
+    stored_objects,
     verify_store,
     write_inputs,
     write_manifest,
@@ -982,3 +988,110 @@ def test_snapshot_error_is_a_runtime_error():
     assert issubclass(SnapshotError, RuntimeError)
     with pytest.raises(SnapshotError, match="nothing selected"):
         check(precision="float64", tier="fit", root=Path("unused"))
+
+
+# ---------------------------------------------------------------------------
+# The recorded store under DATA
+# ---------------------------------------------------------------------------
+
+#: The precisions recorded under ``DATA``.
+RECORDED_PRECISIONS: tuple[str, ...] = ("float64",)
+
+
+def _recorded_outputs(precision: str) -> dict[str, dict[str, np.ndarray]]:
+    """Return the outputs recorded under ``DATA`` in one precision, by object."""
+    return {
+        obj: read_outputs(DATA, precision, obj)
+        for obj in stored_objects(DATA, precision)
+    }
+
+
+def test_recorded_store_is_sound():
+    """The store under ``DATA`` has a manifest, and every array matches it."""
+    assert read_manifest(DATA)["entries"]
+    assert verify_store(DATA) == []
+
+
+@pytest.mark.parametrize("precision", RECORDED_PRECISIONS)
+def test_recorded_store_holds_every_case_once(precision):
+    """Every case has outputs in the precision, no other case has, flags agree."""
+    entries = read_manifest(DATA)["entries"]
+    flags = _flags()
+    stored = set()
+    for obj, outputs in _recorded_outputs(precision).items():
+        for key in outputs:
+            case = f"{obj}/{case_of(key)}"
+            stored.add(case)
+            assert entries[f"{precision}/{obj}/{key}"]["portable"] is flags[case], key
+    assert stored == set(flags)
+
+
+def test_recorded_inputs_are_those_the_cases_read():
+    """The inputs are float64 or names of distributions, each read by some case."""
+    inputs = read_inputs(DATA)
+    recipes = cases.input_recipes()
+    needed = cases.required_inputs(cases.all_cases())
+    for name, array in inputs.items():
+        assert cases.input_group(name, recipes) in needed, name
+        if name.endswith("/dist"):
+            assert array.dtype.kind == "U", name
+        else:
+            assert array.dtype == np.float64, name
+    for group in needed:
+        assert cases.input_present(group, inputs), group
+
+
+def test_recorded_grids_are_finite_and_strictly_increasing():
+    """Each stored 41-point grid is finite and strictly increasing, as when built."""
+    inputs = read_inputs(DATA)
+    for family in cases.UNIVARIATE_FAMILIES:
+        for pset in cases.PARAMETER_SETS:
+            grid = inputs[f"univariate.{family}/grid/{pset}"]
+            assert grid.shape == (41,), (family, pset)
+            assert np.all(np.isfinite(grid)), (family, pset)
+            assert np.all(np.diff(grid) > 0), (family, pset)
+
+
+def test_recorded_second_parameter_sets_are_the_rescaled_first():
+    """Each stored ``p1`` is ``rescale_params`` of the stored ``p0``, bit for bit.
+
+    The stored ``p1`` was computed by ``rescale_params`` itself, in Python floats,
+    from the stored ``p0``; the same arithmetic gives the same bits, so equality is
+    exact and a map changed after the recording is caught.
+    """
+    inputs = read_inputs(DATA)
+    for family in cases.UNIVARIATE_FAMILIES:
+        stored = {}
+        for pset in ("p0", "p1"):
+            prefix = f"univariate.{family}/params/{pset}/"
+            stored[pset] = {
+                name[len(prefix) :]: float(array)
+                for name, array in inputs.items()
+                if name.startswith(prefix)
+            }
+        assert stored["p1"] == cases.rescale_params(family, stored["p0"]), family
+
+
+@pytest.mark.parametrize("precision", RECORDED_PRECISIONS)
+def test_recorded_errors_and_dtypes_are_those_listed(precision):
+    """The stored exceptions and off-precision outputs are exactly the tables'."""
+    working = np.dtype(precision)
+    errors: dict[tuple[str, str, str], str] = {}
+    dtypes: dict[tuple[str, str, str], set[str]] = {}
+    for obj, outputs in _recorded_outputs(precision).items():
+        for key, array in outputs.items():
+            case_id = case_of(key)
+            if key == f"{case_id}/__error__":
+                errors[(precision, obj, case_id)] = str(array)
+            elif array.dtype.kind == "f" and array.dtype != working:
+                dtypes.setdefault((precision, obj, case_id), set()).add(
+                    array.dtype.name
+                )
+    assert errors == {
+        key: name for key, name in cases.EXPECTED_ERRORS.items() if key[0] == precision
+    }
+    assert dtypes == {
+        key: {name}
+        for key, name in cases.EXPECTED_DTYPES.items()
+        if key[0] == precision
+    }
