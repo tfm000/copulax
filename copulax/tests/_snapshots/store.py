@@ -17,14 +17,16 @@ Everything lives under one root folder::
 
 The keys inside an outputs file are ``"<case_id>/<output>"``.  A case id may contain
 ``/`` (``logpdf/p1``); an output name never does, so the case of a key is everything
-before its last ``/``.  Nested results use ``.`` inside the output name.  An object name
-never contains ``/`` either: it is a file name made of ASCII letters, digits, ``_``,
-``.`` and ``-``.  Two object names that differ only in letter case, such as
-``univariate.Gamma`` and ``univariate.gamma`` (the library exports both), cannot share a
-precision folder, because a file system that ignores case, the default on macOS and
-Windows, would hold their files as one.  A case that raises is stored as one output
-named ``__error__`` that holds the exception's type name as a string array, so that
-"raises today" is itself recorded.
+before its last ``/``, which :func:`case_of` returns.  Nested results use ``.`` inside
+the output name.  No key or input name ends in ``.npy``: NumPy's reader drops that
+suffix from the names in an archive, so such a key would be read back with another
+key's array.  An object name never contains ``/`` either: it is a file name made of
+ASCII letters, digits, ``_``, ``.`` and ``-``.  Two object names that differ only in
+letter case, such as ``univariate.Gamma`` and ``univariate.gamma`` (the library exports
+both), cannot share a precision folder, because a file system that ignores case, the
+default on macOS and Windows, would hold their files as one.  A case that raises is
+stored as one output named ``__error__`` that holds the exception's type name as a
+string array, so that "raises today" is itself recorded.
 
 Full keys, as :class:`Difference` and the manifest use them, are
 ``"<precision>/<obj>/<case_id>/<output>"`` for outputs and ``"inputs/<name>"`` for
@@ -72,7 +74,10 @@ stored uncompressed, and every zip field that would carry the time or a default 
 platform is fixed.  A file is written under a temporary name in its own folder and then
 moved into place, so an interrupted recording never leaves half a file.  Nothing is
 pickled, on writing or on reading.  The files are ordinary ``.npz`` archives that
-:func:`numpy.load` reads.
+:func:`numpy.load` reads.  :func:`stored_objects` lists the objects stored in a
+precision and :func:`remove_outputs` deletes the file of one, so that a recording can
+remove the files of objects that no longer have a case without building a file name
+itself.
 
 Manifest
 --------
@@ -82,6 +87,14 @@ Manifest
 (which is UTF-8), with a line feed ending every line on every platform, the last one
 included.  :func:`manifest_digest` is computed from its content, not from its bytes,
 because a checkout may change its line endings.
+
+The fingerprint (:class:`Fingerprint`) names the system, the machine, the release of
+the operating system, the number of logical CPUs and the versions of Python, ``jax``,
+``jaxlib`` and ``numpy``, each as a string.  Outputs are compared bit for bit only in
+the environment that recorded them, and two machines of one system and architecture
+may still compute differently.  :func:`read_manifest` reads a store's own manifest and
+:func:`read_manifest_file` a manifest under any file name, with the same checks, so
+that two manifests given as files can be compared with :func:`diff_manifests`.
 """
 
 import dataclasses
@@ -108,6 +121,7 @@ __all__ = [
     "PRECISIONS",
     "Difference",
     "Fingerprint",
+    "case_of",
     "compare",
     "current_fingerprint",
     "diff_manifests",
@@ -115,7 +129,10 @@ __all__ = [
     "manifest_digest",
     "read_inputs",
     "read_manifest",
+    "read_manifest_file",
     "read_outputs",
+    "remove_outputs",
+    "stored_objects",
     "verify_store",
     "write_inputs",
     "write_manifest",
@@ -216,12 +233,24 @@ _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 class Fingerprint:
     """The machine and the package versions a recording was made with.
 
+    Outputs are compared bit for bit only in the environment that recorded them, so
+    the fingerprint also tells apart two machines of the same system and
+    architecture: another release of the operating system brings another system
+    math library, and another number of cores another partition of the work between
+    threads.  Every field is a string.
+
     Attributes
     ----------
     system : str
         ``platform.system()``, such as ``"Linux"``, ``"Darwin"`` or ``"Windows"``.
     machine : str
         ``platform.machine()``, such as ``"x86_64"``, ``"arm64"`` or ``"AMD64"``.
+    release : str
+        ``platform.release()``, the release of the operating system, such as
+        ``"25.5.0"`` on macOS or the kernel release on Linux.
+    cpus : str
+        The number of logical CPUs, ``str(os.cpu_count())``, or ``"0"`` when the
+        platform does not report it.
     python : str
         ``platform.python_version()``.
     jax : str
@@ -234,6 +263,8 @@ class Fingerprint:
 
     system: str
     machine: str
+    release: str
+    cpus: str
     python: str
     jax: str
     jaxlib: str
@@ -291,8 +322,9 @@ def current_fingerprint() -> Fingerprint:
     Returns
     -------
     Fingerprint
-        The platform's system, machine and Python version, and the installed
-        versions of ``jax``, ``jaxlib`` and ``numpy``.
+        The platform's system, machine and release, its number of logical CPUs
+        (``"0"`` when the platform does not report it), the Python version, and the
+        installed versions of ``jax``, ``jaxlib`` and ``numpy``.
 
     Raises
     ------
@@ -302,6 +334,8 @@ def current_fingerprint() -> Fingerprint:
     return Fingerprint(
         system=platform.system(),
         machine=platform.machine(),
+        release=platform.release(),
+        cpus=str(os.cpu_count() or 0),
         python=platform.python_version(),
         jax=importlib.metadata.version("jax"),
         jaxlib=importlib.metadata.version("jaxlib"),
@@ -667,12 +701,14 @@ def _check_object(obj: str) -> None:
 
 
 def _check_name(name: object, *, output_key: bool, where: str) -> None:
-    """Refuse a key that the zip format would alter or that is malformed.
+    """Refuse a key that storage would alter or that is malformed.
 
     The zip format cuts a member name at a NUL and, on Windows, turns a backslash
     into ``/``, so either would store an array under another name than it was given.
-    A control character would break the one-line-per-key output of
-    :func:`diff_manifests`.
+    NumPy's reader, which :func:`numpy.load` and this store use, drops ``.npy`` from
+    the end of every member name and also answers to the raw member names, so beside
+    a key ``K`` a key ``K.npy`` would be read back with the array of ``K``.  A control
+    character would break the one-line-per-key output of :func:`diff_manifests`.
 
     Parameters
     ----------
@@ -681,7 +717,8 @@ def _check_name(name: object, *, output_key: bool, where: str) -> None:
     output_key : bool
         Whether ``name`` is an output key, which must contain ``/``.
     where : str
-        The file the name belongs to, for the error message.
+        Where the name comes from, such as the file it belongs to, for the error
+        message.
 
     Raises
     ------
@@ -689,8 +726,8 @@ def _check_name(name: object, *, output_key: bool, where: str) -> None:
         If ``name`` is not a string.
     ValueError
         If ``name`` is empty, has an empty part between slashes, holds a backslash
-        or a control character, has no UTF-8 form, or is an output key without
-        ``/``.
+        or a control character, has no UTF-8 form, ends in ``.npy``, or is an output
+        key without ``/``.
     """
     what = "output key" if output_key else "input name"
     if not isinstance(name, str):
@@ -707,6 +744,12 @@ def _check_name(name: object, *, output_key: bool, where: str) -> None:
         name.encode("utf-8")
     except UnicodeEncodeError:
         raise ValueError(f"{where}: {what} {name!r} has no UTF-8 form") from None
+    if name.endswith(_MEMBER_SUFFIX):
+        raise ValueError(
+            f"{where}: {what} {name!r} ends in {_MEMBER_SUFFIX!r}, which NumPy's "
+            "reader drops from the end of a member name, so it would be read back as "
+            "another name"
+        )
     if output_key and "/" not in name:
         raise ValueError(
             f"{where}: output key {name!r} is not '<case_id>/<output>': it has no '/'"
@@ -876,6 +919,10 @@ def _write_archive(
 def _read_archive(path: Path, *, output_keys: bool) -> dict[str, np.ndarray]:
     """Read every array of an archive, without pickle.
 
+    Every name is checked before any array is looked up, because NumPy's reader
+    answers to some malformed names (one ending in ``.npy``) with another member's
+    array.
+
     Parameters
     ----------
     path : pathlib.Path
@@ -902,14 +949,14 @@ def _read_archive(path: Path, *, output_keys: bool) -> dict[str, np.ndarray]:
     if not isinstance(loaded, np.lib.npyio.NpzFile):
         raise ValueError(f"{path} is not an .npz archive")
     with loaded as archive:
-        names = list(archive.files)
+        names = sorted(archive.files)
         if len(set(names)) != len(names):
             raise ValueError(f"{path} holds a name twice")
-        arrays = {}
-        for name in sorted(names):
+        for name in names:
             _check_name(name, output_key=output_keys, where=str(path))
-            arrays[name] = _supported_array(archive[name], f"{path}: {name}")
-    return arrays
+        return {
+            name: _supported_array(archive[name], f"{path}: {name}") for name in names
+        }
 
 
 def write_outputs(
@@ -976,6 +1023,36 @@ def read_outputs(root: Path, precision: str, obj: str) -> dict[str, np.ndarray]:
     return _read_archive(_object_file(root, precision, obj), output_keys=True)
 
 
+def remove_outputs(root: Path, precision: str, obj: str) -> None:
+    """Delete the outputs file of one object.
+
+    An object whose cases are all gone cannot be written with no outputs, so its
+    file is removed instead; :func:`stored_objects` finds such objects.  The name
+    checks of :func:`write_outputs` apply first, so a name that differs only in
+    letter case from a stored object's never removes that object's file.  The
+    manifest is not touched: the caller writes it again afterwards, and until then
+    :func:`verify_store` reports the removed arrays as ``"missing"``.
+
+    Parameters
+    ----------
+    root : pathlib.Path
+        The root folder of the store.
+    precision : {"float64", "float32"}
+        The precision of the outputs.
+    obj : str
+        The object, such as ``"univariate.gamma"``.
+
+    Raises
+    ------
+    ValueError
+        If ``precision`` is unknown, ``obj`` is malformed, or ``obj`` differs only
+        in letter case from an object stored in this precision.
+    FileNotFoundError
+        If nothing is stored for ``obj`` in this precision.
+    """
+    _object_file(root, precision, obj).unlink()
+
+
 def write_inputs(root: Path, inputs: Mapping[str, np.ndarray]) -> None:
     """Write the inputs, replacing ``<root>/inputs.npz``.
 
@@ -1021,10 +1098,90 @@ def read_inputs(root: Path) -> dict[str, np.ndarray]:
     return _read_archive(Path(root) / _INPUTS_FILE, output_keys=False)
 
 
+def case_of(key: str) -> str:
+    """Return the case of an outputs key: everything before its last ``/``.
+
+    A case id may contain ``/`` and an output name never does, so the key
+    ``"logpdf/p1/value"`` belongs to the case ``"logpdf/p1"``, and
+    ``"support/value"`` to ``"support"``.  Every part of the store that needs the
+    case of a key, :func:`write_manifest` among them, takes it from here, so that
+    the rule is written once.
+
+    Parameters
+    ----------
+    key : str
+        An outputs key, ``"<case_id>/<output>"``.
+
+    Returns
+    -------
+    str
+        The case id.
+
+    Raises
+    ------
+    TypeError
+        If ``key`` is not a string.
+    ValueError
+        If ``key`` is not a valid outputs key, for example one without ``/``.
+    """
+    _check_name(key, output_key=True, where="case_of")
+    return key.rsplit("/", 1)[0]
+
+
+def stored_objects(root: Path, precision: str) -> list[str]:
+    """List the objects that have an outputs file in one precision.
+
+    With :func:`remove_outputs`, this lets a recording find and remove the files of
+    objects that no longer have a case, without building a file name itself.
+
+    Parameters
+    ----------
+    root : pathlib.Path
+        The root folder of the store.
+    precision : {"float64", "float32"}
+        The precision.
+
+    Returns
+    -------
+    list of str
+        The object names, sorted; empty when the precision has no folder.  A file
+        that is not an ``.npz`` archive, such as a temporary file or one that a file
+        browser leaves, is not listed.
+
+    Raises
+    ------
+    ValueError
+        If ``precision`` is unknown, or the folder holds an ``.npz`` file whose name
+        is not an object name or differs from another name there only in letter
+        case.
+    """
+    _check_precision(precision)
+    folder = Path(root) / precision
+    if not folder.is_dir():
+        return []
+    names = sorted(path.name for path in folder.iterdir())
+    objects = []
+    for file_name in names:
+        if not file_name.endswith(_ARCHIVE_SUFFIX):
+            continue
+        obj = file_name[: -len(_ARCHIVE_SUFFIX)]
+        if _OBJECT_NAME.fullmatch(obj) is None:
+            raise ValueError(
+                f"{folder / file_name} is not a file this store writes: "
+                f"{obj!r} is not an object name"
+            )
+        # Only a file system that respects case, as on Linux, can hold both.
+        _refuse_case_twin(folder, file_name, names)
+        objects.append(obj)
+    # Sorted by object name: the order of the file names can differ from it,
+    # because '-' sorts before the '.' of the suffix.
+    return sorted(objects)
+
+
 def _stored_arrays(root: Path) -> Iterator[tuple[str, str | None, np.ndarray]]:
     """Yield every array stored under ``root``, in canonical form.
 
-    The inputs come first, then the outputs of each precision present, each file
+    The inputs come first, then the outputs of each precision present, each object
     in the order of its name and each array in the order of its key.
 
     Parameters
@@ -1049,30 +1206,14 @@ def _stored_arrays(root: Path) -> Iterator[tuple[str, str | None, np.ndarray]]:
         name or differs from another name there only in letter case, or a file is
         not an archive this store writes.
     """
-    inputs = root / _INPUTS_FILE
-    if inputs.exists():
-        for name, array in _read_archive(inputs, output_keys=False).items():
+    if (root / _INPUTS_FILE).exists():
+        for name, array in read_inputs(root).items():
             yield f"inputs/{name}", None, _canonical(array)
     for precision in PRECISIONS:
-        folder = root / precision
-        if not folder.is_dir():
-            continue
-        names = sorted(path.name for path in folder.iterdir())
-        for file_name in names:
-            if not file_name.endswith(_ARCHIVE_SUFFIX):
-                continue
-            obj = file_name[: -len(_ARCHIVE_SUFFIX)]
-            if _OBJECT_NAME.fullmatch(obj) is None:
-                raise ValueError(
-                    f"{folder / file_name} is not a file this store writes: "
-                    f"{obj!r} is not an object name"
-                )
-            # Only a file system that respects case, as on Linux, can hold both.
-            _refuse_case_twin(folder, file_name, names)
-            arrays = _read_archive(folder / file_name, output_keys=True)
-            for key, array in arrays.items():
-                case_id = key.rsplit("/", 1)[0]
-                yield f"{precision}/{obj}/{key}", f"{obj}/{case_id}", _canonical(array)
+        for obj in stored_objects(root, precision):
+            for key, array in read_outputs(root, precision, obj).items():
+                full_key = f"{precision}/{obj}/{key}"
+                yield full_key, f"{obj}/{case_of(key)}", _canonical(array)
 
 
 def _manifest_error(source: str, problem: str) -> ValueError:
@@ -1107,10 +1248,11 @@ def _check_manifest(manifest: object, source: str) -> None:
     ------
     ValueError
         If the manifest is not version 1, its fingerprint does not have exactly the
-        six string fields, or an entry has a malformed key, a missing or unknown
-        field, a hash that is not 64 lowercase hexadecimal digits, an unknown dtype
-        name, a shape that is not a list of integers of at least 0, or a
-        ``portable`` field that is missing (outputs), present (inputs) or not a bool.
+        string fields of :class:`Fingerprint`, or an entry has a malformed key, a
+        missing or unknown field, a hash that is not 64 lowercase hexadecimal digits,
+        an unknown dtype name, a shape that is not a list of integers of at least 0,
+        or a ``portable`` field that is missing (outputs), present (inputs) or not a
+        bool.
     """
     if not isinstance(manifest, dict) or set(manifest) != {
         "version",
@@ -1167,8 +1309,8 @@ def _check_manifest(manifest: object, source: str) -> None:
 def _refuse_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     """Build a JSON object, refusing a key that appears twice.
 
-    A careless merge of two recordings can leave a key twice in ``manifest.json``,
-    and :func:`json.loads` would otherwise keep the last one without a word.
+    A careless merge of two recordings can leave a key twice in a manifest, and
+    :func:`json.loads` would otherwise keep the last one without a word.
 
     Parameters
     ----------
@@ -1188,7 +1330,7 @@ def _refuse_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     members: dict[str, Any] = {}
     for key, value in pairs:
         if key in members:
-            raise ValueError(f"manifest.json holds the key {key!r} twice")
+            raise ValueError(f"the key {key!r} appears twice")
         members[key] = value
     return members
 
@@ -1217,7 +1359,7 @@ def write_manifest(
 
     The entries are built from the stored files: the inputs and the outputs of every
     precision present, one entry per array with its hash, dtype name and shape, and
-    for an output the ``portable`` flag of its case.
+    for an output the ``portable`` flag of its case, as :func:`case_of` gives it.
 
     Parameters
     ----------
@@ -1282,8 +1424,47 @@ def write_manifest(
     _replace_file(root / _MANIFEST_FILE, _manifest_bytes(manifest))
 
 
+def read_manifest_file(path: Path) -> dict:
+    """Read and check a manifest from a file under any name.
+
+    Every check of :func:`read_manifest` applies, so two manifests given as files,
+    such as a store's own and one recorded elsewhere, can be compared with
+    :func:`diff_manifests` without any check left out.
+
+    Parameters
+    ----------
+    path : pathlib.Path
+        The manifest file.
+
+    Returns
+    -------
+    dict
+        The manifest: ``{"version": 1, "fingerprint": {...}, "entries": {...}}``.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the file does not exist.
+    ValueError
+        If the file is not UTF-8 JSON, holds a key twice, or does not have the
+        layout this store writes.  The message names the file.
+    """
+    path = Path(path)
+    data = path.read_bytes()
+    try:
+        manifest = json.loads(
+            data.decode("utf-8"), object_pairs_hook=_refuse_duplicate_keys
+        )
+    except ValueError as error:
+        raise ValueError(f"{path}: {error}") from error
+    _check_manifest(manifest, str(path))
+    return manifest
+
+
 def read_manifest(root: Path) -> dict:
     """Read and check ``<root>/manifest.json``.
+
+    The same as :func:`read_manifest_file` for the store's own manifest.
 
     Parameters
     ----------
@@ -1303,12 +1484,7 @@ def read_manifest(root: Path) -> dict:
         If the file is not UTF-8 JSON, holds a key twice, or does not have the
         layout this store writes.
     """
-    path = Path(root) / _MANIFEST_FILE
-    manifest = json.loads(
-        path.read_bytes().decode("utf-8"), object_pairs_hook=_refuse_duplicate_keys
-    )
-    _check_manifest(manifest, str(path))
-    return manifest
+    return read_manifest_file(Path(root) / _MANIFEST_FILE)
 
 
 def manifest_digest(root: Path) -> str:

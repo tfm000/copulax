@@ -6,9 +6,10 @@ tolerant mode.  Its rules decide what "nothing changed" means for every
 recorded output, so each rule is pinned here: the canonical form that the
 hash, the exact mode and the files share; the order of the checks and the
 numbers of a reported difference; files that are deterministic, replaced in
-one step and read without pickle; and the manifest, with its layout, its
-digest, its check against the stored arrays and its comparison with another
-manifest.
+one step and read without pickle, under names that storage cannot alter; the
+listing and removal of stored objects and the case of a key; and the
+manifest, with its fingerprint, its layout, its digest, its check against the
+stored arrays and its comparison with another manifest.
 
 No test here builds a model or uses JAX, and each takes milliseconds, so none
 carries a mark: they all run in the light tier of the default float64 run.
@@ -38,6 +39,7 @@ from copulax.tests._snapshots.store import (
     PRECISIONS,
     Difference,
     Fingerprint,
+    case_of,
     compare,
     current_fingerprint,
     diff_manifests,
@@ -45,7 +47,10 @@ from copulax.tests._snapshots.store import (
     manifest_digest,
     read_inputs,
     read_manifest,
+    read_manifest_file,
     read_outputs,
+    remove_outputs,
+    stored_objects,
     verify_store,
     write_inputs,
     write_manifest,
@@ -61,6 +66,8 @@ A = np.array([[0.1, -2.5, 3.0e-300], [7.0e10, -1.0e-5, 12345.678]])
 FINGERPRINT = Fingerprint(
     system="Linux",
     machine="x86_64",
+    release="6.8.0",
+    cpus="4",
     python="3.13.1",
     jax="0.10.2",
     jaxlib="0.10.2",
@@ -735,6 +742,8 @@ def test_current_fingerprint_reads_platform_and_package_versions():
     assert fingerprint == Fingerprint(
         system=platform.system(),
         machine=platform.machine(),
+        release=platform.release(),
+        cpus=str(os.cpu_count() or 0),
         python=platform.python_version(),
         jax=importlib.metadata.version("jax"),
         jaxlib=importlib.metadata.version("jaxlib"),
@@ -744,6 +753,51 @@ def test_current_fingerprint_reads_platform_and_package_versions():
     assert fingerprint.python.startswith(".".join(map(str, sys.version_info[:3])))
     for value in dataclasses.asdict(fingerprint).values():
         assert isinstance(value, str) and value
+
+
+def test_fingerprint_tells_two_machines_of_one_platform_apart(tmp_path, monkeypatch):
+    """The fingerprint names the system's release and the number of logical CPUs.
+
+    Two machines of one system and architecture may still compute differently:
+    another release of the system brings another math library, and another number
+    of cores another partition of the work between threads.
+    """
+    assert [field.name for field in dataclasses.fields(Fingerprint)] == [
+        "system",
+        "machine",
+        "release",
+        "cpus",
+        "python",
+        "jax",
+        "jaxlib",
+        "numpy",
+    ]
+    fingerprint = current_fingerprint()
+    assert fingerprint.release == platform.release()
+    assert fingerprint.cpus == str(os.cpu_count() or 0)
+    # A platform that does not report its CPUs gives "0".
+    monkeypatch.setattr(os, "cpu_count", lambda: None)
+    assert current_fingerprint().cpus == "0"
+    monkeypatch.undo()
+
+    write_outputs(tmp_path, "float64", OBJ, {"cdf/value": A})
+    flags = {f"{OBJ}/cdf": True}
+    write_manifest(tmp_path, dataclasses.replace(FINGERPRINT, cpus="18"), flags)
+    old = read_manifest(tmp_path)
+    path = tmp_path / "manifest.json"
+    refused = "the fingerprint must have exactly the string fields"
+    for field in ("release", "cpus"):
+        lacking = {k: v for k, v in old["fingerprint"].items() if k != field}
+        path.write_text(json.dumps({**old, "fingerprint": lacking}), encoding="utf-8")
+        with pytest.raises(ValueError, match=refused):
+            read_manifest(tmp_path)
+    as_number = {**old["fingerprint"], "cpus": 18}
+    path.write_text(json.dumps({**old, "fingerprint": as_number}), encoding="utf-8")
+    with pytest.raises(ValueError, match=refused):
+        read_manifest(tmp_path)
+
+    write_manifest(tmp_path, dataclasses.replace(FINGERPRINT, cpus="3"), flags)
+    assert diff_manifests(old, read_manifest(tmp_path)) == ["fingerprint cpus: 18 -> 3"]
 
 
 def test_writers_refuse_empty_mappings_and_unknown_precisions(tmp_path):
@@ -900,8 +954,115 @@ def test_read_manifest_refuses_malformed_manifests(tmp_path):
         diff_manifests(manifest, {**manifest, "version": 2})
 
 
+def test_read_manifest_file_reads_a_manifest_under_any_name(tmp_path):
+    """A manifest file under any name is read, and refused, as the store's own is."""
+    root = tmp_path / "store"
+    write_outputs(root, "float64", OBJ, {"cdf/value": A})
+    write_manifest(root, FINGERPRINT, {f"{OBJ}/cdf": True})
+    own = root / "manifest.json"
+    copy = tmp_path / "recorded elsewhere.json"
+    copy.write_bytes(own.read_bytes())
+    assert read_manifest_file(copy) == read_manifest(root)
+
+    manifest = read_manifest(root)
+    key = f"float64/{OBJ}/cdf/value"
+    entry = json.dumps(manifest["entries"][key])
+    fingerprint = json.dumps(manifest["fingerprint"])
+    duplicated = (
+        f'{{"version": 1, "fingerprint": {fingerprint}, '
+        f'"entries": {{"{key}": {entry}, "{key}": {entry}}}}}'
+    )
+    for text in (duplicated, json.dumps({**manifest, "version": 2})):
+        own.write_text(text, encoding="utf-8")
+        copy.write_text(text, encoding="utf-8")
+        with pytest.raises(ValueError) as through_root:
+            read_manifest(root)
+        with pytest.raises(ValueError) as through_file:
+            read_manifest_file(copy)
+        # The same reason, each message naming the file it read.
+        reason = str(through_root.value).removeprefix(f"{own}: ")
+        assert reason != str(through_root.value)
+        assert str(through_file.value) == f"{copy}: {reason}"
+
+    with pytest.raises(FileNotFoundError):
+        read_manifest_file(tmp_path / "missing.json")
+
+
+def test_stored_objects_lists_one_precision(tmp_path):
+    """The objects stored in one precision, sorted, and only those."""
+    for obj in ("univariate.normal", f"{OBJ}-ratio", OBJ, "special.kv"):
+        write_outputs(tmp_path, "float64", obj, {"case/value": A})
+    write_outputs(tmp_path, "float32", "timeseries.GARCH", {"case/value": A})
+    # Files that are not archives, such as one a file browser leaves, are not listed.
+    (tmp_path / "float64" / ".DS_Store").write_bytes(b"")
+    # Sorted by object name, although the file of "univariate.gamma-ratio" sorts
+    # before that of "univariate.gamma": '-' comes before '.'.
+    assert stored_objects(tmp_path, "float64") == [
+        "special.kv",
+        "univariate.gamma",
+        "univariate.gamma-ratio",
+        "univariate.normal",
+    ]
+    assert stored_objects(tmp_path, "float32") == ["timeseries.GARCH"]
+    assert stored_objects(tmp_path / "nothing here", "float64") == []
+    with pytest.raises(ValueError, match="precision"):
+        stored_objects(tmp_path, "float16")
+    # An archive that is not an object's file is refused, as everywhere else.
+    (tmp_path / "float64" / "not an object.npz").write_bytes(b"")
+    with pytest.raises(ValueError, match="not an object name"):
+        stored_objects(tmp_path, "float64")
+
+
+def test_remove_outputs_deletes_one_object(tmp_path):
+    """Removing one object's outputs leaves everything else, the manifest included."""
+    write_outputs(tmp_path, "float64", OBJ, {"cdf/value": A, "pdf/value": A})
+    write_outputs(tmp_path, "float32", OBJ, {"cdf/value": A.astype(np.float32)})
+    write_outputs(tmp_path, "float64", "univariate.normal", {"cdf/value": A})
+    flags = {f"{OBJ}/cdf": True, f"{OBJ}/pdf": True, "univariate.normal/cdf": True}
+    write_manifest(tmp_path, FINGERPRINT, flags)
+    manifest = (tmp_path / "manifest.json").read_bytes()
+
+    remove_outputs(tmp_path, "float64", OBJ)
+    assert not (tmp_path / "float64" / f"{OBJ}.npz").exists()
+    assert (tmp_path / "float32" / f"{OBJ}.npz").exists()
+    assert stored_objects(tmp_path, "float64") == ["univariate.normal"]
+    # The manifest is the caller's to write again; until then the check reports
+    # the removed arrays as missing.
+    assert (tmp_path / "manifest.json").read_bytes() == manifest
+    assert verify_store(tmp_path) == [
+        Difference(f"float64/{OBJ}/cdf/value", "missing", 0, INF, INF),
+        Difference(f"float64/{OBJ}/pdf/value", "missing", 0, INF, INF),
+    ]
+    with pytest.raises(FileNotFoundError):
+        remove_outputs(tmp_path, "float64", OBJ)
+
+    # The name checks of write_outputs apply: a name that differs only in letter
+    # case never removes the other object's file.
+    with pytest.raises(ValueError, match="letter case"):
+        remove_outputs(tmp_path, "float64", "univariate.Normal")
+    with pytest.raises(ValueError, match="never contains '/'"):
+        remove_outputs(tmp_path, "float64", "univariate/normal")
+    with pytest.raises(ValueError, match="precision"):
+        remove_outputs(tmp_path, "float16", "univariate.normal")
+    assert stored_objects(tmp_path, "float64") == ["univariate.normal"]
+
+
+def test_case_of_splits_at_the_last_slash():
+    """The case of an outputs key is everything before its last ``/``."""
+    assert case_of("logpdf/p1/value") == "logpdf/p1"
+    assert case_of("support/value") == "support"
+    assert case_of("fit/params.mu") == "fit"
+    with pytest.raises(ValueError, match="no '/'"):
+        case_of("value")
+    with pytest.raises(ValueError, match="empty"):
+        case_of("logpdf/")
+
+
 def test_writers_refuse_names_that_would_not_survive_storage(tmp_path):
-    """Names the zip format would alter, or that would break a line, are refused."""
+    """Names that storage would alter, or that would break a line, are refused.
+
+    The zip format alters some names, and NumPy's reader others.
+    """
     value = np.array([1.0])
     for key in (
         "case/out\x00put",  # the zip format cuts a name at a NUL
@@ -919,7 +1080,40 @@ def test_writers_refuse_names_that_would_not_survive_storage(tmp_path):
     for obj in ("", ".", "..", ".hidden", "a b", "univariate\\gamma", "gamma:pdf"):
         with pytest.raises(ValueError):
             write_outputs(tmp_path, "float64", obj, {"case/value": value})
+
+    # NumPy's reader drops '.npy' from the end of a member name, so beside the
+    # key "c/x" the key "c/x.npy" would be read back with the array of "c/x".
+    with pytest.raises(ValueError, match=r"'c/x\.npy' ends in '\.npy'"):
+        write_outputs(tmp_path, "float64", OBJ, {"c/x": value, "c/x.npy": 2 * value})
+    with pytest.raises(ValueError, match=r"'x\.npy' ends in '\.npy'"):
+        write_inputs(tmp_path, {"x": value, "x.npy": 2 * value})
     assert not any(tmp_path.iterdir())
+
+
+def test_readers_refuse_an_archive_with_a_name_ending_in_npy(tmp_path):
+    """An archive holding a name that ends in ``.npy`` is refused, not misread.
+
+    NumPy's reader drops ``.npy`` from the end of every member name and also
+    answers to the raw member names, so in an archive with the keys ``c/x`` and
+    ``c/x.npy``, as :func:`numpy.savez` writes them, the key ``c/x.npy`` reads
+    back the array of ``c/x``.
+    """
+    first, second = np.array([1.0, 2.0, 3.0]), np.array([10.0, 20.0, 30.0])
+    write_outputs(tmp_path, "float64", OBJ, {"c/x": first})
+    write_inputs(tmp_path, {"x": first})
+    write_manifest(tmp_path, FINGERPRINT, {f"{OBJ}/c": True})
+    np.savez(tmp_path / "float64" / f"{OBJ}.npz", **{"c/x": first, "c/x.npy": second})
+    np.savez(tmp_path / "inputs.npz", **{"x": first, "x.npy": second})
+
+    with pytest.raises(ValueError, match=r"'c/x\.npy' ends in '\.npy'"):
+        read_outputs(tmp_path, "float64", OBJ)
+    with pytest.raises(ValueError, match=r"'x\.npy' ends in '\.npy'"):
+        read_inputs(tmp_path)
+    # The manifest and the check read the files the same way.
+    with pytest.raises(ValueError, match=r"ends in '\.npy'"):
+        write_manifest(tmp_path, FINGERPRINT, {f"{OBJ}/c": True})
+    with pytest.raises(ValueError, match=r"ends in '\.npy'"):
+        verify_store(tmp_path)
 
 
 def test_object_names_that_differ_only_in_case_are_refused(tmp_path, monkeypatch):
