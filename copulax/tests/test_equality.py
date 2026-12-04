@@ -7,21 +7,12 @@ Verifies that:
   behave correctly.
 """
 
-import jax
 import jax.numpy as jnp
-import pytest
 
 from copulax._src.multivariate.mvt_normal import MvtNormal
 from copulax._src.univariate.normal import Normal
 from copulax._src.univariate.student_t import StudentT
 from copulax.copulas import clayton_copula, gaussian_copula
-
-
-@pytest.fixture(autouse=True, scope="module")
-def _enable_x64():
-    jax.config.update("jax_enable_x64", True)
-    yield
-
 
 # ---------------------------------------------------------------------------
 # Univariate equality

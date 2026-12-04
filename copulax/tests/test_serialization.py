@@ -45,13 +45,6 @@ from copulax.copulas import (
 )
 from copulax.univariate import normal
 
-
-@pytest.fixture(autouse=True, scope="module")
-def _enable_x64():
-    jax.config.update("jax_enable_x64", True)
-    yield
-
-
 # ---------------------------------------------------------------------------
 # Parametrization configs
 # ---------------------------------------------------------------------------

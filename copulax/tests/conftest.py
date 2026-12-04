@@ -13,10 +13,13 @@ from typing import Any
 
 import jax
 
-# Enable float64 BEFORE any other JAX imports or tracing can occur.
-# Must be at module level, not in a fixture, to ensure all JIT-compiled
-# functions trace with float64 precision from the start.
-jax.config.update("jax_enable_x64", True)
+from copulax.tests._precision import X64
+
+# Set the run's precision BEFORE the test modules are imported or anything is
+# traced: float64 unless COPULAX_TEST_PRECISION says float32 (see
+# _precision.py).  Must be at module level, not in a fixture, to ensure all
+# JIT-compiled functions trace with that precision from the start.
+jax.config.update("jax_enable_x64", X64)
 
 import jax.numpy as jnp
 import numpy as np
@@ -34,10 +37,79 @@ from copulax.univariate import normal, student_t
 
 
 @pytest.fixture(autouse=True, scope="session")
-def _enable_x64():
-    """Ensure float64 precision is enabled (belt-and-suspenders)."""
-    jax.config.update("jax_enable_x64", True)
+def _apply_precision():
+    """Ensure the run's precision is in force (belt-and-suspenders)."""
+    jax.config.update("jax_enable_x64", X64)
     yield
+
+
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    """Deselect the tests that do not belong to this run's precision mode.
+
+    A float64 run (the default) deselects the tests marked ``float32``; a
+    float32 run deselects every test that is not marked ``float32``.  The
+    deselected tests are reported through ``pytest_deselected``, so they
+    appear in pytest's own deselected count like tests removed by ``-m`` or
+    ``-k``.
+
+    Parameters
+    ----------
+    config : pytest.Config
+        The configuration of the process, whose hook reports the deselected
+        tests.
+    items : list of pytest.Item
+        The collected tests.  Filtered in place.
+    """
+    float32_run = not X64
+    kept: list[pytest.Item] = []
+    deselected: list[pytest.Item] = []
+    for item in items:
+        marked = item.get_closest_marker("float32") is not None
+        (kept if marked == float32_run else deselected).append(item)
+    if deselected:
+        config.hook.pytest_deselected(items=deselected)
+        items[:] = kept
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_finish(session: pytest.Session) -> None:
+    """Stop the run if a test module changed ``jax_enable_x64`` while collected.
+
+    Every test module is imported during collection, and the flag must hold
+    the run's precision when that import is over: a module that switches it
+    (to enable x64 for itself, say) would give the modules collected after it
+    a different precision from the one the run claims to use.  The run ends
+    with exit status 3 and the message below, before any test is reported
+    or started, and ``--collect-only`` is covered too.
+
+    The hook is a ``tryfirst`` implementation of ``pytest_collection_finish``,
+    the first point at which collection is complete and the first thing that
+    runs there, so it comes before the terminal reporter lists the collected
+    tests and before an xdist worker sends its tests to the controller.
+
+    It raises instead of calling ``pytest.exit`` because of xdist.  Under
+    ``-n`` the test modules are imported, and this check runs, in the
+    workers; the message of ``pytest.exit`` in a worker never reaches the
+    controller, which then only reports that it has no workers left, while an
+    exception raised in a worker is forwarded to the controller as an
+    internal error together with its text.  An internal error is exit status
+    3, in a serial run as well.
+
+    Parameters
+    ----------
+    session : pytest.Session
+        The session whose collection has finished.  Unused: the check reads
+        the process-wide flag.
+
+    Raises
+    ------
+    RuntimeError
+        If ``jax_enable_x64`` differs from the run's precision.
+    """
+    if bool(jax.config.jax_enable_x64) != X64:
+        raise RuntimeError("a test module changed jax_enable_x64 during collection")
 
 
 # ---------------------------------------------------------------------------
