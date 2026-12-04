@@ -1628,7 +1628,7 @@ RECORDED_PRECISIONS: tuple[str, ...] = PRECISIONS
 #: The tiers recorded under ``DATA`` in each precision.
 RECORDED_TIERS: dict[str, tuple[str, ...]] = {
     "float64": ("eval", "fit"),
-    "float32": ("eval",),
+    "float32": ("eval", "fit"),
 }
 
 
