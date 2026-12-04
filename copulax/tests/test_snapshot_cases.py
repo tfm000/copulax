@@ -460,7 +460,7 @@ def test_configurations_are_plain_data_and_need_only_earlier_ones():
 
 
 def test_recorded_and_exempt_values_are_the_supported_methods():
-    """Decision 1: the recorded and the exempted values are ``_supported_methods``.
+    """The recorded and the exempted values are ``_supported_methods``.
 
     For each family and model, the values its fit configurations record and those
     ``EXEMPT_VALUES`` lists for the same callable are disjoint and together equal the
@@ -513,7 +513,7 @@ result = {{"supported": supported, "parameters": parameters, "fields": fields}}
         for spec in own:
             passed = dict(spec.get("kwargs", {}))
             if option == "method":
-                # Decision 4: passed exactly where the signature takes it.
+                # ``method`` is passed exactly where the signature takes it.
                 assert (option in passed) == takes, (obj, spec["value"])
             else:
                 assert takes, obj
@@ -551,7 +551,7 @@ result = {{"problems": problems}}
 
 
 def test_fit_inputs_are_drawn_once_from_their_samplers():
-    """Every data set of a fit has a recipe of its own, of the sizes of decision 5.
+    """Each data set of a fit has its own recipe, of ``FIT_SAMPLE_SIZE`` observations.
 
     The univariate samples are drawn from ``p1``, the multivariate and copula ones at
     each dimension of the evaluation tier, all of ``FIT_SAMPLE_SIZE`` observations

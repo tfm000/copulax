@@ -666,6 +666,9 @@ class _Fits:
                 owner = owner(**_resolve(constructor, self))
             fitted = getattr(owner, method)(*arguments, **_resolve(keywords, self))
             jax.block_until_ready(fitted)
+            # Wait for the fit's host callbacks: their time counts in its seconds, and
+            # on a backend that runs them asynchronously an error they raise belongs to
+            # the fit, so every case that depends on it raises it too.
             jax.effects_barrier()
         except Exception as error:
             self._failed[name] = error
