@@ -551,7 +551,8 @@ result = {{"problems": problems}}
 
 
 def test_fit_inputs_are_drawn_once_from_their_samplers():
-    """Each data set of a fit has its own recipe, of ``FIT_SAMPLE_SIZE`` observations.
+    """Every data set of a fit has a recipe of its own, of ``FIT_SAMPLE_SIZE``
+    observations.
 
     The univariate samples are drawn from ``p1``, the multivariate and copula ones at
     each dimension of the evaluation tier, all of ``FIT_SAMPLE_SIZE`` observations
