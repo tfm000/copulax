@@ -3306,3 +3306,116 @@ def test_d_4b_1_amh_draws_negative_theta():
         f"tolerance {tolerance:.4f}; uniform margins: Kolmogorov-Smirnov D "
         f"{statistics}, p-values {pvalues}, level {_KS_LEVEL:.2e}"
     )
+
+
+def _frank_log_bracket(u: np.ndarray, v: np.ndarray, theta: float) -> np.ndarray:
+    """Return ln(a + b − ab − c) of the Frank copula, computed without cancellation.
+
+    With a = e^{−θu}, b = e^{−θv} and c = e^{−θ}, the Frank copula (Nelsen 2006,
+    section 4.2) and its density, its mixed derivative ∂²C/∂u∂v, are
+
+        C(u, v) = −(1/θ)·[ln(a + b − ab − c) − ln(1 − c)],
+        c(u, v) = θ(1 − c)·e^{−θ(u + v)}/(a + b − ab − c)².
+
+    For θ > 0 the bracket equals a(1 − b) + b(1 − e^{−θ(1 − v)}), the sum of two
+    terms that are not negative, whose factors 1 − b and 1 − e^{−θ(1 − v)} come
+    from ``expm1``; the logarithm of the sum is taken with ``logaddexp``, so no
+    digit is lost however large θ is.
+
+    Parameters
+    ----------
+    u, v : numpy.ndarray
+        The coordinates, in (0, 1).
+    theta : float
+        The Frank parameter, positive.
+
+    Returns
+    -------
+    numpy.ndarray
+        ln(a + b − ab − c) at each pair.
+    """
+    _require(theta > 0.0, f"θ = {theta}: the form holds for θ > 0")
+    return np.logaddexp(
+        -theta * u + np.log(-np.expm1(-theta * v)),
+        -theta * v + np.log(-np.expm1(-theta * (1.0 - v))),
+    )
+
+
+@known_defect("D-4b-2a")
+@pytest.mark.parametrize(
+    "theta", [30.0, 36.0, 40.0], ids=["theta30", "theta36", "theta40"]
+)
+def test_d_4b_2a_frank_cdf_large_theta(theta):
+    """The Frank copula's cdf at large θ.
+
+    D-4b-2a: ``frank_copula.copula_cdf`` computes C(u, v) = ψ(φ(u) + φ(v)) with
+    the inverse generator ψ(s) = −(1/θ)·ln[1 + e^{−s}(e^{−θ} − 1)]. At large θ and
+    u, v near 1 the argument of the logarithm is a difference of two numbers that
+    agree to within about e^{−θ·min(u, v)}, so the result loses its digits as θ
+    grows: at (0.998, 0.998) it exceeds 1 at θ = 36 and overflows at θ = 40. The
+    correct value is the copula's, a probability, computed here in the form
+    −(1/θ)·[ln(a + b − ab − c) − ln(1 − c)] of :func:`_frank_log_bracket`, which
+    agrees with 60-digit decimal arithmetic to 2.2e-16 at the three points. The
+    tolerance is relative 1e-9. Today the library gives 0.996187 at θ = 30, where C
+    is 0.996113; 1.001213 at θ = 36, where C is 0.996134; and inf at θ = 40, where C
+    is 0.996148. The status audit of December 2026 gives 0.996116 for C at θ = 30.
+    """
+    u = np.array([[0.998, 0.998]])
+    log_bracket = _frank_log_bracket(u[:, 0], u[:, 1], theta)
+    expected = float((np.log1p(-np.exp(-theta)) - log_bracket[0]) / theta)
+    _require_finite(expected, "the closed form")
+    params = {"copula": {"theta": jnp.asarray(theta)}}
+    observed = float(
+        np.ravel(np.asarray(frank_copula.copula_cdf(jnp.asarray(u), params=params)))[0]
+    )
+    assert abs(observed / expected - 1.0) <= 1e-9, (
+        f"Frank copula_cdf at (0.998, 0.998), θ = {theta}: {observed!r}, where C is "
+        f"{expected:.9f}"
+    )
+
+
+@known_defect("D-4b-2b")
+def test_d_4b_2b_frank_density_large_theta():
+    """The Frank copula's log-density at large θ.
+
+    D-4b-2b: ``frank_copula.copula_logpdf`` takes the density from the generator,
+    as ln|ψ″(φ(u) + φ(v))| + ln|φ′(u)| + ln|φ′(v)| with ψ″ by automatic
+    differentiation, and at large θ the inverse generator ψ meets the cancellation
+    of D-4b-2a. The correct value is the closed form
+    ln c(u, v) = ln θ + ln(1 − e^{−θ}) − θ(u + v) − 2·ln(a + b − ab − c), with the
+    bracket of :func:`_frank_log_bracket`, which agrees with 60-digit decimal
+    arithmetic to 1.9e-14 on the grid; the tolerance is 1e-9 on the log-density,
+    which is relative 1e-9 on the density. The case is θ = 40 on the 49 points
+    {0.01, 0.05, 0.2, 0.5, 0.8, 0.95, 0.99}², where the closed form lies between
+    −35.51 and 3.12. Today 24 of the 49 values are not finite, −inf at 20 points and
+    NaN at 4, and 16 of the 25 finite ones are off by more than 1e-9, by up to
+    6.0e-4 at (0.2, 0.8). The status audit of December 2026 counts 20 points that
+    are not finite and an error of up to 1.2e-3, against the density written as
+    θ(1 − e^{−θ})e^{−θ(u+v)}/[(1 − e^{−θ}) − (1 − e^{−θu})(1 − e^{−θv})]²: that form
+    itself is not finite at the other 4 points and is off by up to 5.5e-3 at θ = 40.
+    """
+    theta = 40.0
+    grid = [0.01, 0.05, 0.2, 0.5, 0.8, 0.95, 0.99]
+    u = np.array([(a, b) for a in grid for b in grid])
+    expected = (
+        np.log(theta)
+        + np.log1p(-np.exp(-theta))
+        - theta * (u[:, 0] + u[:, 1])
+        - 2.0 * _frank_log_bracket(u[:, 0], u[:, 1], theta)
+    )
+    _require_finite(expected, "the closed form")
+    params = {"copula": {"theta": jnp.asarray(theta)}}
+    observed = np.ravel(
+        np.asarray(frank_copula.copula_logpdf(jnp.asarray(u), params=params))
+    )
+    finite = np.isfinite(observed)
+    error = np.abs(observed[finite] - expected[finite])
+    wrong = int(np.sum(error > 1e-9))
+    largest = float(error.max()) if error.size else float("nan")
+    assert finite.all() and wrong == 0, (
+        f"Frank copula_logpdf at θ = {theta} on the 49-point grid: "
+        f"{int(np.sum(~finite))} values not finite "
+        f"({int(np.sum(np.isneginf(observed)))} −inf, "
+        f"{int(np.sum(np.isnan(observed)))} NaN); {wrong} finite values off by "
+        f"more than 1e-9, by up to {largest:.2e}"
+    )
