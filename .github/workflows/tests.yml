@@ -325,9 +325,10 @@ jobs:
         run: uv run --no-sync pytest -vs copulax/tests/ -m "not slow" -n 2 --dist loadscope
 
   snapshots:
-    # The whole comparison of the recorded outputs: every case of the
-    # evaluation tier runs in a fresh interpreter and is compared with the
-    # stored value. On a machine other than the one that recorded the data the
+    # The whole comparison of the recorded outputs: the tool starts a fresh
+    # interpreter for each object of the evaluation tier, evaluates that
+    # object's cases in it and compares every output with the stored value.
+    # On a machine other than the one that recorded the data the
     # comparison is the close one (the tool prints its mode) and the cases
     # marked non-portable are skipped. It is a job of its own because one child
     # process can hold more than 4 GB, which the test legs cannot spare beside
