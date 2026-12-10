@@ -998,3 +998,54 @@ def test_d_4a_12b_cdf_nu_derivative():
         atol=1e-6,
         err_msg="∂/∂ν of the skewed-t cdf at x = 0.7, γ = 0, ν = 3",
     )
+
+
+@known_defect("D-4a-13")
+@pytest.mark.float32
+def test_d_4a_13_gig_cdf_gradients_float32():
+    """The λ- and χ-derivatives of the GIG cdf in float32.
+
+    D-4a-13: in float32 the automatic derivatives of ``gig.cdf`` in λ and χ are
+    exactly 0. The reference is a central finite difference, step 1e-4, of
+    ``scipy.stats.geninvgauss.cdf`` in float64, the law GIG(λ, χ, ψ) being
+    geninvgauss(λ, √(χψ), scale √(χ/ψ)). For GIG(λ = 1, χ = 2, ψ = 3) at
+    x = 1.0, 1.5, 2.5 it gives λ-derivatives −0.2264, −0.2099, −0.0884 and
+    χ-derivatives −0.1199, −0.0922, −0.0311 (steps of 1e-3 and 1e-4 agree to 2e-8,
+    and the library's derivatives in 64-bit mode agree to 1e-9). Absolute tolerance
+    1e-4: in float32 the ψ-derivative of the same cdf is within 6e-8 of its
+    reference today, and the margin allows an order derivative of the Bessel
+    function that is less accurate in single precision.
+    """
+    lamb, chi, psi, step = 1.0, 2.0, 3.0, 1e-4
+    points = np.array([1.0, 1.5, 2.5])
+
+    def reference_cdf(lamb_: float, chi_: float) -> np.ndarray:
+        return scipy.stats.geninvgauss.cdf(
+            points, lamb_, np.sqrt(chi_ * psi), scale=np.sqrt(chi_ / psi)
+        )
+
+    expected = np.stack(
+        [
+            (reference_cdf(lamb + step, chi) - reference_cdf(lamb - step, chi))
+            / (2.0 * step),
+            (reference_cdf(lamb, chi + step) - reference_cdf(lamb, chi - step))
+            / (2.0 * step),
+        ]
+    )
+
+    def cdf(lamb_, chi_):
+        params = {"lamb": lamb_, "chi": chi_, "psi": jnp.asarray(psi)}
+        return jnp.ravel(gig.cdf(jnp.asarray(points), params=params))
+
+    jacobian = jax.jacrev(cdf, argnums=(0, 1))(jnp.asarray(lamb), jnp.asarray(chi))
+    observed = np.stack([np.asarray(jacobian[0]), np.asarray(jacobian[1])])
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=0,
+        atol=1e-4,
+        err_msg=(
+            "rows: ∂F/∂λ and ∂F/∂χ of the GIG(1, 2, 3) cdf in float32; "
+            "columns: x = 1.0, 1.5, 2.5"
+        ),
+    )
