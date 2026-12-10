@@ -3611,3 +3611,205 @@ def test_b2_10_density_zero_coordinate(copula, theta):
         f"{copula.name} copula_logpdf at θ = {theta} at (0, 0.5), (0.5, 0) and "
         f"(0, 0): {observed}, where the closed form is {expected}"
     )
+
+
+def _skewed_t_copula_case() -> tuple[np.ndarray, float]:
+    """Return the skewed-t copula sample of B7-6 and B7-7, and its rank correlation.
+
+    The sample is 400 draws of ``skewed_t_copula.copula_rvs`` with ν = 6,
+    γ = (0.7, −0.4) and correlation 0.5, with ``jax.random.PRNGKey(7)``: the first
+    data set of the status audit of December 2026 for these rows. The correlation is
+    sin(πτ̂/2), with τ̂ the sample's Kendall's τ from ``scipy.stats.kendalltau``,
+    0.3863, as in the first stage of the default fit.
+
+    Returns
+    -------
+    tuple
+        The sample, of shape ``(400, 2)``, and the correlation.
+    """
+    params = {
+        "copula": {
+            "nu": jnp.asarray(6.0),
+            "mu": jnp.zeros((2, 1)),
+            "gamma": jnp.asarray([[0.7], [-0.4]]),
+            "sigma": jnp.asarray(_RHO_HALF),
+        }
+    }
+    u = np.asarray(
+        skewed_t_copula.copula_rvs(size=400, params=params, key=jax.random.PRNGKey(7))
+    )
+    _require(u.shape == (400, 2), f"draws of shape {u.shape}")
+    tau = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
+    return u, float(np.sin(0.5 * np.pi * tau))
+
+
+def _skewed_t_copula_loglik(
+    u: np.ndarray, nu: float | jax.Array, gamma: tuple, rho: float
+) -> jax.Array:
+    """Return the library's skewed-t copula log-likelihood of a bivariate sample.
+
+    The sum of ``skewed_t_copula.copula_logpdf`` over the sample, on the default
+    quantile path, with location 0 and the correlation matrix of off-diagonal ρ.
+
+    Parameters
+    ----------
+    u : numpy.ndarray
+        The sample, of shape ``(n, 2)``.
+    nu : float or jax.Array
+        The degrees of freedom; a traced value when the function is differentiated.
+    gamma : tuple
+        The two skewness parameters.
+    rho : float
+        The correlation.
+
+    Returns
+    -------
+    jax.Array
+        The log-likelihood, a scalar.
+    """
+    params = {
+        "copula": {
+            "nu": jnp.asarray(nu),
+            "mu": jnp.zeros((2, 1)),
+            "gamma": jnp.asarray(gamma, dtype=float).reshape(2, 1),
+            "sigma": jnp.asarray([[1.0, rho], [rho, 1.0]]),
+        }
+    }
+    return jnp.sum(skewed_t_copula.copula_logpdf(jnp.asarray(u), params=params))
+
+
+@known_defect("B7-6")
+def test_b7_6_skewed_t_copula_nu_gradient():
+    """The ν-gradient of the skewed-t copula's log-likelihood at γ = 0.
+
+    B7-6: at γ = 0, where the default fit starts (ν = 5, γ = 0), the derivative of
+    the summed ``skewed_t_copula.copula_logpdf`` with respect to ν is wrong. Its
+    root cause is B7-4, the order-derivative of the Bessel function K at small
+    argument, which the skewed-t density meets at γ = 0. At γ = 0 the skewed-t law is
+    the Student-t law, so the skewed-t copula is the Student-t copula for every ν,
+    and the correct value is the derivative of the Student-t copula's
+    log-likelihood ℓ(ν) of :func:`_t_copula_loglik` (SciPy), taken as the central
+    difference [ℓ(ν + h) − ℓ(ν − h)]/(2h) with h = 1e-4, which agrees with h = 1e-3
+    and h = 1e-5 to 2e-7. The sample is :func:`_skewed_t_copula_case`, with its
+    correlation 0.3863 and ν = 5, on the default quantile path. Today ``jax.grad``
+    gives +227.4118, where ℓ′(5) = +0.1123. The status audit of December 2026
+    reports the same pair as gradients of the mean negative log-likelihood in r,
+    with ν = softplus(r) and so dν/dr = 1 − e^{−5}: −0.5647 for the library and
+    −0.0003 for the finite difference. At γ = (1e-6, −1e-6) the library's gradient
+    is +0.112732, and with ``brent=True`` +0.112292; the tolerance is relative 1e-2,
+    against the default quantile's own error of 3.7e-3 there.
+    """
+    u, rho = _skewed_t_copula_case()
+    nu = 5.0
+    correlation = np.array([[1.0, rho], [rho, 1.0]])
+    h = 1e-4
+    expected = (
+        _t_copula_loglik(nu + h, u, correlation)
+        - _t_copula_loglik(nu - h, u, correlation)
+    ) / (2.0 * h)
+    _require_finite(expected, "the central difference of the SciPy log-likelihood")
+    loglik = partial(_skewed_t_copula_loglik, u, gamma=(0.0, 0.0), rho=rho)
+    observed = float(jax.grad(loglik)(jnp.asarray(nu)))
+    assert abs(observed / expected - 1.0) <= 1e-2, (
+        f"ν-gradient of the skewed-t copula log-likelihood at ν = {nu}, γ = 0: "
+        f"{observed:.4f}, where ℓ′(ν) is {expected:.4f}"
+    )
+
+
+@known_defect("B7-7")
+@pytest.mark.heavy
+@pytest.mark.slow
+def test_b7_7_skewed_t_copula_default_fit():
+    """The default fit of the skewed-t copula.
+
+    B7-7: ``skewed_t_copula.fit_copula()`` with its defaults (``fc_mle``: the
+    correlation from Kendall's τ, then 200 steps of Adam at rate 0.01 on ν and γ,
+    with the correlation held) stays near its start, ends far below the maximum of
+    the log-likelihood, and takes about 4.4 minutes. The correct result is a fit
+    whose log-likelihood is within 0.01 of the maximum. The data are
+    :func:`_skewed_t_copula_case`. The maximum of the library's log-likelihood
+    (:func:`_skewed_t_copula_loglik`) is 63.733, at ν = 9.1618, γ = (1.1301, −0.5764)
+    and ρ = 0.6736, found by Nelder-Mead (SciPy) on the library's ``copula_logpdf``;
+    the status audit of December 2026 finds the same maximum by BFGS and by a Newton
+    method whose gradient ends below 1e-6. Two checks tie the reference to values
+    outside the code under test: at the default fit's start, ν = 5, γ = 0 and the
+    sample's correlation 0.3863, where the skewed-t copula is the Student-t copula,
+    the library's log-likelihood 38.147 is SciPy's (:func:`_t_copula_loglik`) to
+    0.01; and at the maximiser it is 63.733 to 0.01. With the correlation held at
+    0.3863 no choice of ν and γ exceeds 57.24, so the default fit ends below that
+    today; the status audit reports 38.15 at the start, 44.50 after 7 steps and
+    55.548 after 30, at 1.32 s a step. The time is not asserted.
+    """
+    u, rho = _skewed_t_copula_case()
+    start = float(_skewed_t_copula_loglik(u, 5.0, (0.0, 0.0), rho))
+    student = _t_copula_loglik(5.0, u, np.array([[1.0, rho], [rho, 1.0]]))
+    _require(
+        abs(start - student) < 0.01,
+        f"the log-likelihood at γ = 0: library {start:.4f}, SciPy {student:.4f}",
+    )
+    maximum = float(_skewed_t_copula_loglik(u, 9.1618, (1.1301, -0.5764), 0.6736))
+    _require_finite(maximum, "the maximum of the log-likelihood")
+    _require(
+        abs(maximum - 63.733) < 0.01,
+        f"the log-likelihood at the maximiser: {maximum:.4f}, not 63.733",
+    )
+    fitted = skewed_t_copula.fit_copula(jnp.asarray(u))["copula"]
+    value = float(
+        _skewed_t_copula_loglik(
+            u,
+            float(np.ravel(np.asarray(fitted["nu"]))[0]),
+            tuple(np.ravel(np.asarray(fitted["gamma"]))),
+            float(np.asarray(fitted["sigma"])[0, 1]),
+        )
+    )
+    assert value >= maximum - 0.01, (
+        f"default skewed-t copula fit: log-likelihood {value:.4f}, "
+        f"{value - maximum:+.4f} from the maximum {maximum:.4f}"
+    )
+
+
+@known_defect("B7-8")
+def test_b7_8_gh_copula_identified():
+    """The identification of the GH copula's parameters.
+
+    B7-8: the GH copula's parameters (λ, χ, ψ, γ, P) are not identified. With W the
+    GIG(λ, χ, ψ) mixing variable, the scaling (χ, ψ, γ) → (χ/k, kψ, √k·γ) replaces W
+    by W/k, and so X = Wγ + √W·AZ by X/√k, a scaling of every coordinate, which
+    leaves the copula unchanged. The project's decision of 3 December 2026 is that
+    the GH copula is identified, by E[W] = 1 with the parameters (λ, ᾱ, γ, P),
+    ᾱ = √(χψ). The test passes when either holds: the copula's parameters
+    (``gh_copula.example_params``) no longer include both χ and ψ, or the scaling with
+    k = 4 changes ``copula_logpdf`` by more than 1e-3 at the six points below, with
+    the GH parameters of the joint-draw tests (λ = −0.5, χ = 2, ψ = 1.5,
+    γ = (0.5, −0.3), correlation 0.5). Today the parameters include both, and the
+    largest change is 1.2e-5, the default quantile's interpolation error; with
+    ``brent=True`` it is 3.6e-15 for k = 4 and at most 2.4e-15 for k = 0.25 and 25.
+    """
+    names = set(gh_copula.example_params(dim=2)["copula"])
+    free_pair = {"chi", "psi"} <= names
+    change = float("nan")
+    if free_pair:
+        u = jnp.asarray(
+            [[0.05, 0.1], [0.2, 0.6], [0.4, 0.4], [0.6, 0.9], [0.8, 0.3], [0.95, 0.9]]
+        )
+        values = []
+        for k in (1.0, 4.0):
+            params = {
+                "copula": {
+                    "lamb": jnp.asarray(-0.5),
+                    "chi": jnp.asarray(2.0 / k),
+                    "psi": jnp.asarray(1.5 * k),
+                    "mu": jnp.zeros((2, 1)),
+                    "gamma": np.sqrt(k) * jnp.asarray([[0.5], [-0.3]]),
+                    "sigma": jnp.asarray(_RHO_HALF),
+                }
+            }
+            values.append(
+                np.ravel(np.asarray(gh_copula.copula_logpdf(u, params=params)))
+            )
+        _require_finite(values[0], "the GH copula's log-density")
+        change = float(np.max(np.abs(values[1] - values[0])))
+    assert not free_pair or change > 1e-3, (
+        f"GH copula parameters {sorted(names)} include both chi and psi, and the "
+        f"scaling (χ/4, 4ψ, 2γ) changes copula_logpdf by at most {change:.2e}"
+    )
