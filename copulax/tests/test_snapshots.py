@@ -38,6 +38,7 @@ from copulax.tests._snapshots import DATA, cases
 from copulax.tests._snapshots.__main__ import check, comparison_mode, main
 from copulax.tests._snapshots.store import (
     CLOSE_TOLERANCE,
+    Difference,
     Fingerprint,
     current_fingerprint,
     manifest_digest,
@@ -202,6 +203,39 @@ def _file_stats(root: Path) -> dict[str, tuple[int, int]]:
     }
 
 
+def _check(
+    capsys: pytest.CaptureFixture[str], precision: str, root: Path, only: str
+) -> tuple[list[Difference], str]:
+    """Run ``check`` on the eval tier in auto mode; return what it found and printed.
+
+    A failure message after ``check`` holds what it printed, its mode line and its
+    last line among them: where a run does not show what a test printed, as with
+    ``-s`` under xdist, the message is the only place they appear.
+
+    Parameters
+    ----------
+    capsys : pytest.CaptureFixture
+        The fixture that captures what ``check`` prints.
+    precision : {"float64", "float32"}
+        The precision of the comparison.
+    root : pathlib.Path
+        The store to compare with.
+    only : str
+        The substring of ``"<obj>/<case_id>"`` that selects the cases.
+
+    Returns
+    -------
+    differences : list of Difference
+        What ``check`` returned.
+    printed : str
+        ``"check printed:"`` and the lines it printed, for a failure message.
+    """
+    differences = check(
+        precision=precision, tier="eval", root=root, mode="auto", only=only, jobs=1
+    )
+    return differences, f"check printed:\n{capsys.readouterr().out}"
+
+
 def _check_one_object(precision: str, capsys: pytest.CaptureFixture[str]) -> None:
     """Run ``check`` of :data:`CHEAP_OBJECT` against ``DATA`` and assert no difference.
 
@@ -217,17 +251,9 @@ def _check_one_object(precision: str, capsys: pytest.CaptureFixture[str]) -> Non
         The fixture that captures what ``check`` prints.
     """
     before = _file_stats(DATA)
-    differences = check(
-        precision=precision,
-        tier="eval",
-        root=DATA,
-        mode="auto",
-        only=f"{CHEAP_OBJECT}/",
-        jobs=1,
-    )
-    printed = capsys.readouterr().out
+    differences, printed = _check(capsys, precision, DATA, f"{CHEAP_OBJECT}/")
     assert differences == [], (
-        f"{len(differences)} outputs differ from the store; check printed:\n{printed}"
+        f"{len(differences)} outputs differ from the store; {printed}"
     )
     assert _file_stats(DATA) == before
 
@@ -306,13 +332,16 @@ def test_every_public_method_has_a_case_or_an_exemption():
     )
 
 
-def test_check_reports_exactly_one_difference_after_tampering(tmp_path):
+def test_check_reports_exactly_one_difference_after_tampering(tmp_path, capsys):
     """A stored value moved on a copy of the store is the one difference reported."""
     precision = "float64"
     root = tmp_path / "store"
     shutil.copytree(DATA, root)
     selection = f"{CHEAP_OBJECT}/{TAMPERED_CASE}"
-    assert check(precision=precision, tier="eval", root=root, only=selection) == []
+    differences, printed = _check(capsys, precision, root, selection)
+    assert differences == [], (
+        f"{len(differences)} outputs differ from the untouched copy; {printed}"
+    )
 
     recorded = Fingerprint(**read_manifest(root)["fingerprint"])
     mode, _ = comparison_mode(recorded, current_fingerprint(), "auto")
@@ -333,14 +362,13 @@ def test_check_reports_exactly_one_difference_after_tampering(tmp_path):
     flags = {f"{case.obj}/{case.case_id}": case.portable for case in cases.all_cases()}
     write_manifest(root, recorded, flags)
 
-    differences = check(precision=precision, tier="eval", root=root, only=selection)
+    differences, printed = _check(capsys, precision, root, selection)
     expected = f"{precision}/{CHEAP_OBJECT}/{key}"
-    assert len(differences) == 1, (
-        f"one difference expected, at {expected}: {differences}"
-    )
+    message = f"one difference expected, at {expected}; {printed}"
+    assert len(differences) == 1, message
     (difference,) = differences
-    assert difference.key == expected
-    assert difference.kind == "value"
+    assert difference.key == expected, message
+    assert difference.kind == "value", message
 
 
 def test_check_refuses_an_empty_selection(capsys):
