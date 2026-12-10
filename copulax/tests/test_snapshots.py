@@ -9,10 +9,10 @@ run:
 - the manifest under ``DATA`` is the one pinned here, so that a recording that changes
   what is stored changes the pin in the same commit (``test_recorded_store_is_sound``
   holds every stored file to that manifest);
-- every name exported by the eight public namespaces is a function, a family or a
-  copula, a class, or one of the collections listed here; every public callable of it
-  has a case or an ``EXEMPT`` line, and every case and every line of the tables names
-  such a callable;
+- the namespaces listed here are ``copulax`` and each of its public modules; every
+  name they export is a function, a family or a copula, a class, or one of the
+  collections listed here; every public callable of it has a case or an ``EXEMPT``
+  line, and every case and every line of the tables names such a callable;
 - ``check`` reports a stored value moved on a copy of the store, and nothing else,
   and the command refuses a selection of no case;
 - the cheapest object of ``copulax.stats`` is run again and compared with ``DATA`` in
@@ -27,13 +27,16 @@ and runs in the float32 session only; the other tests run in the default session
 
 import importlib
 import inspect
+import pkgutil
 import shutil
+from collections.abc import Iterable
 from pathlib import Path
 from types import ModuleType
 
 import numpy as np
 import pytest
 
+import copulax
 from copulax.tests._snapshots import DATA, cases
 from copulax.tests._snapshots.__main__ import check, comparison_mode, main
 from copulax.tests._snapshots.store import (
@@ -53,9 +56,9 @@ from copulax.tests._snapshots.store import (
 #: and the new digest is set here in the commit that holds the recording.
 MANIFEST_DIGEST = "c617da02a205667c69a8fdd143f51608ad71b27e8d54250e84c4dad1b2924c0e"
 
-#: The public namespaces, by the prefix their objects have in the cases:
+#: ``copulax`` and its public modules, by the prefix their objects have in the cases:
 #: ``"univariate"`` is ``copulax.univariate``, and ``""`` is ``copulax`` itself, whose
-#: objects have no prefix.
+#: objects have no prefix.  A public module missing here fails the coverage test.
 NAMESPACES: tuple[str, ...] = (
     "",
     "univariate",
@@ -140,8 +143,31 @@ def _public_callables(value: object) -> list[str]:
     )
 
 
-def _exports() -> tuple[dict[str, str], dict[tuple[str, str], str]]:
+def _public_modules() -> set[str]:
+    """Return the names of the public modules and subpackages of ``copulax``.
+
+    Returns
+    -------
+    set of str
+        The modules and subpackages directly under ``copulax`` whose names do not
+        start with ``_``, except ``tests``.
+    """
+    return {
+        module.name
+        for module in pkgutil.iter_modules(copulax.__path__)
+        if not module.name.startswith("_") and module.name != "tests"
+    }
+
+
+def _exports(
+    namespaces: Iterable[str],
+) -> tuple[dict[str, str], dict[tuple[str, str], str]]:
     """Classify every exported name and list the callables that need a case.
+
+    Parameters
+    ----------
+    namespaces : iterable of str
+        Prefixes of :data:`NAMESPACES` that name ``copulax`` or one of its modules.
 
     Returns
     -------
@@ -159,7 +185,7 @@ def _exports() -> tuple[dict[str, str], dict[tuple[str, str], str]]:
 
     kinds: dict[str, str] = {}
     keyed: dict[tuple[str, str], str] = {}
-    for prefix in NAMESPACES:
+    for prefix in namespaces:
         module = importlib.import_module(f"copulax.{prefix}" if prefix else "copulax")
         values = {name: getattr(module, name) for name in _exported_names(module)}
         instance_types = {
@@ -275,8 +301,25 @@ def test_store_is_intact():
 
 def test_every_public_method_has_a_case_or_an_exemption():
     """Every public callable has a case or an ``EXEMPT`` line; every line names one."""
-    kinds, keyed = _exports()
     problems: list[str] = []
+
+    # The namespaces are copulax and its public modules, so that a new module fails
+    # here until it is listed.
+    modules = _public_modules()
+    listed = {prefix for prefix in NAMESPACES if prefix}
+    problems += [
+        f"copulax.{name}: a public module that is not in NAMESPACES; add it there, "
+        "then give each of its public callables a case or an EXEMPT line"
+        for name in sorted(modules - listed)
+    ]
+    problems += [
+        f"NAMESPACES lists {name!r}, which is not a public module of copulax; "
+        "remove it or correct its name"
+        for name in sorted(listed - modules)
+    ]
+    kinds, keyed = _exports(
+        prefix for prefix in NAMESPACES if not prefix or prefix in modules
+    )
 
     # Exports of another kind are the listed collections, so that an export of a new
     # kind fails here until its coverage is settled.
