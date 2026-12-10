@@ -1647,17 +1647,35 @@ def test_b2_1_default_quantile_tails():
 def test_b2_2_quantile_beyond_solver_reach(dist, params, reference, q):
     """Quantiles beyond the reach of the root-finder.
 
-    B2-2: the root-finder of ``ppf`` searches a bracket that ends near ±6.4e5 on
-    the real line, and beyond it returns a point of the bracket, a wrong finite
-    number; today the clamp of D-4a-14a masks this by returning the quantile at
-    1e-5. By the project's decision of 3 December 2026, where the solver cannot
+    B2-2: by the project's decision of 3 December 2026, where the solver cannot
     reach, ``ppf`` returns NaN or the true value, never a wrong finite number.
-    Asserted on the Brent path (``brent=True``, which the default ``ppf``
-    also takes for fewer than three probabilities) as: NaN, or within 1e-6
-    relative of scipy's quantile, −8.76544e7 for the Student-t law with ν = 2.5 at
-    q = 1e-20, −37.0471 for the standard normal law and −26.1963 for the
-    generalised normal law with β = 2 (μ = 0, α = 1) at q = 1e-300. Today the
-    library returns −87.643, −4.2649 and −3.0157.
+    Asserted on the Brent path (``brent=True``, which the default ``ppf`` also
+    takes for fewer than three probabilities) as: NaN, or within 1e-6 relative of
+    scipy's quantile, −8.76544e7 for the Student-t law with ν = 2.5 at q = 1e-20,
+    −37.0471 for the standard normal law and −26.1963 for the generalised normal
+    law with β = 2 (μ = 0, α = 1) at q = 1e-300.
+
+    Today the library returns −87.643, −4.2649 and −3.0157, the quantiles at
+    q = 1e-5, because the Brent path clips q to [1e-5, 1 − 1e-5] before it solves
+    (D-4a-14a). Without the clip it would still return a wrong finite number in
+    each case. It solves F(x(t)) = q for t in [−1 + 1e-6, 1 − 1e-6] with
+    x(t) = tan(πt/2), so x runs from −636,619.77 to 636,619.77, and:
+
+    * Student-t, ν = 2.5: the cdf at x = −636,619.77 is already 2.2e-15, above q,
+      so the quantile lies beyond the bracket and F(x(t)) − q has the same sign at
+      both of its ends. The iteration stays at the lower end, and the solver's
+      final implicit-function step moves it to −1,061,020.93, whose cdf is 6.2e-16.
+    * Standard normal: the quantile lies inside the bracket, and F(x(t)) − q
+      changes sign, from −1e-300 at the lower end, where the cdf is 0, to +1. But
+      the iteration detects a change of sign through the product of two residuals,
+      and when one residual is −1e-300 and the other is below about 2e-8 that
+      product is below the smallest normal float64 and is taken as 0. The root
+      drops out of the bracket when the residual 2.1e-92 at x = −20.35 meets the
+      residual −1e-300 at x = −40.73, and the iteration ends at −636,619.77.
+    * Generalised normal: the same happens between x = −5.03 and x = −10.15, and
+      the iteration ends at −636,619.77 too. Besides, the library's cdf of this
+      law is exactly 0 from about x = −6, where the true value is 1.1e-17, so a
+      test of sign that did not underflow would end near −5.92, not at −26.1963.
     """
     observed = _brent_quantile(dist, q, params)
     expected = float(reference.ppf(q))
