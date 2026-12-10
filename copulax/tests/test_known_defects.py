@@ -13,7 +13,10 @@ The convention:
   to pass fails the suite until that is done.
 * A known-defect test fails through ``assert`` only. Any other exception is a real
   failure, so that an expected failure cannot hide a test that is itself broken. A test
-  of "this call must raise" therefore asserts :func:`raised`.
+  of "this call must raise" therefore asserts :func:`raised`. A test of "this call must
+  not raise" asserts ``not raised(...)``, and every call of :func:`raised` names the
+  exception class it is about, so that an exception of another class inside the call
+  stays a real failure.
 * No other test module marks expected failures; ``ALLOWED`` lists the exceptions.
 * Every defect the audit registered is a key of exactly one of ``KNOWN_DEFECTS``,
   ``UNDECIDED``, ``NO_TEST`` and ``FIXED``. A defect that no test can serve is in
@@ -433,11 +436,18 @@ def known_defect(defect_id: str) -> Callable[[_Test], _Test]:
     return decorate
 
 
-def raised(fn: Callable[[], object], exc: type[BaseException] = Exception) -> bool:
+def raised(fn: Callable[[], object], exc: type[BaseException]) -> bool:
     """Report whether calling ``fn`` raises ``exc``.
 
-    A known-defect test of "this call must raise" asserts the result, so that it too
-    fails through ``assert`` while the defect is present.
+    A known-defect test asserts the result, so that it fails through ``assert`` while
+    the defect is present: ``assert raised(...)`` where the call must raise, and
+    ``assert not raised(...)`` where it must not. ``exc`` has no default, and the class
+    it names decides what the test can hide. A test of "this call must not raise" names
+    exactly the class the library raises today, so that any other exception inside the
+    call, such as the ``TypeError`` of a wrong signature or the ``AttributeError`` of a
+    misspelt name, is a real failure and not an expected one. A test of "this call must
+    raise" names the class the fixed library is to raise where that is known, and
+    ``Exception``, written out, where it is not.
 
     Parameters
     ----------
@@ -575,9 +585,12 @@ def test_the_mark_is_strict_and_satisfied_by_assertions_only():
 
 
 def test_raised_reports_only_the_named_exception():
-    """``raised`` is true for the named exception, false on return; others propagate."""
+    """``raised`` is true for the named exception, false on return; others propagate.
+
+    The class has no default: a call of ``raised`` without it is a ``TypeError``.
+    """
     assert raised(lambda: 1 / 0, ZeroDivisionError) is True
-    assert raised(lambda: None) is False
+    assert raised(lambda: None, ZeroDivisionError) is False
 
     def naming_another_type() -> bool:
         return raised(lambda: 1 / 0, KeyError)
@@ -585,6 +598,9 @@ def test_raised_reports_only_the_named_exception():
     # The ZeroDivisionError must leave raised(..., KeyError); the first assertion shows
     # that raised(..., ZeroDivisionError) then reports it.
     assert raised(naming_another_type, ZeroDivisionError) is True
+
+    with pytest.raises(TypeError, match="'exc'"):
+        raised(lambda: None)  # type: ignore[call-arg]
 
 
 def test_ids_and_sentences_are_well_formed():
