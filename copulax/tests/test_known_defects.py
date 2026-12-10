@@ -42,7 +42,7 @@ import scipy.special
 import scipy.stats
 
 from copulax._src._distributions import Univariate
-from copulax.univariate import gamma, gig, skewed_t, student_t
+from copulax.univariate import gamma, gig, normal, skewed_t, student_t
 
 _Test = TypeVar("_Test", bound=Callable[..., object])
 
@@ -1048,4 +1048,96 @@ def test_d_4a_13_gig_cdf_gradients_float32():
             "rows: ∂F/∂λ and ∂F/∂χ of the GIG(1, 2, 3) cdf in float32; "
             "columns: x = 1.0, 1.5, 2.5"
         ),
+    )
+
+
+def _brent_quantile(dist: Univariate, q: float, params: dict) -> float:
+    """Return the quantile of the root-finding ``ppf`` path at one probability.
+
+    Parameters
+    ----------
+    dist : Univariate
+        The family whose quantile is wanted.
+    q : float
+        The probability.
+    params : dict
+        The parameters of the family.
+
+    Returns
+    -------
+    float
+        The quantile that ``ppf(..., brent=True)`` returns at ``q``.
+    """
+    return float(jnp.ravel(dist.ppf(jnp.asarray([q]), params=params, brent=True))[0])
+
+
+@known_defect("D-4a-14a")
+@pytest.mark.parametrize(
+    ("dist", "params", "reference", "q"),
+    [
+        pytest.param(
+            student_t,
+            {"nu": 2.5, "mu": 0.0, "sigma": 1.0},
+            scipy.stats.t(2.5),
+            1e-8,
+            id="t2.5-q1e-8",
+        ),
+        pytest.param(
+            student_t,
+            {"nu": 2.5, "mu": 0.0, "sigma": 1.0},
+            scipy.stats.t(2.5),
+            1e-6,
+            id="t2.5-q1e-6",
+        ),
+        pytest.param(
+            normal,
+            {"mu": 0.0, "sigma": 1.0},
+            scipy.stats.norm(),
+            1e-8,
+            id="normal-q1e-8",
+        ),
+    ],
+)
+def test_d_4a_14a_brent_quantile_beyond_clamp(dist, params, reference, q):
+    """Quantiles beyond 1e-5 on the root-finding path.
+
+    D-4a-14a: ``ppf(..., brent=True)`` clamps q to [1e-5, 1 − 1e-5], so a
+    probability further out silently returns the quantile at 1e-5 (the default
+    path does the same when it is asked for fewer than three probabilities). The
+    correct values are scipy's quantiles: −1389.2276 at q = 1e-8 and −220.1734 at
+    q = 1e-6 for the Student-t law with ν = 2.5, where the library returns
+    −87.643 (the quantile at 1e-5) for both, and −5.6120 at q = 1e-8 for the
+    standard normal law, where the library returns −4.2649. Relative tolerance
+    1e-6: inside the clamp the root-finder agrees with scipy to 2e-12 for both
+    laws.
+    """
+    observed = _brent_quantile(dist, q, params)
+    expected = reference.ppf(q)
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-6,
+        err_msg=f"ppf(brent=True) of {dist.name} {params} at q = {q}",
+    )
+
+
+@known_defect("D-4a-14b")
+def test_d_4a_14b_default_quantile_beyond_clamp():
+    """A quantile beyond 1e-5 on the default path.
+
+    D-4a-14b: the default ``ppf`` clamps q to [1e-5, 1 − 1e-5] as the root-finding
+    path does (D-4a-14a), and its interpolant is not accurate in the tails beyond
+    that range. The correct value is scipy's quantile of the Student-t law with
+    ν = 2.5 at q = 1e-8, −1389.2276, where the library returns −86.833. Relative
+    tolerance 1e-2: the final accuracy of the default path is set by the project's
+    decision of 3 December 2026, which B2-1 states.
+    """
+    params = {"nu": 2.5, "mu": 0.0, "sigma": 1.0}
+    observed = _default_path_quantile(student_t, 1e-8, params)
+    expected = scipy.stats.t.ppf(1e-8, 2.5)
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-2,
+        err_msg="default ppf of t(2.5) at q = 1e-8",
     )
