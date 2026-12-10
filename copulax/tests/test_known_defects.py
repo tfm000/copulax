@@ -2524,3 +2524,236 @@ def test_d_4a_4b_frank_draws_negative_theta(theta):
         f"Frank draws at θ = {theta}: sample τ {observed:.4f}, τ(θ) {expected:.6f}, "
         f"tolerance {tolerance:.4f}"
     )
+
+
+# The correlation matrix of the three-dimensional Student-t copula samples.
+_RHO_THREE = [[1.0, 0.5, 0.2], [0.5, 1.0, 0.3], [0.2, 0.3, 1.0]]
+
+
+def _t_copula_pseudo_observations(
+    nu: float, correlation: list, size: int, key: int
+) -> np.ndarray:
+    """Draw a Student-t copula sample and return its pseudo-observations.
+
+    The draws are ``student_t_copula.copula_rvs`` with ``jax.random.PRNGKey(key)``;
+    the pseudo-observations are their ranks divided by ``size + 1``, column by
+    column.
+
+    Parameters
+    ----------
+    nu : float
+        The degrees of freedom.
+    correlation : list
+        The correlation matrix, as nested lists.
+    size : int
+        The number of draws.
+    key : int
+        The seed of the key.
+
+    Returns
+    -------
+    numpy.ndarray
+        The pseudo-observations, of shape ``(size, d)``.
+    """
+    d = len(correlation)
+    params = {
+        "copula": {
+            "nu": jnp.asarray(nu),
+            "mu": jnp.zeros((d, 1)),
+            "sigma": jnp.asarray(correlation),
+        }
+    }
+    draws = student_t_copula.copula_rvs(
+        size=size, params=params, key=jax.random.PRNGKey(key)
+    )
+    draws = np.asarray(draws)
+    _require(draws.shape == (size, d), f"draws of shape {draws.shape}")
+    ranks = [scipy.stats.rankdata(draws[:, j]) for j in range(d)]
+    return np.column_stack(ranks) / (size + 1.0)
+
+
+def _kendall_correlation(u: np.ndarray) -> np.ndarray:
+    """Return the correlation matrix sin(πτ/2) of the pairwise sample Kendall's τ.
+
+    Parameters
+    ----------
+    u : numpy.ndarray
+        A sample of shape ``(n, d)``.
+
+    Returns
+    -------
+    numpy.ndarray
+        The ``(d, d)`` matrix, with τ from ``scipy.stats.kendalltau``.
+    """
+    d = u.shape[1]
+    correlation = np.eye(d)
+    for i, j in combinations(range(d), 2):
+        tau = scipy.stats.kendalltau(u[:, i], u[:, j]).statistic
+        correlation[i, j] = correlation[j, i] = np.sin(0.5 * np.pi * tau)
+    return correlation
+
+
+def _t_copula_loglik(nu: float, u: np.ndarray, correlation: np.ndarray) -> float:
+    """Return the Student-t copula log-likelihood of a sample, from SciPy.
+
+    The copula log-density is log f_ν,P(x) − Σⱼ log t_ν(xⱼ) at xⱼ = t_ν⁻¹(uⱼ), with
+    the multivariate density from ``scipy.stats.multivariate_t`` and the univariate
+    quantile and density from ``scipy.stats.t``.
+
+    Parameters
+    ----------
+    nu : float
+        The degrees of freedom.
+    u : numpy.ndarray
+        The sample, of shape ``(n, d)``, inside the open unit cube.
+    correlation : numpy.ndarray
+        The correlation matrix P.
+
+    Returns
+    -------
+    float
+        The sum of the copula log-density over the sample.
+    """
+    x = scipy.stats.t.ppf(u, nu)
+    joint = scipy.stats.multivariate_t(
+        loc=np.zeros(u.shape[1]), shape=correlation, df=nu
+    ).logpdf(x)
+    return float(np.sum(joint - scipy.stats.t.logpdf(x, nu).sum(axis=1)))
+
+
+def _t_copula_profile_maximum(
+    u: np.ndarray, correlation: np.ndarray
+) -> tuple[float, float]:
+    """Return the maximiser and the maximum of the Student-t copula profile in ν.
+
+    The log-likelihood is :func:`_t_copula_loglik` at the given correlation. It is
+    evaluated on 60 values of ν spaced evenly in log from 1.5 to 200, and the best
+    of them is refined between its two neighbours by
+    ``scipy.optimize.minimize_scalar`` (bounded, ``xatol`` 1e-7).
+
+    Parameters
+    ----------
+    u : numpy.ndarray
+        The sample, of shape ``(n, d)``.
+    correlation : numpy.ndarray
+        The correlation matrix P, held fixed.
+
+    Returns
+    -------
+    tuple of float
+        The maximising ν and the maximum log-likelihood.
+    """
+    grid = np.geomspace(1.5, 200.0, 60)
+    values = [_t_copula_loglik(nu, u, correlation) for nu in grid]
+    best = int(np.argmax(values))
+    _require(0 < best < grid.size - 1, f"the maximum is at the end ν = {grid[best]}")
+    result = scipy.optimize.minimize_scalar(
+        lambda nu: -_t_copula_loglik(nu, u, correlation),
+        bounds=(grid[best - 1], grid[best + 1]),
+        method="bounded",
+        options={"xatol": 1e-7},
+    )
+    return float(result.x), -float(result.fun)
+
+
+def _t_copula_fit_and_profile(
+    nu: float, correlation: list, size: int, key: int
+) -> tuple[np.ndarray, float, np.ndarray, float, float]:
+    """Fit the Student-t copula to a sample and maximise its profile in ν, by SciPy.
+
+    The sample is :func:`_t_copula_pseudo_observations`. The profile is taken at the
+    correlation matrix the fit returns, and that matrix is first tied to the Kendall
+    inversion of the sample computed with SciPy (:func:`_kendall_correlation`): the
+    two must agree to 0.05, which holds for the Kendall inversion the fit uses today
+    (to 1e-15) and for a joint maximum likelihood estimate of P at these sizes.
+
+    Parameters
+    ----------
+    nu : float
+        The degrees of freedom the sample is drawn from.
+    correlation : list
+        The correlation matrix the sample is drawn from.
+    size : int
+        The number of draws.
+    key : int
+        The seed of the key.
+
+    Returns
+    -------
+    tuple
+        The sample, the fitted ν, the fitted P, and the maximising ν and maximum of
+        the profile log-likelihood at the fitted P.
+    """
+    u = _t_copula_pseudo_observations(nu, correlation, size, key)
+    fitted = student_t_copula.fit_copula(jnp.asarray(u))["copula"]
+    nu_hat = float(fitted["nu"])
+    p_hat = np.asarray(fitted["sigma"], dtype=float)
+    gap = float(np.max(np.abs(p_hat - _kendall_correlation(u))))
+    _require(gap <= 0.05, f"the fitted P is {gap!r} from the Kendall inversion")
+    nu_star, maximum = _t_copula_profile_maximum(u, p_hat)
+    _require_finite(np.array([nu_star, maximum]), "the profile maximum")
+    return u, nu_hat, p_hat, nu_star, maximum
+
+
+@known_defect("D-4a-5b")
+@pytest.mark.heavy
+@pytest.mark.parametrize(
+    ("nu", "correlation", "size", "key"),
+    [
+        pytest.param(4.0, _RHO_HALF, 2000, 2, id="d2-nu4"),
+        pytest.param(8.0, _RHO_THREE, 1500, 2, id="d3-nu8"),
+    ],
+)
+def test_d_4a_5b_t_copula_fitted_nu(nu, correlation, size, key):
+    """The fitted ν of the Student-t copula, against the maximiser of its likelihood.
+
+    D-4a-5b: the default fit (``fc_mle``) holds P at the Kendall inversion and
+    optimises ν from a moment start with a gradient of the wrong sign (A3-2), so ν
+    stays at its start. The correct value is the maximiser over ν of the exact
+    copula log-likelihood at the fitted P, from SciPy (see
+    :func:`_t_copula_profile_maximum`). The samples are ranks of
+    ``student_t_copula.copula_rvs`` draws: 2,000 bivariate draws with ν = 4 and
+    off-diagonal 0.5, key 2, where the maximiser is ν = 3.7711 and the fit returns
+    its start 3.4161, 0.506 below the maximum; and 1,500 three-dimensional draws
+    with ν = 8 and off-diagonals (0.5, 0.2, 0.3), key 2, where the maximiser is
+    6.6292 and the fit returns its start 6.0199, 0.321 below. Relative tolerance
+    1e-2: the library's own log-likelihood, with its interpolated quantile, peaks
+    within 1.5e-3 of the SciPy maximiser on both samples, and the fit is 9.4% and
+    9.2% off today.
+    """
+    _, nu_hat, _, nu_star, _ = _t_copula_fit_and_profile(nu, correlation, size, key)
+    np.testing.assert_allclose(
+        nu_hat,
+        nu_star,
+        rtol=1e-2,
+        err_msg=f"fitted ν of the Student-t copula, sample of ν = {nu}, key {key}",
+    )
+
+
+@known_defect("D-4a-5c")
+@pytest.mark.heavy
+def test_d_4a_5c_t_copula_nu_box():
+    """The Student-t copula fit on data whose likelihood peaks above ν = 10.
+
+    D-4a-5c: the fit confines ν to raw values in [−10, 10] with
+    ν = softplus(raw) + 1e-6, so no iterate passes ν = 10.000045, while its start
+    is clipped to [2.5, 200] only. The correct behaviour is that the reachable ν
+    includes the maximum: on data with true ν = 15, the fit's log-likelihood is
+    within 0.01 of the maximum of the profile in ν at the fitted P, both from SciPy
+    (see :func:`_t_copula_profile_maximum`). The sample is the ranks of 1,500
+    three-dimensional ``student_t_copula.copula_rvs`` draws with ν = 15 and
+    off-diagonals (0.5, 0.2, 0.3), key 3. The profile peaks at ν = 14.6586 with
+    log-likelihood 293.7564; the fit returns its start ν = 10.9381, 0.848 below,
+    and the best value the box allows, ν = 10.000045, is 1.568 below. Tolerance
+    0.01: the profile is flat at its maximum, and the library's own
+    log-likelihood, with its interpolated quantile, peaks at ν = 14.679, whose
+    SciPy log-likelihood is within 1e-4 of the maximum.
+    """
+    u, nu_hat, p_hat, nu_star, maximum = _t_copula_fit_and_profile(
+        15.0, _RHO_THREE, 1500, 3
+    )
+    loglik = _t_copula_loglik(nu_hat, u, p_hat)
+    assert loglik >= maximum - 0.01, (
+        f"Student-t copula fit: ν {nu_hat:.6f} with log-likelihood {loglik:.4f}, "
+        f"{loglik - maximum:+.4f} from the maximum {maximum:.4f} at ν {nu_star:.4f}"
+    )
