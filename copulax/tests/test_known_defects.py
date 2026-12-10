@@ -45,6 +45,7 @@ from copulax._src._distributions import Univariate
 from copulax.univariate import (
     asym_gen_normal,
     gamma,
+    gh,
     gig,
     normal,
     skewed_t,
@@ -860,15 +861,17 @@ def _skewed_t_logpdf(
     """Return the skewed-t log-density in closed form, computed with NumPy and scipy.
 
     The law is the normal mean-variance mixture X = μ + Wγ + √W σZ with W inverse
-    gamma (ν/2, ν/2), whose density is (McNeil, Frey and Embrechts, 2005, eq. 3.32,
-    with d = 1, s = (ν + 1)/2, z = (x − μ)/σ and a = |γ|/σ · √(ν + z²))
+    gamma (ν/2, ν/2), whose density in the parametrisation of McNeil, Frey and
+    Embrechts (2005) is, with d = 1, s = (ν + 1)/2, z = (x − μ)/σ and
+    a = |γ|/σ · √(ν + z²),
 
         f(x) = t_ν(z)/σ · a^s K_s(a) / (2^(s − 1) Γ(s)) · exp(zγ/σ),
 
     where t_ν is the Student-t density. The middle factor is 1 at a = 0, so γ = 0
-    gives the Student-t law. Where ``scipy.special.kve`` overflows, which happens only
-    when a² is negligible against s, the factor is 1 to working precision and is
-    taken as 1.
+    gives the Student-t law. Where ``scipy.special.kve`` overflows, the factor is
+    taken from its small-argument expansion 1 − a²/(4(s − 1)) if a² < 1e-12 (s − 1),
+    where the expansion is exact to working precision, and is NaN otherwise, so the
+    function never returns a value it has not computed.
 
     Parameters
     ----------
@@ -900,7 +903,10 @@ def _skewed_t_logpdf(
             - (s - 1.0) * np.log(2.0)
             - scipy.special.gammaln(s)
         )
-    log_factor = np.where(np.isfinite(log_factor), log_factor, 0.0)
+        small = a * a < 1e-12 * max(s - 1.0, 0.0)
+        expansion = np.where(small, -a * a / (4.0 * (s - 1.0)), np.nan)
+        fallback = np.where(a == 0.0, 0.0, expansion)
+    log_factor = np.where(np.isfinite(log_factor), log_factor, fallback)
     return log_t + log_factor + z * gamma / sigma
 
 
@@ -923,7 +929,7 @@ def test_d_4a_11_skewed_t_symmetric_data():
     rng = np.random.default_rng(5)
     half = scipy.stats.t.rvs(5.0, size=1500, random_state=rng)
     x = np.concatenate([half, -half])
-    nu, mu, sigma = scipy.stats.t.fit(x, 5.0, loc=0.0, scale=1.0)
+    nu, mu, sigma = (float(v) for v in scipy.stats.t.fit(x, 5.0, loc=0.0, scale=1.0))
     maximum = float(np.sum(scipy.stats.t.logpdf(x, nu, loc=mu, scale=sigma)))
     assert np.isfinite(maximum)
     fitted = {k: float(v) for k, v in skewed_t.fit(jnp.asarray(x)).params.items()}
@@ -1208,4 +1214,140 @@ def test_d_4a_16b_agn_skewness_float32():
         expected,
         rtol=1e-4,
         err_msg="skewness of the asymmetric generalised normal law, κ = −0.001",
+    )
+
+
+def _gh_logpdf(
+    x: np.ndarray,
+    lamb: float,
+    chi: float,
+    psi: float,
+    mu: float,
+    sigma: float,
+    gamma: float,
+) -> np.ndarray:
+    """Return the GH log-density, computed with ``scipy.stats.genhyperbolic``.
+
+    The library's parameters (λ, χ, ψ, μ, σ, γ), those of McNeil, Frey and
+    Embrechts (2005), are the classical (λ, α, β, δ, μ) with α = √(ψ + γ²/σ²)/σ,
+    β = γ/σ² and δ = σ√χ, and scipy's standardised form takes p = λ, a = αδ,
+    b = βδ, loc = μ and scale = δ, so a = √(χψ + χγ²/σ²) and b = γ√χ/σ.
+
+    Parameters
+    ----------
+    x : numpy.ndarray
+        The points.
+    lamb, chi, psi, mu, sigma, gamma : float
+        The parameters, as the library names them.
+
+    Returns
+    -------
+    numpy.ndarray
+        The log-density at each point.
+    """
+    a = np.sqrt(chi * psi + chi * gamma**2 / sigma**2)
+    b = gamma * np.sqrt(chi) / sigma
+    return scipy.stats.genhyperbolic.logpdf(
+        x, lamb, a, b, loc=mu, scale=sigma * np.sqrt(chi)
+    )
+
+
+def _gig_logpdf(x: np.ndarray, lamb: float, chi: float, psi: float) -> np.ndarray:
+    """Return the GIG log-density, computed with ``scipy.stats.geninvgauss``.
+
+    The law GIG(λ, χ, ψ), with density proportional to x^(λ − 1) exp(−(χ/x + ψx)/2),
+    is geninvgauss(λ, √(χψ), scale √(χ/ψ)).
+
+    Parameters
+    ----------
+    x : numpy.ndarray
+        The points.
+    lamb, chi, psi : float
+        The parameters, as the library names them.
+
+    Returns
+    -------
+    numpy.ndarray
+        The log-density at each point.
+    """
+    return scipy.stats.geninvgauss.logpdf(
+        x, lamb, np.sqrt(chi * psi), scale=np.sqrt(chi / psi)
+    )
+
+
+@known_defect("D-4b-9a")
+def test_d_4b_9a_gh_fit_stalls():
+    """The default GH fit ends below the likelihood of the true parameters.
+
+    D-4b-9a: the default fit (``em``) of ``gh`` stalls within its iteration budget.
+    A maximum likelihood fit has, on any sample, a log-likelihood at least that of
+    the true parameters; with a margin of 0.5 for the stopping rule of an
+    optimiser, LL(fit) ≥ LL(truth) − 0.5. The sample is 2,000 draws of
+    GH(λ = −2.5, χ = 3, ψ = 0.5, μ = 0.1, σ = 1, γ = −0.4) from ``gh.rvs`` with key
+    1003, and both log-likelihoods come from ``scipy.stats.genhyperbolic``. Today the
+    fit ends 3.465 below the truth.
+    """
+    truth = {
+        "lamb": -2.5,
+        "chi": 3.0,
+        "psi": 0.5,
+        "mu": 0.1,
+        "sigma": 1.0,
+        "gamma": -0.4,
+    }
+    sample = gh.rvs(size=(2000,), params=truth, key=jax.random.PRNGKey(1003))
+    x = np.asarray(sample, dtype=float).ravel()
+    loglik_truth = float(np.sum(_gh_logpdf(x, **truth)))
+    assert np.isfinite(loglik_truth)
+    fitted = {k: float(v) for k, v in gh.fit(sample).params.items()}
+    loglik_fit = float(np.sum(_gh_logpdf(x, **fitted)))
+    assert loglik_fit >= loglik_truth - 0.5, (
+        f"default GH fit {fitted}: log-likelihood {loglik_fit!r}, "
+        f"{loglik_fit - loglik_truth:+.4f} from that of the true parameters"
+    )
+
+
+@known_defect("D-4b-9b")
+def test_d_4b_9b_skewed_t_fit_stalls():
+    """The default skewed-t fit ends below the likelihood of the true parameters.
+
+    D-4b-9b: the default fit (``em``) of ``skewed_t`` stalls within its iteration
+    budget. The criterion is that of D-4b-9a, LL(fit) ≥ LL(truth) − 0.5. The sample
+    is 2,000 draws of the skewed-t law with ν = 6, μ = 0, σ = 1, γ = −0.5 from
+    ``skewed_t.rvs`` with key 1003, and both log-likelihoods come from the closed
+    form of ``_skewed_t_logpdf``. Today the fit ends 3.875 below the truth.
+    """
+    truth = {"nu": 6.0, "mu": 0.0, "sigma": 1.0, "gamma": -0.5}
+    sample = skewed_t.rvs(size=(2000,), params=truth, key=jax.random.PRNGKey(1003))
+    x = np.asarray(sample, dtype=float).ravel()
+    loglik_truth = float(np.sum(_skewed_t_logpdf(x, **truth)))
+    assert np.isfinite(loglik_truth)
+    fitted = {k: float(v) for k, v in skewed_t.fit(sample).params.items()}
+    loglik_fit = float(np.sum(_skewed_t_logpdf(x, **fitted)))
+    assert loglik_fit >= loglik_truth - 0.5, (
+        f"default skewed-t fit {fitted}: log-likelihood {loglik_fit!r}, "
+        f"{loglik_fit - loglik_truth:+.4f} from that of the true parameters"
+    )
+
+
+@known_defect("D-4b-9c")
+def test_d_4b_9c_gig_fit_stalls():
+    """The default GIG fit ends below the likelihood of the true parameters.
+
+    D-4b-9c: the default fit of ``gig`` stalls within its iteration budget. The
+    criterion is that of D-4b-9a, LL(fit) ≥ LL(truth) − 0.5. The sample is 2,000
+    draws of GIG(λ = −0.5, χ = 2, ψ = 3) from ``gig.rvs`` with key 1008, and both
+    log-likelihoods come from ``scipy.stats.geninvgauss``. Today the fit ends 3.585
+    below the truth.
+    """
+    truth = {"lamb": -0.5, "chi": 2.0, "psi": 3.0}
+    sample = gig.rvs(size=(2000,), params=truth, key=jax.random.PRNGKey(1008))
+    x = np.asarray(sample, dtype=float).ravel()
+    loglik_truth = float(np.sum(_gig_logpdf(x, **truth)))
+    assert np.isfinite(loglik_truth)
+    fitted = {k: float(v) for k, v in gig.fit(sample).params.items()}
+    loglik_fit = float(np.sum(_gig_logpdf(x, **fitted)))
+    assert loglik_fit >= loglik_truth - 0.5, (
+        f"default GIG fit {fitted}: log-likelihood {loglik_fit!r}, "
+        f"{loglik_fit - loglik_truth:+.4f} from that of the true parameters"
     )
