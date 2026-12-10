@@ -1351,3 +1351,54 @@ def test_d_4b_9c_gig_fit_stalls():
         f"default GIG fit {fitted}: log-likelihood {loglik_fit!r}, "
         f"{loglik_fit - loglik_truth:+.4f} from that of the true parameters"
     )
+
+
+@known_defect("D-4b-10")
+@pytest.mark.parametrize(
+    ("key", "outlier"),
+    [
+        pytest.param(0, False, id="key0"),
+        pytest.param(1, False, id="key1"),
+        pytest.param(2, False, id="key2"),
+        pytest.param(3, False, id="key3"),
+        pytest.param(4, False, id="key4"),
+        pytest.param(0, True, id="key0-outlier"),
+    ],
+)
+def test_d_4b_10_student_t_default_fit(key, outlier):
+    """The default Student-t fit against the likelihood maximum.
+
+    D-4b-10: the default ``student_t.fit`` (``ldmle``) targets moments, which is
+    unstable for ν ≤ 4, and stops short of the likelihood maximum. By the project's
+    decision of 3 December 2026 the default fit is full maximum likelihood, so its
+    log-likelihood is within 0.01 of the maximum. The samples are 3,000 draws of
+    t(ν = 4, μ = 0, σ = 1) from ``student_t.rvs`` with keys 0 to 4, and the first of
+    them with its first value replaced by 1e4. The maximum is that of
+    ``scipy.stats.t.fit`` started at (ν = 4, the median, scale 1), whose
+    log-likelihood a second optimiser (Nelder-Mead) raises by less than 1e-7; on the
+    sample with the outlier it is −5101.20 at ν = 3.36, σ = 0.967. Today the default
+    fit ends between 0.13 and 0.64 below the maximum on the five samples, and 7578
+    below it, at ν = 2.03 and σ = 23.7, on the sample with the outlier.
+    """
+    params = {"nu": 4.0, "mu": 0.0, "sigma": 1.0}
+    sample = student_t.rvs(size=(3000,), params=params, key=jax.random.PRNGKey(key))
+    if outlier:
+        sample = sample.at[0].set(1e4)
+    x = np.asarray(sample, dtype=float).ravel()
+    reference = scipy.stats.t.fit(x, 4.0, loc=float(np.median(x)), scale=1.0)
+    nu, loc, scale = (float(v) for v in reference)
+    maximum = float(np.sum(scipy.stats.t.logpdf(x, nu, loc=loc, scale=scale)))
+    assert np.isfinite(maximum)
+    fitted = {k: float(v) for k, v in student_t.fit(sample).params.items()}
+    loglik = float(
+        np.sum(
+            scipy.stats.t.logpdf(
+                x, fitted["nu"], loc=fitted["mu"], scale=fitted["sigma"]
+            )
+        )
+    )
+    assert loglik >= maximum - 0.01, (
+        f"default Student-t fit {fitted}: log-likelihood {loglik!r}, "
+        f"{loglik - maximum:+.4f} from the maximum {maximum!r} at ν {nu!r}, "
+        f"μ {loc!r}, σ {scale!r}"
+    )
