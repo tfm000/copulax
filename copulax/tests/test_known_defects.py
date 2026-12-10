@@ -713,7 +713,7 @@ def _default_path_quantile(dist: Univariate, q: float, params: dict) -> float:
     """Return the quantile of the default ``ppf`` path at one probability.
 
     The default path (``brent=False``) inverts the cdf through a monotonic cubic
-    spline built on a fixed Chebyshev grid, but it falls back to root-finding when
+    spline built on a fixed Chebyshev grid, but it falls back to Brent's method when
     fewer than three probabilities are asked for. The probability is therefore asked
     for three times, which keeps the call on the interpolated path; the spline does
     not depend on the probabilities asked for, so the three answers are equal.
@@ -1072,7 +1072,7 @@ def test_d_4a_13_gig_cdf_gradients_float32():
 
 
 def _brent_quantile(dist: Univariate, q: float, params: dict) -> float:
-    """Return the quantile of the root-finding ``ppf`` path at one probability.
+    """Return the quantile of the Brent ``ppf`` path at one probability.
 
     Parameters
     ----------
@@ -1119,7 +1119,7 @@ def _brent_quantile(dist: Univariate, q: float, params: dict) -> float:
     ],
 )
 def test_d_4a_14a_brent_quantile_beyond_clamp(dist, params, reference, q):
-    """Quantiles beyond 1e-5 on the root-finding path.
+    """Quantiles beyond 1e-5 on the Brent path.
 
     D-4a-14a: ``ppf(..., brent=True)`` clamps q to [1e-5, 1 − 1e-5], so a
     probability further out silently returns the quantile at 1e-5 (the default
@@ -1145,9 +1145,9 @@ def test_d_4a_14a_brent_quantile_beyond_clamp(dist, params, reference, q):
 def test_d_4a_14b_default_quantile_beyond_clamp():
     """A quantile beyond 1e-5 on the default path.
 
-    D-4a-14b: the default ``ppf`` clamps q to [1e-5, 1 − 1e-5] as the root-finding
-    path does (D-4a-14a), and its interpolant is not accurate in the tails beyond
-    that range. The correct value is scipy's quantile of the Student-t law with
+    D-4a-14b: the default ``ppf`` clamps q to [1e-5, 1 − 1e-5] as the Brent path
+    does (D-4a-14a), and its interpolant is not accurate in the tails beyond that
+    range. The correct value is scipy's quantile of the Student-t law with
     ν = 2.5 at q = 1e-8, −1389.2276, where the library returns −86.833. Relative
     tolerance 1e-2: the final accuracy of the default path is set by the project's
     decision of 3 December 2026, which B2-1 states.
@@ -1604,7 +1604,7 @@ def test_b2_2_quantile_beyond_solver_reach(dist, params, reference, q):
     number; today the clamp of D-4a-14a masks this by returning the quantile at
     1e-5. By the project's decision of 3 December 2026, where the solver cannot
     reach, ``ppf`` returns NaN or the true value, never a wrong finite number.
-    Asserted on the root-finding path (``brent=True``, which the default ``ppf``
+    Asserted on the Brent path (``brent=True``, which the default ``ppf``
     also takes for fewer than three probabilities) as: NaN, or within 1e-6
     relative of scipy's quantile, −8.76544e7 for the Student-t law with ν = 2.5 at
     q = 1e-20, −37.0471 for the standard normal law and −26.1963 for the
@@ -1732,7 +1732,7 @@ def test_b2_7_gen_normal_median_gradient(brent, variable):
     """Derivatives of the generalised normal quantile at the median.
 
     B2-7: ``jax.grad`` of ``gen_normal.ppf`` at q = 0.5 is NaN: in q on the
-    default path, and in α on the root-finding path. The law has density
+    default path, and in α on the Brent path. The law has density
     f(x) = β/(2αΓ(1/β)) · exp(−(|x − μ|/α)^β), so at the median μ the derivative
     in q is 1/f(μ) = 2αΓ(1/β)/β, √π for μ = 0, α = 1, β = 2; and the quantile is
     μ + α·g(q, β) with g(0.5, β) = 0, so the derivative in α is 0 there.
@@ -1762,7 +1762,7 @@ def test_b2_7_gen_normal_median_gradient(brent, variable):
             0.0,
             rtol=0,
             atol=1e-9,
-            err_msg="∂x/∂α of gen_normal.ppf at q = 0.5 on the root-finding path",
+            err_msg="∂x/∂α of gen_normal.ppf at q = 0.5 on the Brent path",
         )
 
 
@@ -1926,7 +1926,7 @@ def test_a3_1_student_t_nu_derivative(case):
     implicit-function rule. The correct values are central finite differences,
     step 1e-5, of scipy's t cdf and quantile: ∂F/∂ν = 0.0202742 at x = 1.5 for
     ν = 2.5 (steps of 1e-4 and 1e-5 agree to 2e-9 relative), and ∂x/∂ν = 128.971 at
-    q = 1e-5 on the root-finding path (agreeing to 2e-8 with −(∂F/∂ν)/f at the
+    q = 1e-5 on the Brent path (agreeing to 2e-8 with −(∂F/∂ν)/f at the
     quantile). The library returns 0 in all three cases. Relative tolerance 1e-6.
     """
     nu, step = 2.5, 1e-5
