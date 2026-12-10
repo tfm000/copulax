@@ -709,6 +709,31 @@ def test_ids_and_sentences_are_well_formed():
 # ---------------------------------------------------------------------------
 
 
+def _require(condition: bool, message: str) -> None:
+    """Raise ``RuntimeError`` when a precondition of a test does not hold.
+
+    A known-defect test fails through ``assert`` only, and its expected failure is the
+    assertion of the correct behaviour. Preconditions, such as a finite reference
+    value or 64-bit mode in a fresh interpreter, are checked here instead, so that a
+    test whose reference or set-up is broken fails for real and does not pass as the
+    expected failure.
+
+    Parameters
+    ----------
+    condition : bool
+        The precondition.
+    message : str
+        What is wrong when it does not hold.
+
+    Raises
+    ------
+    RuntimeError
+        If ``condition`` is false.
+    """
+    if not condition:
+        raise RuntimeError(message)
+
+
 def _default_path_quantile(dist: Univariate, q: float, params: dict) -> float:
     """Return the quantile of the default ``ppf`` path at one probability.
 
@@ -937,7 +962,7 @@ def test_d_4a_11_skewed_t_symmetric_data():
     x = np.concatenate([half, -half])
     nu, mu, sigma = (float(v) for v in scipy.stats.t.fit(x, 5.0, loc=0.0, scale=1.0))
     maximum = float(np.sum(scipy.stats.t.logpdf(x, nu, loc=mu, scale=sigma)))
-    assert np.isfinite(maximum)
+    _require(np.isfinite(maximum), f"the Student-t maximum {maximum!r} is not finite")
     fitted = {k: float(v) for k, v in skewed_t.fit(jnp.asarray(x)).params.items()}
     loglik = float(np.sum(_skewed_t_logpdf(x, **fitted)))
     assert loglik >= maximum - 0.01, (
@@ -1178,7 +1203,7 @@ def test_d_4a_16a_wald_draws_float32(mu):
     params = {"mu": jnp.asarray(mu), "lamb": jnp.asarray(1.0)}
     key = jax.random.PRNGKey(0)
     draws = np.asarray(wald.rvs(size=(200_000,), params=params, key=key))
-    assert draws.shape == (200_000,)
+    _require(draws.shape == (200_000,), f"wald.rvs gave shape {draws.shape}")
     assert np.all(draws > 0), (
         f"μ = {mu}, λ = 1: {int(np.sum(draws == 0))} zeros, "
         f"{int(np.sum(draws < 0))} negative values and "
@@ -1304,7 +1329,7 @@ def test_d_4b_9a_gh_fit_stalls():
     sample = gh.rvs(size=(2000,), params=truth, key=jax.random.PRNGKey(1003))
     x = np.asarray(sample, dtype=float).ravel()
     loglik_truth = float(np.sum(_gh_logpdf(x, **truth)))
-    assert np.isfinite(loglik_truth)
+    _require(np.isfinite(loglik_truth), "the log-likelihood of the truth is not finite")
     fitted = {k: float(v) for k, v in gh.fit(sample).params.items()}
     loglik_fit = float(np.sum(_gh_logpdf(x, **fitted)))
     assert loglik_fit >= loglik_truth - 0.5, (
@@ -1327,7 +1352,7 @@ def test_d_4b_9b_skewed_t_fit_stalls():
     sample = skewed_t.rvs(size=(2000,), params=truth, key=jax.random.PRNGKey(1003))
     x = np.asarray(sample, dtype=float).ravel()
     loglik_truth = float(np.sum(_skewed_t_logpdf(x, **truth)))
-    assert np.isfinite(loglik_truth)
+    _require(np.isfinite(loglik_truth), "the log-likelihood of the truth is not finite")
     fitted = {k: float(v) for k, v in skewed_t.fit(sample).params.items()}
     loglik_fit = float(np.sum(_skewed_t_logpdf(x, **fitted)))
     assert loglik_fit >= loglik_truth - 0.5, (
@@ -1350,7 +1375,7 @@ def test_d_4b_9c_gig_fit_stalls():
     sample = gig.rvs(size=(2000,), params=truth, key=jax.random.PRNGKey(1008))
     x = np.asarray(sample, dtype=float).ravel()
     loglik_truth = float(np.sum(_gig_logpdf(x, **truth)))
-    assert np.isfinite(loglik_truth)
+    _require(np.isfinite(loglik_truth), "the log-likelihood of the truth is not finite")
     fitted = {k: float(v) for k, v in gig.fit(sample).params.items()}
     loglik_fit = float(np.sum(_gig_logpdf(x, **fitted)))
     assert loglik_fit >= loglik_truth - 0.5, (
@@ -1394,7 +1419,7 @@ def test_d_4b_10_student_t_default_fit(key, outlier):
     reference = scipy.stats.t.fit(x, 4.0, loc=float(np.median(x)), scale=1.0)
     nu, loc, scale = (float(v) for v in reference)
     maximum = float(np.sum(scipy.stats.t.logpdf(x, nu, loc=loc, scale=scale)))
-    assert np.isfinite(maximum)
+    _require(np.isfinite(maximum), f"the Student-t maximum {maximum!r} is not finite")
     fitted = {k: float(v) for k, v in student_t.fit(sample).params.items()}
     loglik = float(
         np.sum(
@@ -1547,7 +1572,8 @@ def test_b2_1_default_quantile_tails():
     }
     failures = []
     for name, (dist, params, expected) in cases.items():
-        assert np.all(np.isfinite(expected))
+        finite = bool(np.all(np.isfinite(expected)))
+        _require(finite, f"a {name} reference is not finite")
         observed = np.asarray(dist.ppf(jnp.asarray(q), params=params), dtype=float)
         error = np.abs(observed.ravel() / expected - 1.0)
         rows = zip(
@@ -1613,7 +1639,7 @@ def test_b2_2_quantile_beyond_solver_reach(dist, params, reference, q):
     """
     observed = _brent_quantile(dist, q, params)
     expected = float(reference.ppf(q))
-    assert np.isfinite(expected)
+    _require(np.isfinite(expected), f"scipy's quantile {expected!r} is not finite")
     assert np.isnan(observed) or abs(observed / expected - 1.0) <= 1e-6, (
         f"ppf(brent=True) of {dist.name} {params} at q = {q!r}: observed "
         f"{observed!r}, neither NaN nor within 1e-6 of {expected!r}"
@@ -1711,7 +1737,7 @@ def test_b2_6_gen_normal_tail_quantile():
     params = {"mu": 0.0, "alpha": 1.0, "beta": 2.0}
     observed = np.asarray(gen_normal.ppf(jnp.asarray(q), params=params), dtype=float)
     expected = scipy.stats.gennorm.ppf(q, 2.0, loc=0.0, scale=1.0)
-    assert np.all(np.isfinite(expected))
+    _require(bool(np.all(np.isfinite(expected))), "scipy's quantiles are not finite")
     np.testing.assert_allclose(
         observed.ravel(),
         expected,
@@ -1769,16 +1795,19 @@ def test_b2_7_gen_normal_median_gradient(brent, variable):
 def _snippet(imports: str, body: str, *, enable_x64_after_import: bool) -> str:
     """Return the source of a snippet for ``run_isolated``.
 
-    The snippet runs ``imports``, which import the library, then, if asked,
-    enables 64-bit mode, then runs ``body``, which assigns ``result``. Run with
-    ``x64=False`` and ``enable_x64_after_import=True`` it is a program that turns
-    64-bit mode on only after ``import copulax``; run with ``x64=True`` and
-    ``enable_x64_after_import=False`` it is one that turns it on first.
+    The snippet runs ``imports``, which import the library and define any other
+    names the body uses, then, if asked, enables 64-bit mode, then runs ``body``,
+    which assigns ``result``. Run with ``x64=False`` and
+    ``enable_x64_after_import=True`` it is a program that turns 64-bit mode on only
+    after ``import copulax``; run with ``x64=True`` and
+    ``enable_x64_after_import=False`` it is one that turns it on first. The snippet
+    catches nothing: if the library raises, ``run_isolated`` raises
+    ``RuntimeError``, a real failure of the test and not its expected one.
 
     Parameters
     ----------
     imports : str
-        Source that imports the library.
+        Source that imports the library and defines any other names the body uses.
     body : str
         Source that computes and assigns ``result``.
     enable_x64_after_import : bool
@@ -1794,23 +1823,20 @@ def _snippet(imports: str, body: str, *, enable_x64_after_import: bool) -> str:
     return textwrap.dedent(imports) + middle + textwrap.dedent(body)
 
 
-#: Body of the snippets of B3-2 and B3-3: one GIG function on a grid, with what
-#: the library raises reported in ``result``.
+#: Body of the snippets of B3-2 and B3-3: the GIG function named by ``FUNCTION``,
+#: evaluated on a grid, with the grid and the dtype of the values, in ``result``.
 _GIG_GRID_BODY = """\
 import jax.numpy as jnp
 import numpy as np
 
 x = jnp.linspace(0.2, 6.0, 30)
 params = {"lamb": jnp.array(1.0), "chi": jnp.array(2.0), "psi": jnp.array(3.0)}
-try:
-    values = getattr(gig, FUNCTION)(x, params)
-    result = {
-        "x": np.asarray(x, dtype=float).tolist(),
-        "dtype": str(values.dtype),
-        "values": np.asarray(values, dtype=float).ravel().tolist(),
-    }
-except Exception as error:
-    result = {"error": repr(error)}
+values = getattr(gig, FUNCTION)(x, params)
+result = {
+    "x": np.asarray(x, dtype=float).tolist(),
+    "dtype": str(values.dtype),
+    "values": np.asarray(values, dtype=float).ravel().tolist(),
+}
 """
 
 
@@ -1831,8 +1857,7 @@ def test_b3_2_gig_logpdf_x64_after_import():
         enable_x64_after_import=True,
     )
     result = run_isolated(code, x64=False)
-    assert "error" not in result, f"gig.logpdf raised {result.get('error')}"
-    assert result["dtype"] == "float64"
+    _require(result["dtype"] == "float64", f"gig.logpdf gave {result['dtype']}")
     x = np.asarray(result["x"])
     error = np.max(np.abs(np.asarray(result["values"]) - _gig_logpdf(x, 1.0, 2.0, 3.0)))
     assert error <= 1e-12, (
@@ -1858,8 +1883,7 @@ def test_b3_3_gig_cdf_x64_after_import():
         enable_x64_after_import=True,
     )
     result = run_isolated(code, x64=False)
-    assert "error" not in result, f"gig.cdf raised {result.get('error')}"
-    assert result["dtype"] == "float64"
+    _require(result["dtype"] == "float64", f"gig.cdf gave {result['dtype']}")
     x = np.asarray(result["x"])
     law = scipy.stats.geninvgauss(1.0, np.sqrt(2.0 * 3.0), scale=np.sqrt(2.0 / 3.0))
     error = np.max(np.abs(np.asarray(result["values"]) - law.cdf(x)))
@@ -1890,14 +1914,11 @@ params = {
     "sigma": jnp.array(1.0),
     "gamma": jnp.array(0.5),
 }
-try:
-    values = skewed_t.cdf(x, params)
-    result = {
-        "dtype": str(values.dtype),
-        "values": np.asarray(values, dtype=float).ravel().tolist(),
-    }
-except Exception as error:
-    result = {"error": repr(error)}
+values = skewed_t.cdf(x, params)
+result = {
+    "dtype": str(values.dtype),
+    "values": np.asarray(values, dtype=float).ravel().tolist(),
+}
 """
     after = run_isolated(
         _snippet(imports, body, enable_x64_after_import=True), x64=False
@@ -1905,9 +1926,11 @@ except Exception as error:
     first = run_isolated(
         _snippet(imports, body, enable_x64_after_import=False), x64=True
     )
-    assert "error" not in first and first["dtype"] == "float64"
-    assert "error" not in after, f"skewed_t.cdf raised {after.get('error')}"
-    assert after["dtype"] == "float64"
+    for name, run in (("after import", after), ("first", first)):
+        _require(
+            run["dtype"] == "float64",
+            f"skewed_t.cdf with 64-bit mode enabled {name} gave {run['dtype']}",
+        )
     shift = np.max(np.abs(np.asarray(after["values"]) - np.asarray(first["values"])))
     assert shift <= 1e-12, (
         f"skewed_t.cdf with 64-bit mode enabled after import differs by {shift:.3e} "
@@ -1978,15 +2001,12 @@ import jax.numpy as jnp
 import numpy as np
 
 z = np.linspace(0.3, 30.0, 25)
-try:
-    values = log_kv(jnp.array(0.7), jnp.asarray(z))
-    result = {
-        "z": z.tolist(),
-        "dtype": str(values.dtype),
-        "values": np.asarray(values, dtype=float).ravel().tolist(),
-    }
-except Exception as error:
-    result = {"error": repr(error)}
+values = log_kv(jnp.array(0.7), jnp.asarray(z))
+result = {
+    "z": z.tolist(),
+    "dtype": str(values.dtype),
+    "values": np.asarray(values, dtype=float).ravel().tolist(),
+}
 """
     code = _snippet(
         "import copulax\nfrom copulax.special import log_kv\n",
@@ -1994,8 +2014,7 @@ except Exception as error:
         enable_x64_after_import=True,
     )
     result = run_isolated(code, x64=False)
-    assert "error" not in result, f"log_kv raised {result.get('error')}"
-    assert result["dtype"] == "float64"
+    _require(result["dtype"] == "float64", f"log_kv gave {result['dtype']}")
     expected = np.log(scipy.special.kv(0.7, np.asarray(result["z"])))
     error = np.max(np.abs(np.asarray(result["values"]) / expected - 1.0))
     assert error <= 1e-12, (
