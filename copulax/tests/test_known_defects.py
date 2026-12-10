@@ -820,6 +820,7 @@ def _gamma_mle(x: np.ndarray) -> tuple[float, float]:
 
 
 @known_defect("D-4a-10a")
+@pytest.mark.heavy
 def test_d_4a_10a_gamma_fit_scaled_data():
     """The gamma fit of a sample scaled by 100.
 
@@ -847,6 +848,7 @@ def test_d_4a_10a_gamma_fit_scaled_data():
 
 
 @known_defect("D-4a-10b")
+@pytest.mark.heavy
 def test_d_4a_10b_gig_fit_scaled_data():
     """The GIG fit of a sample scaled by 1000, against the fit of the sample itself.
 
@@ -942,6 +944,7 @@ def _skewed_t_logpdf(
 
 
 @known_defect("D-4a-11")
+@pytest.mark.heavy
 def test_d_4a_11_skewed_t_symmetric_data():
     """The default skewed-t fit of an exactly symmetric sample.
 
@@ -1307,6 +1310,7 @@ def _gig_logpdf(x: np.ndarray, lamb: float, chi: float, psi: float) -> np.ndarra
 
 
 @known_defect("D-4b-9a")
+@pytest.mark.heavy
 def test_d_4b_9a_gh_fit_stalls():
     """The default GH fit ends below the likelihood of the true parameters.
 
@@ -1339,6 +1343,7 @@ def test_d_4b_9a_gh_fit_stalls():
 
 
 @known_defect("D-4b-9b")
+@pytest.mark.heavy
 def test_d_4b_9b_skewed_t_fit_stalls():
     """The default skewed-t fit ends below the likelihood of the true parameters.
 
@@ -1362,6 +1367,7 @@ def test_d_4b_9b_skewed_t_fit_stalls():
 
 
 @known_defect("D-4b-9c")
+@pytest.mark.heavy
 def test_d_4b_9c_gig_fit_stalls():
     """The default GIG fit ends below the likelihood of the true parameters.
 
@@ -1385,6 +1391,7 @@ def test_d_4b_9c_gig_fit_stalls():
 
 
 @known_defect("D-4b-10")
+@pytest.mark.heavy
 @pytest.mark.parametrize(
     ("key", "outlier"),
     [
