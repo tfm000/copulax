@@ -33,7 +33,13 @@ from itertools import combinations
 from pathlib import Path
 from typing import TypeVar
 
+import jax.numpy as jnp
+import numpy as np
 import pytest
+import scipy.stats
+
+from copulax._src._distributions import Univariate
+from copulax.univariate import student_t
 
 _Test = TypeVar("_Test", bound=Callable[..., object])
 
@@ -677,4 +683,66 @@ def test_ids_and_sentences_are_well_formed():
         f"{len(problems)} problem(s). A key is an id of the register, such as "
         "'D-4a-1a', 'B2-11' or 'N-1', and a value is one non-empty line:\n"
         + "\n".join(problems)
+    )
+
+
+# ---------------------------------------------------------------------------
+# Univariate families and shared numerics
+# ---------------------------------------------------------------------------
+
+
+def _default_path_quantile(dist: Univariate, q: float, params: dict) -> float:
+    """Return the quantile of the default ``ppf`` path at one probability.
+
+    The default path (``brent=False``) interpolates a cubic spline built on a fixed
+    grid, but it falls back to root-finding when fewer than three probabilities are
+    asked for. The probability is therefore asked for three times, which keeps the
+    call on the interpolated path; the spline does not depend on the probabilities
+    asked for, so the three answers are equal.
+
+    Parameters
+    ----------
+    dist : Univariate
+        The family whose quantile is wanted.
+    q : float
+        The probability.
+    params : dict
+        The parameters of the family.
+
+    Returns
+    -------
+    float
+        The quantile the default path returns at ``q``.
+    """
+    return float(dist.ppf(jnp.full(3, q), params=params)[0])
+
+
+@known_defect("D-4a-1a")
+@pytest.mark.parametrize(
+    ("nu", "mu", "sigma", "q"),
+    [
+        pytest.param(4.0, 0.0005, 0.01, 0.99, id="t4-return-scale-q0.99"),
+        pytest.param(6.0, 150.0, 3.0, 0.5, id="t6-price-level-median"),
+    ],
+)
+def test_d_4a_1a_quantile_off_unit_scale(nu, mu, sigma, q):
+    """The default quantile of a Student-t law away from location 0 and scale 1.
+
+    D-4a-1a: the default ``ppf`` builds its interpolant in a way that is accurate
+    only near location 0 and scale 1. The correct value is the quantile of the
+    t law, from ``scipy.stats.t.ppf``: 0.0379695 for t(ν = 4, μ = 0.0005, σ = 0.01)
+    at q = 0.99, where the library returns 0.0464, and 150, the median by symmetry,
+    for t(ν = 6, μ = 150, σ = 3), where the library returns 224. Relative tolerance
+    1e-3, the accuracy the default path has at location 0 and scale 1: there it is
+    within 3e-5 of the t quantile at q = 0.99, and a quantile at location μ and
+    scale σ is μ + σ times the standard one.
+    """
+    params = {"nu": nu, "mu": mu, "sigma": sigma}
+    expected = scipy.stats.t.ppf(q, nu, loc=mu, scale=sigma)
+    observed = _default_path_quantile(student_t, q, params)
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-3,
+        err_msg=f"default ppf of t({nu}, {mu}, {sigma}) at q = {q}",
     )
