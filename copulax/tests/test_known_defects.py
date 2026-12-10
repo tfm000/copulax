@@ -33,6 +33,7 @@ from itertools import combinations
 from pathlib import Path
 from typing import TypeVar
 
+import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
@@ -922,4 +923,78 @@ def test_d_4a_11_skewed_t_symmetric_data():
     assert loglik >= maximum - 0.01, (
         f"default skewed-t fit {fitted} has log-likelihood {loglik!r}; the "
         f"Student-t maximum is {maximum!r} at ν {nu!r}, σ {sigma!r}"
+    )
+
+
+@known_defect("D-4a-12a")
+def test_d_4a_12a_logpdf_nu_derivative():
+    """The ν-derivative of the skewed-t log-density at γ = 0.
+
+    D-4a-12a: at exactly γ = 0 the automatic derivative of ``skewed_t.logpdf`` in
+    ν is wrong; its root cause is the Bessel order-derivative of B7-4. At γ = 0 the
+    skewed-t law is the Student-t law for every ν, so the derivative equals that of
+    the Student-t log-density,
+
+        ∂/∂ν log t_ν(x) = ½[ψ((ν + 1)/2) − ψ(ν/2) − 1/ν − log(1 + x²/ν)
+                           + (ν + 1)x² / (ν(ν + x²))],
+
+    written out here with scipy's digamma. Summed over x = −1.5, 0.3, 2.0 at ν = 5,
+    μ = 0, σ = 1 it is +0.0043291 (a central finite difference of scipy's t
+    log-density agrees to 2e-11), where the library returns −0.598. Absolute
+    tolerance 1e-6: the closed form is exact, and the margin allows a derivative
+    that is computed numerically.
+    """
+    nu = 5.0
+    x = np.array([-1.5, 0.3, 2.0])
+    expected = 0.5 * np.sum(
+        scipy.special.digamma((nu + 1.0) / 2.0)
+        - scipy.special.digamma(nu / 2.0)
+        - 1.0 / nu
+        - np.log1p(x * x / nu)
+        + (nu + 1.0) * x * x / (nu * (nu + x * x))
+    )
+
+    def summed_logpdf(n):
+        params = {"nu": n, "mu": 0.0, "sigma": 1.0, "gamma": 0.0}
+        return jnp.sum(skewed_t.logpdf(jnp.asarray(x), params=params))
+
+    observed = float(jax.grad(summed_logpdf)(jnp.asarray(nu)))
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=0,
+        atol=1e-6,
+        err_msg="∂/∂ν of the summed skewed-t log-density at γ = 0, ν = 5",
+    )
+
+
+@known_defect("D-4a-12b")
+def test_d_4a_12b_cdf_nu_derivative():
+    """The ν-derivative of the skewed-t cdf at γ = 0.
+
+    D-4a-12b: at γ = 0 the automatic derivative of ``skewed_t.cdf`` in ν has the
+    wrong sign. At γ = 0 the law is the Student-t law, so the derivative equals
+    ∂/∂ν of the t cdf, taken here as a central finite difference of
+    ``scipy.stats.t.cdf`` with step 1e-5 (steps of 1e-4 and 1e-5 agree to 4e-12):
+    +0.0077067 at x = 0.7, ν = 3, μ = 0, σ = 1, where the library returns −0.0046.
+    The library's own t cdf cannot serve as the reference, since its ν-derivative is
+    0 (A3-1). Absolute tolerance 1e-6: at γ = 1e-6, where the derivative is not
+    affected, the library's value is within 8e-8 of this one.
+    """
+    nu, x, step = 3.0, 0.7, 1e-5
+    upper = scipy.stats.t.cdf(x, nu + step)
+    lower = scipy.stats.t.cdf(x, nu - step)
+    expected = (upper - lower) / (2.0 * step)
+
+    def cdf(n):
+        params = {"nu": n, "mu": 0.0, "sigma": 1.0, "gamma": 0.0}
+        return jnp.sum(skewed_t.cdf(jnp.asarray([x]), params=params))
+
+    observed = float(jax.grad(cdf)(jnp.asarray(nu)))
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=0,
+        atol=1e-6,
+        err_msg="∂/∂ν of the skewed-t cdf at x = 0.7, γ = 0, ν = 3",
     )
