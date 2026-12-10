@@ -610,14 +610,16 @@ def test_known_defect_rejects_an_unknown_id():
 
 def test_the_mark_is_strict_and_satisfied_by_assertions_only():
     """``known_defect`` adds one strict ``xfail`` mark that only assertions satisfy."""
-    assert KNOWN_DEFECTS, "KNOWN_DEFECTS is empty: there is no id to mark a test with"
-    defect_id = next(iter(KNOWN_DEFECTS))
-    carriers_before = {key: list(names) for key, names in _CARRIERS.items()}
+    # An id of no register's form, so it can never be a real one: the test needs no
+    # defect in the table, and still passes once the last defect is fixed.
+    defect_id = "test-of-the-mark"
+    carriers_before = {key: list(tests) for key, tests in _CARRIERS.items()}
 
     def carrier() -> None:
         """Stand in for the test of a defect; never called."""
 
     try:
+        KNOWN_DEFECTS[defect_id] = "a stand-in, for the time of this test only."
         marked = known_defect(defect_id)(carrier)
         marks: list[pytest.Mark] = vars(marked)["pytestmark"]
         assert [mark.name for mark in marks] == ["xfail"]
@@ -626,8 +628,9 @@ def test_the_mark_is_strict_and_satisfied_by_assertions_only():
         assert options.get("raises") is AssertionError
         assert str(options.get("reason")).startswith(defect_id)
     finally:
-        # The local function is not a test of the id: forget it, so that it never
-        # counts as a second test, whatever order the tests run in.
+        # Neither the id nor the local function belongs to the register: remove both,
+        # so that neither ever counts, whatever order the tests run in.
+        KNOWN_DEFECTS.pop(defect_id, None)
         _CARRIERS.clear()
         _CARRIERS.update(carriers_before)
 
