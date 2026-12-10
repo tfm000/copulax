@@ -712,11 +712,11 @@ def test_ids_and_sentences_are_well_formed():
 def _default_path_quantile(dist: Univariate, q: float, params: dict) -> float:
     """Return the quantile of the default ``ppf`` path at one probability.
 
-    The default path (``brent=False``) interpolates a cubic spline built on a fixed
-    grid, but it falls back to root-finding when fewer than three probabilities are
-    asked for. The probability is therefore asked for three times, which keeps the
-    call on the interpolated path; the spline does not depend on the probabilities
-    asked for, so the three answers are equal.
+    The default path (``brent=False``) inverts the cdf through a monotonic cubic
+    spline built on a fixed Chebyshev grid, but it falls back to root-finding when
+    fewer than three probabilities are asked for. The probability is therefore asked
+    for three times, which keeps the call on the interpolated path; the spline does
+    not depend on the probabilities asked for, so the three answers are equal.
 
     Parameters
     ----------
@@ -732,7 +732,7 @@ def _default_path_quantile(dist: Univariate, q: float, params: dict) -> float:
     float
         The quantile the default path returns at ``q``.
     """
-    return float(dist.ppf(jnp.full(3, q), params=params)[0])
+    return float(jnp.ravel(dist.ppf(jnp.full(3, q), params=params))[0])
 
 
 @known_defect("D-4a-1a")
@@ -998,8 +998,8 @@ def test_d_4a_12b_cdf_nu_derivative():
     ``scipy.stats.t.cdf`` with step 1e-5 (steps of 1e-4 and 1e-5 agree to 4e-12):
     +0.0077067 at x = 0.7, ν = 3, μ = 0, σ = 1, where the library returns −0.0046.
     The library's own t cdf cannot serve as the reference, since its ν-derivative is
-    0 (A3-1). Absolute tolerance 1e-6: at γ = 1e-6, where the derivative is not
-    affected, the library's value is within 8e-8 of this one.
+    0 (A3-1). Absolute tolerance 1e-6: at γ = 1e-6, away from the defect, the
+    library's value is within 8e-8 of this one.
     """
     nu, x, step = 3.0, 0.7, 1e-5
     upper = scipy.stats.t.cdf(x, nu + step)
