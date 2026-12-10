@@ -36,10 +36,12 @@ from typing import TypeVar
 import jax.numpy as jnp
 import numpy as np
 import pytest
+import scipy.optimize
+import scipy.special
 import scipy.stats
 
 from copulax._src._distributions import Univariate
-from copulax.univariate import student_t
+from copulax.univariate import gamma, gig, skewed_t, student_t
 
 _Test = TypeVar("_Test", bound=Callable[..., object])
 
@@ -745,4 +747,179 @@ def test_d_4a_1a_quantile_off_unit_scale(nu, mu, sigma, q):
         expected,
         rtol=1e-3,
         err_msg=f"default ppf of t({nu}, {mu}, {sigma}) at q = {q}",
+    )
+
+
+def _gamma_mle(x: np.ndarray) -> tuple[float, float]:
+    """Return the maximum likelihood estimate of a gamma sample, as (shape, rate).
+
+    With the rate profiled out, the shape α solves the score equation
+    log α − ψ(α) = log x̄ − mean(log x), whose left side decreases from +∞ to 0; the
+    rate is then α / x̄.
+
+    Parameters
+    ----------
+    x : numpy.ndarray
+        A sample of positive values.
+
+    Returns
+    -------
+    tuple of float
+        The shape and the rate.
+    """
+    target = np.log(np.mean(x)) - np.mean(np.log(x))
+    shape = scipy.optimize.brentq(
+        lambda a: np.log(a) - scipy.special.digamma(a) - target,
+        1e-6,
+        1e6,
+        xtol=1e-14,
+        rtol=1e-15,
+    )
+    return shape, shape / np.mean(x)
+
+
+@known_defect("D-4a-10a")
+def test_d_4a_10a_gamma_fit_scaled_data():
+    """The gamma fit of a sample scaled by 100.
+
+    D-4a-10a: ``gamma.fit`` returns its starting values (the method-of-moments
+    estimate) when the data are scaled by 100. The correct value follows from the
+    exact map of the maximum likelihood estimate under x → s·x: the shape is
+    unchanged and the rate is divided by s. The expected values are therefore the
+    maximum likelihood estimate of the unscaled sample (5,000 draws of a gamma law
+    of shape 3 and rate 2), solved from its score equation, with the rate divided
+    by 100. Relative tolerance 1e-3: the library's fit of the unscaled sample is
+    within 3e-5 of that estimate, and the starting values it returns at scale 100
+    are 1.3e-2 away from it.
+    """
+    rng = np.random.default_rng(2)
+    x = scipy.stats.gamma.rvs(3.0, scale=0.5, size=5000, random_state=rng)
+    shape, rate = _gamma_mle(x)
+    fitted = gamma.fit(jnp.asarray(100.0 * x)).params
+    observed = np.array([float(fitted["alpha"]), float(fitted["beta"])])
+    np.testing.assert_allclose(
+        observed,
+        np.array([shape, rate / 100.0]),
+        rtol=1e-3,
+        err_msg="gamma fit of the sample scaled by 100, as (shape, rate)",
+    )
+
+
+@known_defect("D-4a-10b")
+def test_d_4a_10b_gig_fit_scaled_data():
+    """The GIG fit of a sample scaled by 1000, against the fit of the sample itself.
+
+    D-4a-10b: ``gig.fit`` returns its starting values when the data are scaled by
+    1000. The correct value is the exact map of the fit under x → s·x: λ is
+    unchanged, χ is multiplied by s and ψ is divided by s, so (λ, χ/s, ψ·s) of the
+    fit of the scaled sample equals (λ, χ, ψ) of the fit of the sample itself
+    (5,000 draws of GIG(λ = −0.5, χ = 1, ψ = 1)). The reference is that fit and not
+    the maximum likelihood estimate, because the default fit falls short of the
+    maximum at scale 1 as well, which is D-4b-9c. Tolerance 1e-2, relative and
+    absolute (λ is near 0): the map is exact, the margin allows for an optimiser
+    that stops at slightly different points on the two scales, and the starting
+    values returned today differ from the reference by more than 0.4 in every
+    coordinate.
+    """
+    rng = np.random.default_rng(4)
+    x = scipy.stats.geninvgauss.rvs(-0.5, 1.0, scale=1.0, size=5000, random_state=rng)
+    base = gig.fit(jnp.asarray(x)).params
+    scaled = gig.fit(jnp.asarray(1000.0 * x)).params
+    observed = np.array(
+        [
+            float(scaled["lamb"]),
+            float(scaled["chi"]) / 1000.0,
+            float(scaled["psi"]) * 1000.0,
+        ]
+    )
+    expected = np.array([float(base["lamb"]), float(base["chi"]), float(base["psi"])])
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-2,
+        atol=1e-2,
+        err_msg=(
+            "(λ, χ/1000, ψ·1000) of the GIG fit of the sample scaled by 1000, "
+            "against (λ, χ, ψ) of the fit of the sample"
+        ),
+    )
+
+
+def _skewed_t_logpdf(
+    x: np.ndarray, nu: float, mu: float, sigma: float, gamma: float
+) -> np.ndarray:
+    """Return the skewed-t log-density in closed form, computed with NumPy and scipy.
+
+    The law is the normal mean-variance mixture X = μ + Wγ + √W σZ with W inverse
+    gamma (ν/2, ν/2), whose density is (McNeil, Frey and Embrechts, 2005, eq. 3.32,
+    with d = 1, s = (ν + 1)/2, z = (x − μ)/σ and a = |γ|/σ · √(ν + z²))
+
+        f(x) = t_ν(z)/σ · a^s K_s(a) / (2^(s − 1) Γ(s)) · exp(zγ/σ),
+
+    where t_ν is the Student-t density. The middle factor is 1 at a = 0, so γ = 0
+    gives the Student-t law. Where ``scipy.special.kve`` overflows, which happens only
+    when a² is negligible against s, the factor is 1 to working precision and is
+    taken as 1.
+
+    Parameters
+    ----------
+    x : numpy.ndarray
+        The points.
+    nu, mu, sigma, gamma : float
+        The parameters, as the library names them.
+
+    Returns
+    -------
+    numpy.ndarray
+        The log-density at each point.
+    """
+    z = (np.asarray(x, dtype=float) - mu) / sigma
+    s = 0.5 * (nu + 1.0)
+    log_t = (
+        scipy.special.gammaln(s)
+        - scipy.special.gammaln(0.5 * nu)
+        - 0.5 * np.log(np.pi * nu)
+        - np.log(sigma)
+        - s * np.log1p(z * z / nu)
+    )
+    a = abs(gamma) / sigma * np.sqrt(nu + z * z)
+    with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
+        log_factor = (
+            s * np.log(a)
+            + np.log(scipy.special.kve(s, a))
+            - a
+            - (s - 1.0) * np.log(2.0)
+            - scipy.special.gammaln(s)
+        )
+    log_factor = np.where(np.isfinite(log_factor), log_factor, 0.0)
+    return log_t + log_factor + z * gamma / sigma
+
+
+@known_defect("D-4a-11")
+def test_d_4a_11_skewed_t_symmetric_data():
+    """The default skewed-t fit of an exactly symmetric sample.
+
+    D-4a-11: on a sample that is exactly symmetric about 0 (1,500 draws of a t law
+    with 5 degrees of freedom and their negatives), the default fit (``em``)
+    returns ν ≈ 1e7 and σ ≈ 1.3e-4, a degenerate law. The correct fit is the
+    Student-t maximum likelihood estimate of the same data: γ̂ = 0 by symmetry,
+    and the skewed-t law with γ = 0 is the Student-t law. The maximum comes from
+    ``scipy.stats.t.fit`` (ν 4.26, σ 0.976; a second optimiser raises its
+    log-likelihood by 4e-9), and the fit is scored with the closed-form skewed-t
+    log-density. Tolerance 0.01 log-likelihood units: a fit that close to the
+    maximum is equal to it for every statistical purpose. A fit that avoids the
+    collapse must also reach the maximum, which the default fit does not always do
+    within its iteration budget (D-4b-9b).
+    """
+    rng = np.random.default_rng(5)
+    half = scipy.stats.t.rvs(5.0, size=1500, random_state=rng)
+    x = np.concatenate([half, -half])
+    nu, mu, sigma = scipy.stats.t.fit(x, 5.0, loc=0.0, scale=1.0)
+    maximum = float(np.sum(scipy.stats.t.logpdf(x, nu, loc=mu, scale=sigma)))
+    assert np.isfinite(maximum)
+    fitted = {k: float(v) for k, v in skewed_t.fit(jnp.asarray(x)).params.items()}
+    loglik = float(np.sum(_skewed_t_logpdf(x, **fitted)))
+    assert loglik >= maximum - 0.01, (
+        f"default skewed-t fit {fitted} has log-likelihood {loglik!r}; the "
+        f"Student-t maximum is {maximum!r} at ν {nu!r}, σ {sigma!r}"
     )
