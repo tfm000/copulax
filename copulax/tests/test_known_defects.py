@@ -62,8 +62,8 @@ KNOWN_DEFECTS: dict[str, str] = {
         "A q outside [1e-5, 1−1e-5] silently returns the 1e-5 or 1−1e-5 quantile."
     ),
     "D-4a-14b": (
-        "default `ppf` (interpolation) of the numerical families: The same clamp on "
-        "the default path; removing it exposes a wrong tail interpolant."
+        "default `ppf` (interpolation) of the numerical families: The clamp of "
+        "D-4a-14a on the default path; removing it exposes a wrong tail interpolant."
     ),
     "D-4a-16a": "`wald.rvs` in float32: Returns zeros and negatives.",
     "D-4a-16b": (
@@ -303,8 +303,8 @@ KNOWN_DEFECTS: dict[str, str] = {
         "the other."
     ),
     "D-4b-6b": (
-        '`ArmaGarch.forecast` "variance", analytical vs simulation: The same split in '
-        "the joint model."
+        '`ArmaGarch.forecast` "variance", analytical vs simulation: The split of '
+        "D-4b-6a in the joint model."
     ),
     "D-4b-7": (
         "save/load of fitted time-series models: Save/load drops the convergence "
@@ -358,8 +358,8 @@ NO_TEST: dict[str, str] = {
     ),
     "B7-2": (
         '`skewed_t_copula.fit_copula(method="mle")` (fixed-x): Drops the '
-        "quantile-transport term and misses the maximum (fixed-x curvature d·I₁−I_d = "
-        "+0.000410 at ν=6, d=2). Not tested: " + _REPLACED_FIT_METHODS
+        "quantile-transport term and misses the maximum. Not tested: "
+        + _REPLACED_FIT_METHODS
     ),
     "B7-3": (
         '`skewed_t_copula.fit_copula(method="ecme_outer_gamma")`: The fit collapses to '
