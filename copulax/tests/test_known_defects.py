@@ -3467,3 +3467,42 @@ def test_a3_2_t_copula_nu_gradient():
         f"ν-gradient of the Student-t copula log-likelihood at ν = {nu}: "
         f"{observed:.6f}, where ℓ′(ν) is {expected:.6f}"
     )
+
+
+@known_defect("B2-8")
+@pytest.mark.heavy
+@pytest.mark.parametrize("data", ["t-copula", "clayton"])
+def test_b2_8_amh_fit_out_of_range(data):
+    """The AMH copula's fit on data beyond its range of dependence.
+
+    B2-8: ``amh_copula.fit_copula`` inverts Kendall's τ by Brent's method, on
+    [0.01, 0.99] when τ ≥ 0. The AMH copula's τ(θ) = 1 − 2[θ + (1 − θ)² ln(1 − θ)]/(3θ²)
+    stays below 1/3 on its parameter space [−1, 1), so on data with a larger sample
+    τ the equation has no root, and the fit returns a finite θ above 1, with no
+    warning. The correct result is a θ in [−1, 1), or a value that is not finite,
+    the library's signal of a failed fit. The cases: the data of the status audit of
+    December 2026, 2,000 pseudo-observations of the Student-t copula with ν = 4 and
+    correlation 0.5 (:func:`_t_copula_pseudo_observations`, key 2), whose sample τ is
+    0.3388 and where the fit returns 1.0090; and 2,000 draws of the Clayton copula at
+    θ = 4, whose τ is 2/3 (``clayton_copula.copula_rvs``, key 11), with sample τ
+    0.6642, where the fit returns 1.5308. On 500 of the Student-t copula's
+    pseudo-observations the sample τ is 0.3108, below 1/3, and the fit returns a θ
+    inside the space.
+    """
+    if data == "t-copula":
+        u = _t_copula_pseudo_observations(4.0, _RHO_HALF, 2000, 2)
+    else:
+        params = {"copula": {"theta": jnp.asarray(4.0)}}
+        u = np.asarray(
+            clayton_copula.copula_rvs(
+                size=2000, params=params, key=jax.random.PRNGKey(11), dim=2
+            )
+        )
+    tau = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
+    _require(tau > 1.0 / 3.0, f"the sample τ {tau:.4f}, which the AMH copula reaches")
+    fitted = amh_copula.fit_copula(jnp.asarray(u))["copula"]
+    theta = float(np.ravel(np.asarray(fitted["theta"]))[0])
+    assert not np.isfinite(theta) or -1.0 <= theta < 1.0, (
+        f"AMH fit on data with sample τ {tau:.4f}: θ {theta:.4f}, outside the "
+        "parameter space [−1, 1)"
+    )
