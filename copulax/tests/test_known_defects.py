@@ -3506,3 +3506,108 @@ def test_b2_8_amh_fit_out_of_range(data):
         f"AMH fit on data with sample τ {tau:.4f}: θ {theta:.4f}, outside the "
         "parameter space [−1, 1)"
     )
+
+
+def _joe_logpdf(u: np.ndarray, v: np.ndarray, theta: float) -> np.ndarray:
+    """Return the log-density of the Joe copula, computed without cancellation.
+
+    With A = (1 − u)^θ, B = (1 − v)^θ and S = A + B − AB, the Joe copula (Nelsen
+    2006, section 4.2) is C(u, v) = 1 − S^(1/θ), and its mixed derivative is
+
+        c(u, v) = (1 − u)^(θ−1) (1 − v)^(θ−1) S^(1/θ − 2) (θ − 1 + S).
+
+    Near (0, 0), S = 1 − (1 − A)(1 − B) is within θ²uv of 1, so ln S is taken as
+    log1p(−(1 − A)(1 − B)), with 1 − A = −expm1(θ·log1p(−u)) and likewise for B,
+    and no digit is lost.
+
+    Parameters
+    ----------
+    u, v : numpy.ndarray
+        The coordinates, in (0, 1).
+    theta : float
+        The Joe parameter, at least 1.
+
+    Returns
+    -------
+    numpy.ndarray
+        ln c(u, v) at each pair.
+    """
+    log_s = np.log1p(-np.expm1(theta * np.log1p(-u)) * np.expm1(theta * np.log1p(-v)))
+    return (
+        (theta - 1.0) * (np.log1p(-u) + np.log1p(-v))
+        + (1.0 / theta - 2.0) * log_s
+        + np.log(theta - 1.0 + np.exp(log_s))
+    )
+
+
+@known_defect("B2-9")
+@pytest.mark.parametrize(
+    "point", [(1e-10, 1e-10), (1e-6, 1e-6)], ids=["u1e-10", "u1e-6"]
+)
+def test_b2_9_joe_density_lower_tail(point):
+    """The Joe copula's log-density deep in the lower tail.
+
+    B2-9: ``joe_copula.copula_logpdf`` loses its digits near (0, 0) and returns an
+    infinite value at (1e-10, 1e-10). The correct value is the closed form of
+    :func:`_joe_logpdf`, which agrees with 80-digit decimal arithmetic at both
+    points; it tends to ln 2 at (0, 0) for θ = 2, and the tolerance is 1e-9 on the
+    log-density. At θ = 2 the library gives −inf at (1e-10, 1e-10), where the closed
+    form is 0.6931471804 (ln 2 − 2.0e-10), and 0.6931518143 at (1e-6, 1e-6), where
+    it is 0.6931451806, an error of 6.6e-6. The status audit of December 2026
+    records the first value as −inf and reports it as +inf. At (1e-3, 1e-3) the
+    library's error is 4e-12.
+    """
+    theta = 2.0
+    u = np.array([point])
+    expected = _joe_logpdf(u[:, 0], u[:, 1], theta)
+    _require_finite(expected, "the closed form")
+    params = {"copula": {"theta": jnp.asarray(theta)}}
+    observed = np.ravel(
+        np.asarray(joe_copula.copula_logpdf(jnp.asarray(u), params=params))
+    )
+    assert np.all(np.abs(observed - expected) <= 1e-9), (
+        f"Joe copula_logpdf at θ = {theta}, u = {point}: {float(observed[0])!r}, "
+        f"where the closed form is {expected[0]:.10f}"
+    )
+
+
+@known_defect("B2-10")
+@pytest.mark.parametrize(
+    ("copula", "theta"),
+    [
+        pytest.param(frank_copula, 5.0, id="frank"),
+        pytest.param(amh_copula, 0.5, id="amh"),
+    ],
+)
+def test_b2_10_density_zero_coordinate(copula, theta):
+    """The Frank and AMH log-densities where a coordinate is exactly 0.
+
+    B2-10: ``copula_logpdf`` of the Frank and the AMH copula returns NaN when a
+    coordinate is exactly 0, where both densities are finite. The correct values
+    come from setting u = 0 in the densities. For the Frank copula,
+    c(u, v) = θ(1 − e^{−θ})e^{−θ(u+v)}/(e^{−θu} + e^{−θv} − e^{−θ(u+v)} − e^{−θ})²
+    (:func:`_frank_log_bracket`), and at u = 0 the bracket is 1 − e^{−θ}, so
+    c(0, v) = θe^{−θv}/(1 − e^{−θ}). For the AMH copula, C(u, v) = uv/D with
+    D = 1 − θ(1 − u)(1 − v); its mixed derivative is
+    c(u, v) = [(1 − θ + 2θv)D − 2θ(1 − u)v(1 − θ(1 − v))]/D³, and at u = 0, where
+    D = 1 − θ(1 − v), the numerator is (1 − θ)D, so c(0, v) = (1 − θ)/[1 − θ(1 − v)]².
+    Both copulas are symmetric, so c(v, 0) = c(0, v). The rows are (0, 0.5),
+    (0.5, 0) and (0, 0), at θ = 5 for the Frank copula, where ln c is −0.883801,
+    −0.883801 and 1.616199, and at θ = 0.5 for the AMH copula, where it is
+    −0.117783, −0.117783 and ln 2 = 0.693147. Today the library returns NaN at all
+    six, and at u = 1e-12 in place of 0 it agrees with the full densities to 1e-14.
+    The tolerance is 1e-9 on the log-density.
+    """
+    u = np.array([[0.0, 0.5], [0.5, 0.0], [0.0, 0.0]])
+    other = u.max(axis=1)
+    if copula is frank_copula:
+        expected = np.log(theta) - theta * other - np.log1p(-np.exp(-theta))
+    else:
+        expected = np.log1p(-theta) - 2.0 * np.log1p(-theta * (1.0 - other))
+    _require_finite(expected, "the closed form")
+    params = {"copula": {"theta": jnp.asarray(theta)}}
+    observed = np.ravel(np.asarray(copula.copula_logpdf(jnp.asarray(u), params=params)))
+    assert np.all(np.abs(observed - expected) <= 1e-9), (
+        f"{copula.name} copula_logpdf at θ = {theta} at (0, 0.5), (0.5, 0) and "
+        f"(0, 0): {observed}, where the closed form is {expected}"
+    )
