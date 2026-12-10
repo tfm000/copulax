@@ -734,6 +734,30 @@ def _require(condition: bool, message: str) -> None:
         raise RuntimeError(message)
 
 
+def _require_finite(reference: float | np.ndarray, name: str) -> None:
+    """Raise ``RuntimeError`` unless every value of a reference is finite.
+
+    Every reference value that enters an assertion of this group passes through
+    here first. A NaN reference makes ``numpy.testing.assert_allclose`` and the
+    comparisons fail with ``AssertionError``, which the mark would take for the
+    defect; through :func:`_require` it is a real failure instead.
+
+    Parameters
+    ----------
+    reference : float or numpy.ndarray
+        The reference value or values.
+    name : str
+        What the reference is, for the message.
+
+    Raises
+    ------
+    RuntimeError
+        If a value of ``reference`` is NaN or infinite.
+    """
+    finite = bool(np.all(np.isfinite(reference)))
+    _require(finite, f"{name} is not finite: {reference!r}")
+
+
 def _default_path_quantile(dist: Univariate, q: float, params: dict) -> float:
     """Return the quantile of the default ``ppf`` path at one probability.
 
@@ -782,6 +806,7 @@ def test_d_4a_1a_quantile_off_unit_scale(nu, mu, sigma, q):
     """
     params = {"nu": nu, "mu": mu, "sigma": sigma}
     expected = scipy.stats.t.ppf(q, nu, loc=mu, scale=sigma)
+    _require_finite(expected, "scipy's quantile")
     observed = _default_path_quantile(student_t, q, params)
     np.testing.assert_allclose(
         observed,
@@ -837,11 +862,13 @@ def test_d_4a_10a_gamma_fit_scaled_data():
     rng = np.random.default_rng(2)
     x = scipy.stats.gamma.rvs(3.0, scale=0.5, size=5000, random_state=rng)
     shape, rate = _gamma_mle(x)
+    expected = np.array([shape, rate / 100.0])
+    _require_finite(expected, "the maximum likelihood estimate")
     fitted = gamma.fit(jnp.asarray(100.0 * x)).params
     observed = np.array([float(fitted["alpha"]), float(fitted["beta"])])
     np.testing.assert_allclose(
         observed,
-        np.array([shape, rate / 100.0]),
+        expected,
         rtol=1e-3,
         err_msg="gamma fit of the sample scaled by 100, as (shape, rate)",
     )
@@ -891,6 +918,7 @@ def test_d_4a_10b_gig_fit_scaled_data():
         ]
     )
     expected = np.array([base["lamb"], base["chi"], base["psi"]])
+    _require_finite(expected, "the reference fit")
     np.testing.assert_allclose(
         observed,
         expected,
@@ -980,7 +1008,7 @@ def test_d_4a_11_skewed_t_symmetric_data():
     x = np.concatenate([half, -half])
     nu, mu, sigma = (float(v) for v in scipy.stats.t.fit(x, 5.0, loc=0.0, scale=1.0))
     maximum = float(np.sum(scipy.stats.t.logpdf(x, nu, loc=mu, scale=sigma)))
-    _require(np.isfinite(maximum), f"the Student-t maximum {maximum!r} is not finite")
+    _require_finite(maximum, "the Student-t maximum")
     fitted = {k: float(v) for k, v in skewed_t.fit(jnp.asarray(x)).params.items()}
     loglik = float(np.sum(_skewed_t_logpdf(x, **fitted)))
     assert loglik >= maximum - 0.01, (
@@ -1016,6 +1044,7 @@ def test_d_4a_12a_logpdf_nu_derivative():
         - np.log1p(x * x / nu)
         + (nu + 1.0) * x * x / (nu * (nu + x * x))
     )
+    _require_finite(expected, "the closed form")
 
     def summed_logpdf(n):
         params = {"nu": n, "mu": 0.0, "sigma": 1.0, "gamma": 0.0}
@@ -1048,6 +1077,7 @@ def test_d_4a_12b_cdf_nu_derivative():
     upper = scipy.stats.t.cdf(x, nu + step)
     lower = scipy.stats.t.cdf(x, nu - step)
     expected = (upper - lower) / (2.0 * step)
+    _require_finite(expected, "scipy's finite difference")
 
     def cdf(n):
         params = {"nu": n, "mu": 0.0, "sigma": 1.0, "gamma": 0.0}
@@ -1095,6 +1125,7 @@ def test_d_4a_13_gig_cdf_gradients_float32():
             / (2.0 * step),
         ]
     )
+    _require_finite(expected, "scipy's finite differences")
 
     def cdf(lamb_, chi_):
         params = {"lamb": lamb_, "chi": chi_, "psi": jnp.asarray(psi)}
@@ -1176,6 +1207,7 @@ def test_d_4a_14a_brent_quantile_beyond_clamp(dist, params, reference, q):
     """
     observed = _brent_quantile(dist, q, params)
     expected = reference.ppf(q)
+    _require_finite(expected, "scipy's quantile")
     np.testing.assert_allclose(
         observed,
         expected,
@@ -1198,6 +1230,7 @@ def test_d_4a_14b_default_quantile_beyond_clamp():
     params = {"nu": 2.5, "mu": 0.0, "sigma": 1.0}
     observed = _default_path_quantile(student_t, 1e-8, params)
     expected = scipy.stats.t.ppf(1e-8, 2.5)
+    _require_finite(expected, "scipy's quantile")
     np.testing.assert_allclose(
         observed,
         expected,
@@ -1257,6 +1290,7 @@ def test_d_4a_16b_agn_skewness_float32():
     w = np.exp(kappa * kappa)
     e = np.expm1(kappa * kappa)
     expected = -np.sign(kappa) * (w + 2.0) * np.sqrt(e)
+    _require_finite(expected, "the closed form")
     observed = float(asym_gen_normal.stats(params=params)["skewness"])
     np.testing.assert_allclose(
         observed,
@@ -1348,7 +1382,7 @@ def test_d_4b_9a_gh_fit_stalls():
     sample = gh.rvs(size=(2000,), params=truth, key=jax.random.PRNGKey(1003))
     x = np.asarray(sample, dtype=float).ravel()
     loglik_truth = float(np.sum(_gh_logpdf(x, **truth)))
-    _require(np.isfinite(loglik_truth), "the log-likelihood of the truth is not finite")
+    _require_finite(loglik_truth, "the log-likelihood of the truth")
     fitted = {k: float(v) for k, v in gh.fit(sample).params.items()}
     loglik_fit = float(np.sum(_gh_logpdf(x, **fitted)))
     assert loglik_fit >= loglik_truth - 0.5, (
@@ -1372,7 +1406,7 @@ def test_d_4b_9b_skewed_t_fit_stalls():
     sample = skewed_t.rvs(size=(2000,), params=truth, key=jax.random.PRNGKey(1003))
     x = np.asarray(sample, dtype=float).ravel()
     loglik_truth = float(np.sum(_skewed_t_logpdf(x, **truth)))
-    _require(np.isfinite(loglik_truth), "the log-likelihood of the truth is not finite")
+    _require_finite(loglik_truth, "the log-likelihood of the truth")
     fitted = {k: float(v) for k, v in skewed_t.fit(sample).params.items()}
     loglik_fit = float(np.sum(_skewed_t_logpdf(x, **fitted)))
     assert loglik_fit >= loglik_truth - 0.5, (
@@ -1396,7 +1430,7 @@ def test_d_4b_9c_gig_fit_stalls():
     sample = gig.rvs(size=(2000,), params=truth, key=jax.random.PRNGKey(1008))
     x = np.asarray(sample, dtype=float).ravel()
     loglik_truth = float(np.sum(_gig_logpdf(x, **truth)))
-    _require(np.isfinite(loglik_truth), "the log-likelihood of the truth is not finite")
+    _require_finite(loglik_truth, "the log-likelihood of the truth")
     fitted = {k: float(v) for k, v in gig.fit(sample).params.items()}
     loglik_fit = float(np.sum(_gig_logpdf(x, **fitted)))
     assert loglik_fit >= loglik_truth - 0.5, (
@@ -1441,7 +1475,7 @@ def test_d_4b_10_student_t_default_fit(key, outlier):
     reference = scipy.stats.t.fit(x, 4.0, loc=float(np.median(x)), scale=1.0)
     nu, loc, scale = (float(v) for v in reference)
     maximum = float(np.sum(scipy.stats.t.logpdf(x, nu, loc=loc, scale=scale)))
-    _require(np.isfinite(maximum), f"the Student-t maximum {maximum!r} is not finite")
+    _require_finite(maximum, "the Student-t maximum")
     fitted = {k: float(v) for k, v in student_t.fit(sample).params.items()}
     loglik = float(
         np.sum(
@@ -1594,8 +1628,7 @@ def test_b2_1_default_quantile_tails():
     }
     failures = []
     for name, (dist, params, expected) in cases.items():
-        finite = bool(np.all(np.isfinite(expected)))
-        _require(finite, f"a {name} reference is not finite")
+        _require_finite(expected, f"the {name} references")
         observed = np.asarray(dist.ppf(jnp.asarray(q), params=params), dtype=float)
         error = np.abs(observed.ravel() / expected - 1.0)
         rows = zip(
@@ -1679,7 +1712,7 @@ def test_b2_2_quantile_beyond_solver_reach(dist, params, reference, q):
     """
     observed = _brent_quantile(dist, q, params)
     expected = float(reference.ppf(q))
-    _require(np.isfinite(expected), f"scipy's quantile {expected!r} is not finite")
+    _require_finite(expected, "scipy's quantile")
     assert np.isnan(observed) or abs(observed / expected - 1.0) <= 1e-6, (
         f"ppf(brent=True) of {dist.name} {params} at q = {q!r}: observed "
         f"{observed!r}, neither NaN nor within 1e-6 of {expected!r}"
@@ -1704,6 +1737,7 @@ def test_b2_3_skewed_t_upper_tail_cdf():
     params = {"nu": 4.5, "mu": 0.0, "sigma": 1.0, "gamma": 1.0}
     points = [248.03844829747283, 689.4321482190837, 5335.129791950865]
     q = np.array([1.0 - 1e-5, 1.0 - 1e-6, 1.0 - 1e-8])
+    _require_finite(q, "the probabilities of the quantiles")
     observed = np.array(
         [
             float(jnp.ravel(skewed_t.cdf(jnp.asarray([x]), params=params))[0])
@@ -1735,6 +1769,7 @@ def test_b2_4_gamma_lower_tail_quantile():
     params = {"alpha": 1.0, "beta": 1.0}
     observed = np.asarray(gamma.ppf(jnp.asarray(q), params=params), dtype=float)
     expected = scipy.stats.gamma.ppf(q, 1.0, scale=1.0)
+    _require_finite(expected, "scipy's quantiles")
     np.testing.assert_allclose(
         observed.ravel(),
         expected,
@@ -1756,6 +1791,7 @@ def test_b2_5_inverse_gamma_lower_tail_quantile():
     params = {"alpha": 1.0, "beta": 1.0}
     observed = np.asarray(ig.ppf(jnp.asarray(q), params=params), dtype=float)
     expected = scipy.stats.invgamma.ppf(q, 1.0, scale=1.0)
+    _require_finite(expected, "scipy's quantiles")
     np.testing.assert_allclose(
         observed.ravel(),
         expected,
@@ -1777,7 +1813,7 @@ def test_b2_6_gen_normal_tail_quantile():
     params = {"mu": 0.0, "alpha": 1.0, "beta": 2.0}
     observed = np.asarray(gen_normal.ppf(jnp.asarray(q), params=params), dtype=float)
     expected = scipy.stats.gennorm.ppf(q, 2.0, loc=0.0, scale=1.0)
-    _require(bool(np.all(np.isfinite(expected))), "scipy's quantiles are not finite")
+    _require_finite(expected, "scipy's quantiles")
     np.testing.assert_allclose(
         observed.ravel(),
         expected,
@@ -1827,7 +1863,7 @@ def test_b2_7_gen_normal_median_gradient(brent, variable):
         "alpha": 0.0,
         "beta": 0.0,
     }[variable]
-    _require(np.isfinite(expected), f"the reference {expected!r} is not finite")
+    _require_finite(expected, "the closed form")
     symbol = {"q": "q", "mu": "μ", "alpha": "α", "beta": "β"}[variable]
     path = "Brent" if brent else "default"
     message = f"∂x/∂{symbol} of gen_normal.ppf at q = 0.5 on the {path} path"
@@ -1904,7 +1940,9 @@ def test_b3_2_gig_logpdf_x64_after_import():
     result = run_isolated(code, x64=False)
     _require(result["dtype"] == "float64", f"gig.logpdf gave {result['dtype']}")
     x = np.asarray(result["x"])
-    error = np.max(np.abs(np.asarray(result["values"]) - _gig_logpdf(x, 1.0, 2.0, 3.0)))
+    expected = _gig_logpdf(x, 1.0, 2.0, 3.0)
+    _require_finite(expected, "scipy's log-density")
+    error = np.max(np.abs(np.asarray(result["values"]) - expected))
     assert error <= 1e-12, (
         f"gig.logpdf with 64-bit mode enabled after import is {error:.3e} from "
         "scipy's log-density"
@@ -1931,7 +1969,9 @@ def test_b3_3_gig_cdf_x64_after_import():
     _require(result["dtype"] == "float64", f"gig.cdf gave {result['dtype']}")
     x = np.asarray(result["x"])
     law = scipy.stats.geninvgauss(1.0, np.sqrt(2.0 * 3.0), scale=np.sqrt(2.0 / 3.0))
-    error = np.max(np.abs(np.asarray(result["values"]) - law.cdf(x)))
+    expected = law.cdf(x)
+    _require_finite(expected, "scipy's cdf")
+    error = np.max(np.abs(np.asarray(result["values"]) - expected))
     assert error <= 1e-11, (
         f"gig.cdf with 64-bit mode enabled after import is {error:.3e} from scipy's cdf"
     )
@@ -1976,7 +2016,9 @@ result = {
             run["dtype"] == "float64",
             f"skewed_t.cdf with 64-bit mode enabled {name} gave {run['dtype']}",
         )
-    shift = np.max(np.abs(np.asarray(after["values"]) - np.asarray(first["values"])))
+    expected = np.asarray(first["values"])
+    _require_finite(expected, "the values with 64-bit mode enabled first")
+    shift = np.max(np.abs(np.asarray(after["values"]) - expected))
     assert shift <= 1e-12, (
         f"skewed_t.cdf with 64-bit mode enabled after import differs by {shift:.3e} "
         "from the values with 64-bit mode enabled first"
@@ -2024,6 +2066,7 @@ def test_a3_1_student_t_nu_derivative(case):
                 return jnp.sum(student_t.cdf(jnp.asarray([1.5]), params=params))
 
     expected = (upper - lower) / (2.0 * step)
+    _require_finite(expected, "scipy's finite difference")
     observed = float(jax.grad(value)(jnp.asarray(nu)))
     np.testing.assert_allclose(
         observed, expected, rtol=1e-6, err_msg=f"∂/∂ν of {case} at ν = 2.5"
@@ -2061,6 +2104,7 @@ result = {
     result = run_isolated(code, x64=False)
     _require(result["dtype"] == "float64", f"log_kv gave {result['dtype']}")
     expected = np.log(scipy.special.kv(0.7, np.asarray(result["z"])))
+    _require_finite(expected, "scipy's log K")
     error = np.max(np.abs(np.asarray(result["values"]) / expected - 1.0))
     assert error <= 1e-12, (
         f"log_kv with 64-bit mode enabled after import has relative error "
@@ -2088,6 +2132,7 @@ def test_b7_4_log_kv_order_derivative(order):
 
     observed = float(jax.grad(shifted_log_kv)(jnp.asarray(order)))
     expected = scipy.special.digamma(order) + np.log(2.0)
+    _require_finite(expected, "ψ(s) + log 2")
     np.testing.assert_allclose(
         observed,
         expected,
