@@ -43,6 +43,18 @@ import scipy.special
 import scipy.stats
 
 from copulax._src._distributions import Univariate
+from copulax.copulas import (
+    amh_copula,
+    clayton_copula,
+    frank_copula,
+    gaussian_copula,
+    gh_copula,
+    gumbel_copula,
+    independence_copula,
+    joe_copula,
+    skewed_t_copula,
+    student_t_copula,
+)
 from copulax.special import log_kv, stdtr
 from copulax.tests._isolated import run_isolated
 from copulax.univariate import (
@@ -2139,4 +2151,106 @@ def test_b7_4_log_kv_order_derivative(order):
         rtol=0,
         atol=1e-6,
         err_msg=f"d/ds[log K_s(1e-12) + s log 1e-12] at s = {order}",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Copulas
+# ---------------------------------------------------------------------------
+
+# A bivariate correlation matrix with off-diagonal 0.5.
+_RHO_HALF = [[1.0, 0.5], [0.5, 1.0]]
+
+# The level of the Kolmogorov-Smirnov tests of this group: 2Φ(−4), the probability
+# that a normal statistic falls more than four standard errors from its mean.
+_KS_LEVEL = float(2.0 * scipy.stats.norm.sf(4.0))
+
+
+@known_defect("D-4a-1b")
+@pytest.mark.parametrize(
+    ("copula", "copula_params"),
+    [
+        pytest.param(
+            gaussian_copula,
+            {"mu": [[0.0], [0.0]], "sigma": _RHO_HALF},
+            id="gaussian",
+        ),
+        pytest.param(
+            student_t_copula,
+            {"nu": 4.0, "mu": [[0.0], [0.0]], "sigma": _RHO_HALF},
+            id="student-t",
+        ),
+        pytest.param(
+            gh_copula,
+            {
+                "lamb": -0.5,
+                "chi": 2.0,
+                "psi": 1.5,
+                "mu": [[0.0], [0.0]],
+                "gamma": [[0.5], [-0.3]],
+                "sigma": _RHO_HALF,
+            },
+            id="gh",
+        ),
+        pytest.param(
+            skewed_t_copula,
+            {
+                "nu": 6.0,
+                "mu": [[0.0], [0.0]],
+                "gamma": [[0.7], [-0.4]],
+                "sigma": _RHO_HALF,
+            },
+            id="skewed-t",
+        ),
+        pytest.param(clayton_copula, {"theta": 2.0}, id="clayton"),
+        pytest.param(frank_copula, {"theta": 2.0}, id="frank"),
+        pytest.param(gumbel_copula, {"theta": 2.0}, id="gumbel"),
+        pytest.param(joe_copula, {"theta": 2.0}, id="joe"),
+        pytest.param(amh_copula, {"theta": 0.5}, id="amh"),
+        pytest.param(independence_copula, {}, id="independence"),
+    ],
+)
+def test_d_4a_1b_joint_draws_margins(copula, copula_params):
+    """The margins of joint draws, with Student-t margins at return scale.
+
+    D-4a-1b: ``rvs`` maps the copula's uniform draws to the margins through the
+    default quantile (``brent=False``, 100 nodes), so the margins inherit the error
+    of D-4a-1a away from location 0 and scale 1. The correct behaviour is that every
+    margin follows its law, whatever the copula, which is what makes it a copula
+    model: here t(ν = 4, μ = 0.0005, σ = 0.01) on both margins, whose 99% quantile
+    is 0.0379695 (``scipy.stats.t.ppf``) where the default quantile returns 0.0464.
+    Each case draws 2,000 points with key 1 and tests each margin against that law
+    with ``scipy.stats.kstest``. The level is 2Φ(−4) = 6.3e-5, the false-alarm
+    probability of a four-standard-error tolerance, which bounds D near 0.051 at
+    this size. Today D (first margin, second margin) is 0.113, 0.101 for the
+    Gaussian copula; 0.090, 0.108 for the Student-t; 0.105, 0.109 for the GH;
+    0.095, 0.107 for the skewed-t; 0.101, 0.088 for Clayton; 0.118, 0.086 for Frank;
+    0.090, 0.083 for Gumbel; 0.106, 0.099 for Joe; 0.098, 0.091 for AMH; and
+    0.113, 0.090 for the independence copula, every p-value below 3e-12. The same
+    draws taken with ``brent=True`` give D at most 0.031 and p-values of at least
+    0.047 in every case. Each copula's parameters keep its own sampler where it is
+    correct, so that only the margins are under test: Frank at θ = 2 (D-4a-4a is at
+    large θ and D-4a-4b at θ < 0) and AMH at θ = 0.5 (D-4b-1 is at θ < 0). The
+    draws are clipped to [1e-4, 1 − 1e-4] before the margins are applied (D-4a-7b),
+    which moves D by at most 1e-4.
+    """
+    marginal = {
+        "nu": jnp.asarray(4.0),
+        "mu": jnp.asarray(5e-4),
+        "sigma": jnp.asarray(0.01),
+    }
+    params = {
+        "copula": {k: jnp.asarray(v) for k, v in copula_params.items()},
+        "marginals": ((student_t, marginal), (student_t, marginal)),
+    }
+    x = np.asarray(copula.rvs(size=2000, params=params, key=jax.random.PRNGKey(1)))
+    _require(x.shape == (2000, 2), f"draws of shape {x.shape}")
+    law = scipy.stats.t(4.0, loc=5e-4, scale=0.01)
+    _require_finite(law.cdf(x), "the t cdf at the draws")
+    tests = [scipy.stats.kstest(x[:, j], law.cdf) for j in range(2)]
+    statistics = [round(float(t.statistic), 4) for t in tests]
+    pvalues = [float(t.pvalue) for t in tests]
+    assert min(pvalues) >= _KS_LEVEL, (
+        f"{copula.name}: margins of rvs against t(4, 0.0005, 0.01): D {statistics}, "
+        f"p-values {pvalues}, level {_KS_LEVEL:.2e}"
     )
