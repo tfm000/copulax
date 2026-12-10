@@ -30,6 +30,7 @@ The convention:
 import re
 import textwrap
 from collections.abc import Callable
+from functools import partial
 from itertools import combinations
 from pathlib import Path
 from typing import TypeVar
@@ -2165,51 +2166,54 @@ _RHO_HALF = [[1.0, 0.5], [0.5, 1.0]]
 # that a normal statistic falls more than four standard errors from its mean.
 _KS_LEVEL = float(2.0 * scipy.stats.norm.sf(4.0))
 
+# One parameter set for each of the ten copulas of the library, at d = 2. Each keeps
+# the copula's own sampler where it is correct, so that a test of the joint draws
+# sees only what it tests: Frank at θ = 2 (D-4a-4a is at large θ and D-4a-4b at
+# θ < 0) and AMH at θ = 0.5 (D-4b-1 is at θ < 0).
+_EVERY_COPULA = [
+    pytest.param(
+        gaussian_copula,
+        {"mu": [[0.0], [0.0]], "sigma": _RHO_HALF},
+        id="gaussian",
+    ),
+    pytest.param(
+        student_t_copula,
+        {"nu": 4.0, "mu": [[0.0], [0.0]], "sigma": _RHO_HALF},
+        id="student-t",
+    ),
+    pytest.param(
+        gh_copula,
+        {
+            "lamb": -0.5,
+            "chi": 2.0,
+            "psi": 1.5,
+            "mu": [[0.0], [0.0]],
+            "gamma": [[0.5], [-0.3]],
+            "sigma": _RHO_HALF,
+        },
+        id="gh",
+    ),
+    pytest.param(
+        skewed_t_copula,
+        {
+            "nu": 6.0,
+            "mu": [[0.0], [0.0]],
+            "gamma": [[0.7], [-0.4]],
+            "sigma": _RHO_HALF,
+        },
+        id="skewed-t",
+    ),
+    pytest.param(clayton_copula, {"theta": 2.0}, id="clayton"),
+    pytest.param(frank_copula, {"theta": 2.0}, id="frank"),
+    pytest.param(gumbel_copula, {"theta": 2.0}, id="gumbel"),
+    pytest.param(joe_copula, {"theta": 2.0}, id="joe"),
+    pytest.param(amh_copula, {"theta": 0.5}, id="amh"),
+    pytest.param(independence_copula, {}, id="independence"),
+]
+
 
 @known_defect("D-4a-1b")
-@pytest.mark.parametrize(
-    ("copula", "copula_params"),
-    [
-        pytest.param(
-            gaussian_copula,
-            {"mu": [[0.0], [0.0]], "sigma": _RHO_HALF},
-            id="gaussian",
-        ),
-        pytest.param(
-            student_t_copula,
-            {"nu": 4.0, "mu": [[0.0], [0.0]], "sigma": _RHO_HALF},
-            id="student-t",
-        ),
-        pytest.param(
-            gh_copula,
-            {
-                "lamb": -0.5,
-                "chi": 2.0,
-                "psi": 1.5,
-                "mu": [[0.0], [0.0]],
-                "gamma": [[0.5], [-0.3]],
-                "sigma": _RHO_HALF,
-            },
-            id="gh",
-        ),
-        pytest.param(
-            skewed_t_copula,
-            {
-                "nu": 6.0,
-                "mu": [[0.0], [0.0]],
-                "gamma": [[0.7], [-0.4]],
-                "sigma": _RHO_HALF,
-            },
-            id="skewed-t",
-        ),
-        pytest.param(clayton_copula, {"theta": 2.0}, id="clayton"),
-        pytest.param(frank_copula, {"theta": 2.0}, id="frank"),
-        pytest.param(gumbel_copula, {"theta": 2.0}, id="gumbel"),
-        pytest.param(joe_copula, {"theta": 2.0}, id="joe"),
-        pytest.param(amh_copula, {"theta": 0.5}, id="amh"),
-        pytest.param(independence_copula, {}, id="independence"),
-    ],
-)
+@pytest.mark.parametrize(("copula", "copula_params"), _EVERY_COPULA)
 def test_d_4a_1b_joint_draws_margins(copula, copula_params):
     """The margins of joint draws, with Student-t margins at return scale.
 
@@ -2827,4 +2831,270 @@ def test_d_4a_6a_skewed_t_copula_correlation():
     assert abs(rho - truth) <= 0.1, (
         f"default skewed-t copula fit: ρ {rho:.4f}, {rho - truth:+.4f} from the "
         f"generating ρ {truth}"
+    )
+
+
+# Bivariate correlation matrices with off-diagonal 0.9 and 0.6.
+_RHO_NINE = [[1.0, 0.9], [0.9, 1.0]]
+_RHO_SIX = [[1.0, 0.6], [0.6, 1.0]]
+
+
+def _mvt_gh_logpdf(
+    x: np.ndarray,
+    lamb: float,
+    chi: float,
+    psi: float,
+    sigma: np.ndarray,
+    gamma: np.ndarray,
+) -> np.ndarray:
+    """Return the log-density of the multivariate GH law with location 0.
+
+    In the parametrisation of McNeil, Frey and Embrechts (2005, eq. 3.30), which is
+    the library's, with Q(x) = x'Σ⁻¹x, g = γ'Σ⁻¹γ and r(x) = √((χ + Q(x))(ψ + g)),
+    the density in d dimensions is
+
+        f(x) = c · K_{λ−d/2}(r(x)) · exp(x'Σ⁻¹γ) / r(x)^(d/2 − λ),
+
+        c = (χψ)^(−λ/2) ψ^λ (ψ + g)^(d/2 − λ) / ((2π)^(d/2) |Σ|^(1/2) K_λ(√(χψ))),
+
+    computed here with ``scipy.special.kve``. At d = 1 it is the density of
+    :func:`_gh_logpdf`, SciPy's ``genhyperbolic``.
+
+    Parameters
+    ----------
+    x : numpy.ndarray
+        The points, of shape ``(n, d)``.
+    lamb, chi, psi : float
+        The parameters λ, χ and ψ.
+    sigma : numpy.ndarray
+        The dispersion matrix Σ, of shape ``(d, d)``.
+    gamma : numpy.ndarray
+        The skewness vector γ, of length ``d``.
+
+    Returns
+    -------
+    numpy.ndarray
+        The log-density at each point, of length ``n``.
+    """
+    x = np.atleast_2d(np.asarray(x, dtype=float))
+    d = x.shape[1]
+    sigma = np.asarray(sigma, dtype=float)
+    gamma = np.asarray(gamma, dtype=float).reshape(d)
+    inverse = np.linalg.inv(sigma)
+    _, log_det = np.linalg.slogdet(sigma)
+    q = np.einsum("ni,ij,nj->n", x, inverse, x)
+    g = gamma @ inverse @ gamma
+    r = np.sqrt((chi + q) * (psi + g))
+    omega = np.sqrt(chi * psi)
+    log_c = (
+        -0.5 * lamb * np.log(chi * psi)
+        + lamb * np.log(psi)
+        + (0.5 * d - lamb) * np.log(psi + g)
+        - 0.5 * d * np.log(2.0 * np.pi)
+        - 0.5 * log_det
+        - (np.log(scipy.special.kve(lamb, omega)) - omega)
+    )
+    log_k = np.log(scipy.special.kve(lamb - 0.5 * d, r)) - r
+    return log_c + log_k + x @ inverse @ gamma - (0.5 * d - lamb) * np.log(r)
+
+
+def _tail_clip_setting(name: str) -> tuple:
+    """Return a copula of D-4a-7a with margins of the law it takes its quantiles from.
+
+    With those margins the joint law is the multivariate law the copula is built on,
+    whose log-density is known in closed form, and the margins have SciPy quantiles:
+
+    * ``gaussian``: ρ = 0.9 and N(0, 1) margins; the bivariate normal law.
+    * ``student-t``: ν = 4, ρ = 0.6 and t(4) margins; the bivariate t law.
+    * ``gh``: λ = 0, χ = 1, ψ = 1, γ = 0, ρ = 0.9 and GH margins with those
+      parameters, which are SciPy's ``genhyperbolic`` with p = λ = 0,
+      a = √(χψ) = 1 and b = γ√χ = 0; the bivariate GH law of
+      :func:`_mvt_gh_logpdf`.
+    * ``skewed-t``: ν = 4.5, γ = 0, ρ = 0.9 and skewed-t margins with γ = 0. At
+      γ = 0 the skewed-t law is the Student-t law, so the margins are t(4.5) and the
+      joint law is the bivariate t law with ν = 4.5.
+
+    Parameters
+    ----------
+    name : str
+        The case.
+
+    Returns
+    -------
+    tuple
+        The copula; its parameters, with both margins; the law of the margins, as a
+        frozen SciPy distribution; and the joint log-density, a function of points
+        of shape ``(n, 2)``.
+    """
+    corr = np.array(_RHO_SIX if name == "student-t" else _RHO_NINE)
+    zeros = np.zeros((2, 1))
+    copula: object
+    joint: Callable[[np.ndarray], np.ndarray]
+    if name == "gaussian":
+        copula = gaussian_copula
+        copula_params = {"mu": zeros, "sigma": corr}
+        marginal = (normal, {"mu": 0.0, "sigma": 1.0})
+        margin = scipy.stats.norm()
+        joint = scipy.stats.multivariate_normal(mean=np.zeros(2), cov=corr).logpdf
+    elif name == "student-t":
+        copula = student_t_copula
+        copula_params = {"nu": 4.0, "mu": zeros, "sigma": corr}
+        marginal = (student_t, {"nu": 4.0, "mu": 0.0, "sigma": 1.0})
+        margin = scipy.stats.t(4.0)
+        joint = scipy.stats.multivariate_t(np.zeros(2), corr, df=4.0).logpdf
+    elif name == "gh":
+        copula = gh_copula
+        copula_params = {
+            "lamb": 0.0,
+            "chi": 1.0,
+            "psi": 1.0,
+            "mu": zeros,
+            "gamma": zeros,
+            "sigma": corr,
+        }
+        marginal = (
+            gh,
+            {
+                "lamb": 0.0,
+                "chi": 1.0,
+                "psi": 1.0,
+                "mu": 0.0,
+                "sigma": 1.0,
+                "gamma": 0.0,
+            },
+        )
+        margin = scipy.stats.genhyperbolic(0.0, 1.0, 0.0)
+        joint = partial(
+            _mvt_gh_logpdf, lamb=0.0, chi=1.0, psi=1.0, sigma=corr, gamma=np.zeros(2)
+        )
+    else:
+        copula = skewed_t_copula
+        copula_params = {"nu": 4.5, "mu": zeros, "gamma": zeros, "sigma": corr}
+        marginal = (skewed_t, {"nu": 4.5, "mu": 0.0, "sigma": 1.0, "gamma": 0.0})
+        margin = scipy.stats.t(4.5)
+        joint = scipy.stats.multivariate_t(np.zeros(2), corr, df=4.5).logpdf
+    law = (marginal[0], {k: jnp.asarray(v) for k, v in marginal[1].items()})
+    params = {
+        "copula": {k: jnp.asarray(v) for k, v in copula_params.items()},
+        "marginals": (law, law),
+    }
+    return copula, params, margin, joint
+
+
+@known_defect("D-4a-7a")
+@pytest.mark.parametrize("function", ["copula_logpdf", "logpdf"])
+@pytest.mark.parametrize(
+    ("name", "point"),
+    [
+        pytest.param("gaussian", (1e-6, 0.5), id="gaussian"),
+        pytest.param("student-t", (2e-5, 2e-5), id="student-t"),
+        pytest.param("gh", (2e-5, 0.5), id="gh"),
+        pytest.param("skewed-t", (2e-5, 0.5), id="skewed-t"),
+    ],
+)
+def test_d_4a_7a_copula_tail_density(name, point, function):
+    """The copula density and the joint density in the tails.
+
+    D-4a-7a: the Gaussian, Student-t, GH and skewed-t copulas clip u to
+    [1e-4, 1 − 1e-4] before they take the margins' quantiles, so ``copula_logpdf``,
+    the joint ``logpdf`` built on it and every fit that evaluates it see the density
+    at the clipped point. The correct values are those of the closed forms. Each case
+    (:func:`_tail_clip_setting`) puts on both margins the law the copula takes its
+    quantiles from, so the joint law is the bivariate law the copula is built on, and
+
+        log c(u) = log f(x) − log f₁(x₁) − log f₂(x₂),   xᵢ = Fᵢ⁻¹(uᵢ),
+
+    with f the joint density in closed form and Fᵢ⁻¹ and fᵢ from SciPy.
+    ``copula_logpdf`` is evaluated at u and ``logpdf`` at x, where it is log f(x).
+    Today the library returns the values at the clipped point:
+
+    * Gaussian, u = (1e-6, 0.5): ``copula_logpdf`` −28.6517 where the closed form
+      is −47.3328, and ``logpdf`` at x = (−4.7534, 0) −41.7871 for −60.4682.
+    * Student-t, u = (2e-5, 2e-5): 7.2354 for 8.8329, and at x = (−19.5951,
+      −19.5951) −17.5994 for −16.0019. The status audit of December 2026 reports
+      this copula at (1e-7, 1e-7), where the library gives the same 7.2354 for
+      14.1223; there the margin's own quantile clips its probability at 1e-5
+      (D-4a-14a), so the case is at 2e-5, where only the copula's clip acts.
+    * GH, u = (2e-5, 0.5): −10.7688 for −12.7556, and at x = (−8.6735, 0) −22.3228
+      for −24.3096.
+    * Skewed-t, u = (2e-5, 0.5): −6.0273 for −6.4325, and at x = (−15.8850, 0)
+      −19.0974 for −19.5026.
+
+    Each value of today is the closed form at the clipped point, and where the clip
+    does not bind (u = 1e-4 and 1e-3) the library agrees with these references to
+    1e-14; the tolerance is relative 1e-6. The fits named by the row go through the
+    same clip and are not asserted here: the Gaussian copula's fit does not evaluate
+    the density, the clip does not bind on rank data of fewer than 9,999 points, and
+    the other fits have errors of their own that a test of the fit sees first
+    (D-4a-5b, D-4a-6a, B7-7).
+    """
+    copula, params, margin, joint_logpdf = _tail_clip_setting(name)
+    u = np.array([point])
+    x = margin.ppf(u)
+    _require(
+        bool(np.all(np.abs(margin.cdf(x) / u - 1.0) < 1e-10)),
+        f"SciPy's quantile of the {name} margin at {point}: {x!r}",
+    )
+    if function == "copula_logpdf":
+        expected = np.atleast_1d(joint_logpdf(x)) - margin.logpdf(x).sum(axis=1)
+        observed = copula.copula_logpdf(jnp.asarray(u), params=params)
+    else:
+        expected = np.atleast_1d(joint_logpdf(x))
+        observed = copula.logpdf(jnp.asarray(x), params=params)
+    _require_finite(expected, "the closed form")
+    np.testing.assert_allclose(
+        np.ravel(np.asarray(observed)),
+        expected,
+        rtol=1e-6,
+        err_msg=f"{function} of the {name} copula at u = {point}, x = {x.ravel()}",
+    )
+
+
+@known_defect("D-4a-7b")
+@pytest.mark.parametrize(("copula", "copula_params"), _EVERY_COPULA)
+def test_d_4a_7b_joint_draws_tails(copula, copula_params):
+    """The tails of joint draws.
+
+    D-4a-7b: ``rvs`` clips the copula's draws to [1e-4, 1 − 1e-4] before it applies
+    the margins' quantiles, so every margin of the joint draws is cut at its
+    quantiles at 1e-4 and 1 − 1e-4, and the draws that would fall beyond lie on the
+    cut, as point masses. The correct behaviour is that each margin follows its law
+    into the tails. The margins here are N(0, 1), whose quantile is in closed form,
+    and each case takes 100,000 draws in 50 calls of 2,000 (keys 0 to 49). The number
+    of draws of a margin beyond ±3.719016, its quantiles at 1e-4 and 1 − 1e-4 (SciPy),
+    is then binomial with n = 100,000 and p = 2e-4, of mean 20 and standard deviation
+    4.47 whatever the copula. The test asks for 3 to 37 such draws in each margin,
+    four standard deviations either side, and for no value repeated within a margin,
+    as a continuous law gives with probability 1. Today no draw of any case lies
+    beyond the cut in either margin, and 10 to 28 draws of each margin repeat a value,
+    the draws on the cut. The copula's own draws from the same keys, taken through
+    SciPy's normal quantile without the clip, have 12 to 30 draws beyond the cut in
+    each margin and no repeated value. The calls are of 2,000 draws, the size of
+    D-4a-1b's, because a call of the GH or the skewed-t copula holds about 0.3 GB per
+    1,000 draws in a program compiled for its size, which the process keeps.
+    """
+    params = {
+        "copula": {k: jnp.asarray(v) for k, v in copula_params.items()},
+        "marginals": (
+            (normal, {"mu": jnp.asarray(0.0), "sigma": jnp.asarray(1.0)}),
+            (normal, {"mu": jnp.asarray(0.0), "sigma": jnp.asarray(1.0)}),
+        ),
+    }
+    x = np.concatenate(
+        [
+            np.asarray(copula.rvs(size=2000, params=params, key=jax.random.PRNGKey(k)))
+            for k in range(50)
+        ]
+    )
+    _require(x.shape == (100_000, 2), f"draws of shape {x.shape}")
+    _require_finite(x, "the joint draws")
+    cut = float(scipy.stats.norm.isf(1e-4))
+    _require_finite(cut, "the quantile at 1 − 1e-4")
+    # The draws on the cut lie at the library's own quantile at 1e-4, within 1e-15 of
+    # SciPy's; the factor keeps them out of the count of draws beyond it.
+    beyond = [int(np.sum(np.abs(x[:, j]) > cut * (1.0 + 1e-9))) for j in range(2)]
+    repeated = [int(x.shape[0] - np.unique(x[:, j]).size) for j in range(2)]
+    assert all(3 <= b <= 37 for b in beyond) and repeated == [0, 0], (
+        f"{copula.name}: draws beyond ±{cut:.6f} per margin {beyond} (expected 3 to "
+        f"37 of 100,000), draws on a repeated value per margin {repeated}"
     )
