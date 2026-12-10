@@ -1,8 +1,9 @@
-"""Known defects of the library, with one failing test for each.
+"""Known defects of the library, and a failing test for each one that a test can serve.
 
 The status audit of December 2026 found defects that are fixed during the 4.0.0 work.
-This module is their register inside the test suite: every defect has an identifier,
-one sentence, and exactly one test that asserts the correct behaviour. Such a test
+This module is their register inside the test suite: every defect has an identifier and
+a value that says where the defect is and, in one sentence, what is wrong. A defect that
+a test can serve has exactly one test that asserts the correct behaviour. Such a test
 fails today, so it carries :func:`known_defect`, which marks it as an expected failure.
 
 The convention:
@@ -16,8 +17,8 @@ The convention:
 * No other test module marks expected failures; ``ALLOWED`` lists the exceptions.
 * Every defect the audit registered is a key of exactly one of ``KNOWN_DEFECTS``,
   ``UNDECIDED``, ``NO_TEST`` and ``FIXED``. A defect that no test can serve is in
-  ``NO_TEST`` with the reason, and one whose correct behaviour is still an open
-  question is in ``UNDECIDED`` with the question.
+  ``NO_TEST``, and its value also says why; one whose correct behaviour is still an
+  open question is in ``UNDECIDED``, and its value also asks the question.
 """
 
 import re
@@ -30,192 +31,354 @@ import pytest
 
 _Test = TypeVar("_Test", bound=Callable[..., object])
 
-# id -> one sentence. A defect that has a test in this module.
+# id -> where the defect is, then a colon and one sentence on what is wrong. A defect
+# that has a test in this module.
 KNOWN_DEFECTS: dict[str, str] = {
     # Univariate families and shared numerics
-    "D-4a-1a": "Interpolated quantile is wrong unless location ≈ 0 and scale ≈ 1.",
-    "D-4a-10a": "A fit on data scaled by 100 returns its starting values.",
-    "D-4a-10b": "A fit on data scaled by 1000 returns its starting values.",
-    "D-4a-11": "On exactly symmetric data the fit returns ν=1e7, σ=1.3e-4.",
-    "D-4a-12a": "The autodiff ν-derivative is wrong at γ=0.",
-    "D-4a-12b": "The cdf gradient in ν has the wrong sign.",
-    "D-4a-13": "In float32 the gradients in λ and χ are exactly 0.",
+    "D-4a-1a": (
+        "default `ppf` (cubic grid, 100 nodes) of student_t, wald, asym_gen_normal, "
+        "gh, gig, nig, skewed_t: Interpolated quantile is wrong unless location ≈ 0 "
+        "and scale ≈ 1."
+    ),
+    "D-4a-10a": "`gamma.fit`: A fit on data scaled by 100 returns its starting values.",
+    "D-4a-10b": "`gig.fit`: A fit on data scaled by 1000 returns its starting values.",
+    "D-4a-11": (
+        "`skewed_t.fit` default (em): On exactly symmetric data the fit returns "
+        "ν=1e7, σ=1.3e-4."
+    ),
+    "D-4a-12a": (
+        "`skewed_t.logpdf` ν-derivative at exactly γ=0 (root cause B7-4): The autodiff "
+        "ν-derivative is wrong at γ=0."
+    ),
+    "D-4a-12b": (
+        "`skewed_t.cdf` ν-derivative at γ=0: The cdf gradient in ν has the wrong sign."
+    ),
+    "D-4a-13": (
+        "`gig.cdf` parameter gradients: In float32 the gradients in λ and χ are "
+        "exactly 0."
+    ),
     "D-4a-14a": (
+        "`ppf(..., brent=True)` of every family (also default `ppf` for size<3): "
         "A q outside [1e-5, 1−1e-5] silently returns the 1e-5 or 1−1e-5 quantile."
     ),
     "D-4a-14b": (
-        "The same clamp on the default path; removing it exposes a wrong tail "
-        "interpolant."
+        "default `ppf` (interpolation) of the numerical families: The same clamp on "
+        "the default path; removing it exposes a wrong tail interpolant."
     ),
-    "D-4a-16a": "Returns zeros and negatives.",
-    "D-4a-16b": "Catastrophic cancellation.",
-    "D-4b-9a": "The default iteration budget stalls.",
-    "D-4b-9b": "The default budget stalls.",
-    "D-4b-9c": "The default budget stalls.",
-    "D-4b-10": "The moment-targeted fit is unstable for ν ≤ 4.",
-    "B2-1": "Interpolated tails are inaccurate even at standard parameters.",
+    "D-4a-16a": "`wald.rvs` in float32: Returns zeros and negatives.",
+    "D-4a-16b": (
+        "`asym_gen_normal.stats` skewness in float32: Catastrophic cancellation."
+    ),
+    "D-4b-9a": "`gh.fit` default (em): The default iteration budget stalls.",
+    "D-4b-9b": "`skewed_t.fit` default (em): The default budget stalls.",
+    "D-4b-9c": "`gig.fit` default: The default budget stalls.",
+    "D-4b-10": (
+        "`student_t.fit` default (`ldmle`) for ν ≤ 4: The moment-targeted fit is "
+        "unstable for ν ≤ 4."
+    ),
+    "B2-1": (
+        "tails of the default `ppf` interpolant at location 0, scale 1: Interpolated "
+        "tails are inaccurate even at standard parameters."
+    ),
     "B2-2": (
-        "Real-line quantiles stop near ±6.4e5; this shows only once the `_EPS` clamp "
-        "is removed."
+        "`_T_EPS = 1e-6` bracket of `ppf`: Real-line quantiles stop near ±6.4e5; this "
+        "shows only once the `_EPS` clamp is removed."
     ),
-    "B2-3": "The cdf is high by a constant 5.23e-11 for x ≥ 248.",
-    "B2-4": "ppf(1e-20) returns 2.2e-308.",
-    "B2-5": "ppf(1e-20) returns 0.0.",
-    "B2-6": "Returns −inf below about 1e-16 in x64 (q ≤ 1e-8 in float32).",
+    "B2-3": (
+        "`skewed_t.cdf`, upper tail: The cdf is high by a constant 5.23e-11 for "
+        "x ≥ 248."
+    ),
+    "B2-4": "`gamma.ppf`, lower tail: ppf(1e-20) returns 2.2e-308.",
+    "B2-5": "`ig.ppf` (inverse gamma): ppf(1e-20) returns 0.0.",
+    "B2-6": (
+        "`gen_normal.ppf` tails: Returns −inf below about 1e-16 in x64 (q ≤ 1e-8 in "
+        "float32)."
+    ),
     "B2-7": (
-        "NaN at the median: on the default path for q and the parameters, on the Brent "
-        "path for α."
+        "`jax.grad` of `gen_normal.ppf` at q=0.5: NaN at the median: on the default "
+        "path for q and the parameters, on the Brent path for α."
     ),
-    "B3-2": "Same.",
-    "B3-3": "Same.",
-    "B3-4": "The cdf shifts by 2.3e-8.",
+    "B3-2": (
+        "`gig.logpdf` with x64 enabled after import: Import-time constants stay at "
+        "float32 accuracy."
+    ),
+    "B3-3": (
+        "`gig.cdf` with x64 enabled after import: Import-time constants stay at "
+        "float32 accuracy."
+    ),
+    "B3-4": "`skewed_t.cdf` with x64 enabled after import: The cdf shifts by 2.3e-8.",
     "A3-1": (
-        "The autodiff ν-derivative of the t cdf is hard-coded to 0; the ppf's "
-        "ν-derivative is also 0, through the implicit-function rule."
+        "`copulax.special.stdtr` and `student_t.cdf`, ν-derivative: The autodiff "
+        "ν-derivative of the t cdf is hard-coded to 0; the ppf's ν-derivative is also "
+        "0, through the implicit-function rule."
     ),
-    "B3-1": "Import-time constants stay at float32 accuracy.",
+    "B3-1": (
+        "`copulax.special.log_kv` with x64 enabled after import: Import-time constants "
+        "stay at float32 accuracy."
+    ),
     "B7-4": (
-        "The Bessel order-derivative is wrong at small argument. It is the root cause "
-        "of D-4a-12a/b, B7-5 and B7-6."
+        "`copulax.special.log_kv` order-derivative at small argument: The Bessel "
+        "order-derivative is wrong at small argument. It is the root cause of "
+        "D-4a-12a/b, B7-5 and B7-6."
     ),
     # Copulas
-    "D-4a-1b": "Copula sampling inherits the default-ppf error in its margins.",
-    "D-4a-3a": "The Frank fit is inaccurate for positive dependence.",
-    "D-4a-3b": "Any negative dependence is fitted as −100.",
-    "D-4a-4a": "The sampler produces too little dependence at large θ.",
-    "D-4a-4b": "Negative θ produces positive dependence.",
+    "D-4a-1b": (
+        "joint `rvs` of every copula (marginal ppf with brent=False, nodes=100): "
+        "Copula sampling inherits the default-ppf error in its margins."
+    ),
+    "D-4a-3a": (
+        "`frank_copula.fit_copula`, θ>0: The Frank fit is inaccurate for positive "
+        "dependence."
+    ),
+    "D-4a-3b": (
+        "`frank_copula.fit_copula`, θ<0: Any negative dependence is fitted as −100."
+    ),
+    "D-4a-4a": (
+        "`frank_copula.copula_rvs`, large θ: The sampler produces too little "
+        "dependence at large θ."
+    ),
+    "D-4a-4b": (
+        "`frank_copula.copula_rvs`, θ<0: Negative θ produces positive dependence."
+    ),
     "D-4a-5b": (
-        "The fitted ν is not the likelihood maximiser; it stays at or near the moment "
-        "start."
+        "`student_t_copula.fit_copula` (fc_mle), ν: The fitted ν is not the likelihood "
+        "maximiser; it stays at or near the moment start."
     ),
-    "D-4a-5c": "A box caps ν near 10.",
+    "D-4a-5c": "`student_t_copula.fit_copula`, ν box: A box caps ν near 10.",
     "D-4a-6a": (
-        "The default fit never estimates P, and the inversion is biased under skewness."
+        "`skewed_t_copula.fit_copula` default (fc_mle), P from the Kendall inversion "
+        "sin(πτ/2): The default fit never estimates P, and the inversion is biased "
+        "under skewness."
     ),
-    "D-4a-7a": "The density is clipped in the tails (u is clipped to [1e-4, 1−1e-4]).",
+    "D-4a-7a": (
+        "`copula_logpdf`, joint `logpdf` and fits of the Gaussian, Student-t, GH and "
+        "skewed-t copulas: The density is clipped in the tails (u is clipped to "
+        "[1e-4, 1−1e-4])."
+    ),
     "D-4a-7b": (
-        "Every margin is truncated at its 1e-4 quantiles, with point masses at the "
-        "bounds."
+        "joint `rvs` of every copula: Every margin is truncated at its 1e-4 quantiles, "
+        "with point masses at the bounds."
     ),
-    "D-4a-8a": "Elliptical copula AIC/BIC count zero copula parameters.",
-    "D-4a-8b": "Marginal parameters are never counted.",
-    "D-4a-9": "Returns θ<1, outside Gumbel's parameter space, with no warning.",
-    "D-4b-1": "The sampler for θ<0 does not produce the AMH copula.",
-    "D-4b-2a": "The cdf exceeds 1 or overflows.",
-    "D-4b-2b": "The density breaks at large θ.",
+    "D-4a-8a": (
+        "`aic`/`bic` of gaussian_copula: Elliptical copula AIC/BIC count zero copula "
+        "parameters."
+    ),
+    "D-4a-8b": (
+        "`aic`/`bic` of every copula, including the Archimedean ones: Marginal "
+        "parameters are never counted."
+    ),
+    "D-4a-9": (
+        "`gumbel_copula.fit_copula`: Returns θ<1, outside Gumbel's parameter space, "
+        "with no warning."
+    ),
+    "D-4b-1": (
+        "`amh_copula.copula_rvs`, θ<0: The sampler for θ<0 does not produce the AMH "
+        "copula."
+    ),
+    "D-4b-2a": "`frank_copula.copula_cdf`, large θ: The cdf exceeds 1 or overflows.",
+    "D-4b-2b": "`frank_copula.copula_logpdf`, large θ: The density breaks at large θ.",
     "A3-2": (
-        "The copula log-likelihood's ν-gradient has the wrong sign, because the "
-        "quantile-transport term is missing."
+        "ν-gradient of the `student_t_copula` log-likelihood (grad of summed "
+        "`copula_logpdf`): The copula log-likelihood's ν-gradient has the wrong sign, "
+        "because the quantile-transport term is missing."
     ),
-    "B2-8": "Returns θ = 1.009, outside [−1, 1).",
-    "B2-9": "Returns +inf at (1e-10, 1e-10).",
-    "B2-10": "Returns NaN where the density is finite.",
-    "B7-6": "Same root cause.",
+    "B2-8": "`amh_copula.fit_copula`: Returns θ = 1.009, outside [−1, 1).",
+    "B2-9": (
+        "`joe_copula.copula_logpdf`, deep lower tail: Returns +inf at (1e-10, 1e-10)."
+    ),
+    "B2-10": (
+        "`copula_logpdf` of frank_copula and amh_copula with an exact-0 coordinate: "
+        "Returns NaN where the density is finite."
+    ),
+    "B7-6": (
+        "`skewed_t_copula` log-likelihood ν-gradient at γ=0 (the fc_mle start): Wrong; "
+        "the root cause is B7-4."
+    ),
     "B7-7": (
-        "The default stays near its start, ends far below the maximum, and takes about "
-        "4.4 minutes."
+        "`skewed_t_copula.fit_copula()` default (fc_mle, Adam rate 0.01, 200 "
+        "iterations): The default stays near its start, ends far below the maximum, "
+        "and takes about 4.4 minutes."
     ),
     "B7-8": (
-        "Not identified: the density is unchanged under (χ, ψ, γ) → (χ/k, kψ, √k·γ)."
+        "`gh_copula` parameterisation: Not identified: the density is unchanged under "
+        "(χ, ψ, γ) → (χ/k, kψ, √k·γ)."
     ),
     # Multivariate, time series, other
     "D-4a-2": (
-        "The default fit forces det Σ to the sample covariance's determinant and ends "
-        "far below the maximum."
+        "`mvt_skewed_t.fit` default (em): The default fit forces det Σ to the sample "
+        "covariance's determinant and ends far below the maximum."
     ),
-    "D-4a-17": "Raises, although the 3.0.0 changelog advertises it.",
-    "D-4b-12": "No tie correction (tau-a).",
-    "D-4b-13": "Returns γ, not the skewness.",
-    "D-4b-14": 'd=1 fits crash ("Argument to jax.numpy.tril must be at least 2D").',
+    "D-4a-17": (
+        '`mvt_student_t.fit(method="mle")`: Raises, although the 3.0.0 changelog '
+        "advertises it."
+    ),
+    "D-4b-12": (
+        "pairwise Kendall's τ behind the `*kendall` estimators: No tie correction "
+        "(tau-a)."
+    ),
+    "D-4b-13": (
+        '`stats()["skewness"]` of mvt_skewed_t and mvt_gh: Returns γ, not the skewness.'
+    ),
+    "D-4b-14": (
+        'multivariate `fit` at d=1: d=1 fits crash ("Argument to jax.numpy.tril must '
+        'be at least 2D").'
+    ),
     "B1-1": (
-        "A Σ that is not positive-definite (negative-definite or indefinite) gives a "
-        "finite density."
+        "`logpdf` of mvt_normal, mvt_student_t, mvt_skewed_t, mvt_gh: A Σ that is not "
+        "positive-definite (negative-definite or indefinite) gives a finite density."
     ),
-    "B1-2": "A non-symmetric Σ gives a finite density.",
-    "B1-3": "Sampling silently uses the lower triangle.",
-    "B1-4": "The test `> 0` lets numerically zero eigenvalues through.",
+    "B1-2": (
+        "`logpdf` of mvt_normal, mvt_student_t, mvt_skewed_t and mvt_gh, with a "
+        "non-symmetric Σ: A non-symmetric Σ gives a finite density."
+    ),
+    "B1-3": (
+        "`rvs` of mvt_normal, mvt_student_t, mvt_skewed_t and mvt_gh, with a "
+        "non-symmetric Σ: Sampling silently uses the lower triangle."
+    ),
+    "B1-4": (
+        "denoising behind the `rm_*` estimators: The test `> 0` lets numerically zero "
+        "eigenvalues through."
+    ),
     "B1-5": (
-        "Returns a singular Σ (minimum eigenvalue 7.6e-16) with a finite logpdf of "
-        "+14.54."
+        "`mvt_normal.fit` (default `pearson`) on exactly collinear data: Returns a "
+        "singular Σ (minimum eigenvalue 7.6e-16) with a finite logpdf of +14.54."
     ),
     "B7-5": (
-        "Same root cause. Any gradient-based skewed-t fit sitting at γ = 0 exactly is "
-        "affected."
+        "`mvt_skewed_t.logpdf` ν-derivative at γ=0: Wrong; the root cause is B7-4. Any "
+        "gradient-based skewed-t fit sitting at γ = 0 exactly is affected."
     ),
-    "D-4a-18a": "The forecast swaps α and γ relative to the fit.",
-    "D-4a-18b": "Simulation swaps α and γ.",
-    "D-4a-18c": "The joint-model forecast swaps α and γ.",
-    "D-4a-18d": "Joint-model simulation swaps α and γ.",
+    "D-4a-18a": (
+        "`EGARCH.forecast`, analytical h=1: The forecast swaps α and γ relative to the "
+        "fit."
+    ),
+    "D-4a-18b": (
+        "`EGARCH.rvs`, `simulate` and `forecast(u=)`: Simulation swaps α and γ."
+    ),
+    "D-4a-18c": (
+        "`ArmaGarch(var_model=EGARCH).forecast`: The joint-model forecast swaps "
+        "α and γ."
+    ),
+    "D-4a-18d": (
+        "`ArmaGarch(var_model=EGARCH).rvs`: Joint-model simulation swaps α and γ."
+    ),
     "D-4a-19": (
-        "The joint fit depends on the series level, and every fit reports "
-        "converged=True."
+        "`ArmaGarch.fit`, ARMA(0,0) + GARCH(1,1): The joint fit depends on the series "
+        "level, and every fit reports converged=True."
     ),
     "D-4a-20": (
-        "Negative variances are clamped to a standard error of exactly 0, with no "
-        "warning."
+        "`ARMA.fit().standard_errors_`: Negative variances are clamped to a standard "
+        "error of exactly 0, with no warning."
     ),
     "D-4a-21": (
-        "About 5-7% of fits end at θ=±0.999999 with log-likelihood −inf; most report "
-        "converged."
+        "`ARMA(p=0, q=1).fit`: About 5-7% of fits end at θ=±0.999999 with "
+        "log-likelihood −inf; most report converged."
     ),
     "D-4a-22": (
-        "Reports converged while 42 and 73 log-likelihood units short (2 of 3 seeds)."
+        '`GARCH.fit(init="sample")`: Reports converged while 42 and 73 log-likelihood '
+        "units short (2 of 3 seeds)."
     ),
-    "D-4a-23": "Counts 6 parameters, not 5 (β=1−α is not free), so AIC is 2 too high.",
-    "D-4a-24": "Standard errors become NaN on return-scale data.",
+    "D-4a-23": (
+        "`n_params`, `aic` and `bic` of `ArmaGarch((1,1), IGARCH, (1,1), normal)`: "
+        "Counts 6 parameters, not 5 (β=1−α is not free), so AIC is 2 too high."
+    ),
+    "D-4a-24": (
+        "GARCH `standard_errors_` when x64 is enabled after `import copulax`: Standard "
+        "errors become NaN on return-scale data."
+    ),
     "D-4a-25": (
-        "The warning points to `copulax.timeseries.DataScaler`, which does not exist."
+        "fit warning text of the time-series models: The warning points to "
+        "`copulax.timeseries.DataScaler`, which does not exist."
     ),
     "D-4b-4": (
-        "Subtracts p+q degrees of freedom and rejects 23.5% of the time at a nominal "
-        "5%."
+        "squared-residual Ljung-Box (McLeod-Li) in the ARMA diagnostics: Subtracts p+q "
+        "degrees of freedom and rejects 23.5% of the time at a nominal 5%."
     ),
-    "D-4b-5": "Standard errors ignore the α+β=1 constraint (18% too large on ω).",
+    "D-4b-5": (
+        "`IGARCH` standard errors: Standard errors ignore the α+β=1 constraint (18% "
+        "too large on ω)."
+    ),
     "D-4b-6a": (
+        '`ARMA.forecast` "variance", analytical (per step) vs simulation (cumulative): '
         "The same key means per-step variance in one method and cumulative variance in "
         "the other."
     ),
-    "D-4b-6b": "The same split in the joint model.",
-    "D-4b-7": "Save/load drops the convergence fields.",
-    "D-4b-8": "Shape parameters are optimised unconstrained.",
-    "D-4a-15": "Default keys repeat: identical draws on every iteration.",
+    "D-4b-6b": (
+        '`ArmaGarch.forecast` "variance", analytical vs simulation: The same split in '
+        "the joint model."
+    ),
+    "D-4b-7": (
+        "save/load of fitted time-series models: Save/load drops the convergence "
+        "fields."
+    ),
+    "D-4b-8": (
+        "residual shape parameters in ARMA, GARCH and joint fits: Shape parameters are "
+        "optimised unconstrained."
+    ),
+    "D-4a-15": (
+        "`rvs(key=None)` inside `lax.fori_loop`: Default keys repeat: identical draws "
+        "on every iteration."
+    ),
     "D-4b-15": (
-        "Imports any module named in the file and binds any callable, with no "
-        "allow-list."
+        "`copulax.load()`: Imports any module named in the file and binds any "
+        "callable, with no allow-list."
     ),
     "D-5-1": (
-        "Extra keys are silently ignored, so Student-t parameters are accepted by "
-        "`normal`."
+        "parameter dicts of every family (e.g. `normal.logpdf`): Extra keys are "
+        "silently ignored, so Student-t parameters are accepted by `normal`."
     ),
 }
 
-# id -> the open question. A defect whose correct behaviour is a project decision still
-# to be taken, so no test can assert it yet.
+# id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
+# behaviour is a project decision still to be taken, so no test can assert it yet.
 UNDECIDED: dict[str, str] = {}
 
-# The reason shared by the defects of a copula fit method that 4.0.0 removes.
-_REMOVED_FIT_METHOD = (
-    "Concerns one of the four fit methods of the GH and skewed-t copulas that 4.0.0 "
-    "removes (`mle`, `ecme`, `ecme_double_gamma`, `ecme_outer_gamma`). A test of its "
-    "accuracy would be deleted, not turned green; a test that the names are rejected "
-    "comes with the removal."
+# The reason shared by the defects of the copula fit methods that 4.0.0 replaces.
+_REPLACED_FIT_METHODS = (
+    "4.0.0 replaces the fit methods `mle`, `ecme`, `ecme_double_gamma` and "
+    "`ecme_outer_gamma` of the GH and skewed-t copulas by one exact maximum likelihood "
+    "fit, so a test of their accuracy would be deleted, not turned green."
 )
 
-# id -> the reason. A defect that a test cannot serve.
+# id -> as in KNOWN_DEFECTS, followed by "Not tested:" and why no test serves the
+# defect. A defect that a test cannot serve.
 NO_TEST: dict[str, str] = {
-    "D-4a-6b": _REMOVED_FIT_METHOD,
-    "D-4b-3": _REMOVED_FIT_METHOD,
-    "B7-1": _REMOVED_FIT_METHOD,
-    "B7-2": _REMOVED_FIT_METHOD,
-    "B7-3": _REMOVED_FIT_METHOD,
-    "B7-9": _REMOVED_FIT_METHOD,
+    "D-4a-6b": (
+        '`skewed_t_copula.fit_copula(method="ecme")`: ECME, which uses the fixed-x '
+        "objective, ends far from the truth and below the maximum. Not tested: "
+        + _REPLACED_FIT_METHODS
+    ),
+    "D-4b-3": (
+        '`fit_copula(method="ecme_outer_gamma")` Σ update (skewed-t and GH): The Σ '
+        "update is not the M-step. Not tested: " + _REPLACED_FIT_METHODS
+    ),
+    "B7-1": (
+        '`skewed_t_copula.fit_copula(method="ecme_double_gamma")`: The fixed-x fit '
+        "stops short of the maximum and gets worse with more iterations. Not tested: "
+        + _REPLACED_FIT_METHODS
+    ),
+    "B7-2": (
+        '`skewed_t_copula.fit_copula(method="mle")` (fixed-x): Drops the '
+        "quantile-transport term and misses the maximum (fixed-x curvature d·I₁−I_d = "
+        "+0.000410 at ν=6, d=2). Not tested: " + _REPLACED_FIT_METHODS
+    ),
+    "B7-3": (
+        '`skewed_t_copula.fit_copula(method="ecme_outer_gamma")`: The fit collapses to '
+        "ρ = 1. Not tested: " + _REPLACED_FIT_METHODS
+    ),
+    "B7-9": (
+        "`gh_copula.fit_copula` with mle, ecme, ecme_double_gamma and "
+        "ecme_outer_gamma: All four fixed-x methods end below a trivial start. "
+        "Not tested: " + _REPLACED_FIT_METHODS
+    ),
     "B2-11": (
-        "No input triggers it at this commit. It returns to `KNOWN_DEFECTS` if one is "
-        "found."
+        "multivariate copula fits meeting a NaN objective: A fit that meets NaN "
+        "silently returns its starting value. Not tested: no input triggers it at this "
+        "commit. It moves to `KNOWN_DEFECTS` if one is found."
     ),
 }
 
-# id -> one sentence. A defect that has been fixed; its test no longer carries the mark.
+# id -> the value it had in KNOWN_DEFECTS. A defect that has been fixed; its test no
+# longer carries the mark.
 FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
