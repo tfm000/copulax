@@ -126,7 +126,7 @@ KNOWN_DEFECTS: dict[str, str] = {
     ),
     "B2-7": (
         "`jax.grad` of `gen_normal.ppf` at q=0.5: NaN at the median: on the default "
-        "path for q and the parameters, on the Brent path for α."
+        "path for q and β, on the Brent path for μ, α and β."
     ),
     "B3-2": (
         "`gig.logpdf` with x64 enabled after import: Import-time constants stay at "
@@ -1773,45 +1773,50 @@ def test_b2_6_gen_normal_tail_quantile():
     ("brent", "variable"),
     [
         pytest.param(False, "q", id="default-path-dq"),
+        pytest.param(False, "beta", id="default-path-dbeta"),
+        pytest.param(True, "mu", id="brent-path-dmu"),
         pytest.param(True, "alpha", id="brent-path-dalpha"),
+        pytest.param(True, "beta", id="brent-path-dbeta"),
     ],
 )
 def test_b2_7_gen_normal_median_gradient(brent, variable):
     """Derivatives of the generalised normal quantile at the median.
 
-    B2-7: ``jax.grad`` of ``gen_normal.ppf`` at q = 0.5 is NaN: in q on the
-    default path, and in α on the Brent path. The law has density
+    B2-7: ``jax.grad`` of ``gen_normal.ppf`` at q = 0.5 is NaN: in q and β on the
+    default path, and in μ, α and β on the Brent path. The law has density
     f(x) = β/(2αΓ(1/β)) · exp(−(|x − μ|/α)^β), so at the median μ the derivative
-    in q is 1/f(μ) = 2αΓ(1/β)/β, √π for μ = 0, α = 1, β = 2; and the quantile is
-    μ + α·g(q, β) with g(0.5, β) = 0, so the derivative in α is 0 there.
-    Tolerances: relative 1e-6 for the derivative in q, absolute 1e-9 for the one
-    in α, whose exact value is 0.
+    in q is 1/f(μ) = 2αΓ(1/β)/β, √π for μ = 0, α = 1, β = 2. The quantile is
+    μ + α·g(q, β), where g is the quantile of the law with μ = 0 and α = 1, and
+    g(0.5, β) = 0 for every β because that law is symmetric about 0; so at the
+    median the derivative in μ is 1 and those in α and β are 0. Tolerances: relative
+    1e-6 for the derivatives in q and μ, absolute 1e-9 for those in α and β, whose
+    exact value is 0. The three other derivatives, in μ and α on the default path
+    and in q on the Brent path, are correct today.
     """
-    mu, alpha, beta = 0.0, 1.0, 2.0
+    point = {"q": 0.5, "mu": 0.0, "alpha": 1.0, "beta": 2.0}
 
-    def quantile(q, alpha_):
-        params = {"mu": jnp.asarray(mu), "alpha": alpha_, "beta": jnp.asarray(beta)}
+    def quantile(value):
+        args = {**point, variable: value}
+        params = {name: jnp.asarray(args[name]) for name in ("mu", "alpha", "beta")}
+        q = jnp.asarray(args["q"])
         return jnp.sum(gen_normal.ppf(q, params=params, brent=brent))
 
-    argnum = 0 if variable == "q" else 1
-    gradient = jax.grad(quantile, argnums=argnum)
-    observed = float(gradient(jnp.asarray(0.5), jnp.asarray(alpha)))
-    if variable == "q":
-        expected = 2.0 * alpha * scipy.special.gamma(1.0 / beta) / beta
-        np.testing.assert_allclose(
-            observed,
-            expected,
-            rtol=1e-6,
-            err_msg="∂x/∂q of gen_normal.ppf at q = 0.5 on the default path",
-        )
+    observed = float(jax.grad(quantile)(jnp.asarray(point[variable])))
+    alpha, beta = point["alpha"], point["beta"]
+    expected = {
+        "q": 2.0 * alpha * scipy.special.gamma(1.0 / beta) / beta,
+        "mu": 1.0,
+        "alpha": 0.0,
+        "beta": 0.0,
+    }[variable]
+    _require(np.isfinite(expected), f"the reference {expected!r} is not finite")
+    symbol = {"q": "q", "mu": "μ", "alpha": "α", "beta": "β"}[variable]
+    path = "Brent" if brent else "default"
+    message = f"∂x/∂{symbol} of gen_normal.ppf at q = 0.5 on the {path} path"
+    if expected == 0.0:
+        np.testing.assert_allclose(observed, 0.0, rtol=0, atol=1e-9, err_msg=message)
     else:
-        np.testing.assert_allclose(
-            observed,
-            0.0,
-            rtol=0,
-            atol=1e-9,
-            err_msg="∂x/∂α of gen_normal.ppf at q = 0.5 on the Brent path",
-        )
+        np.testing.assert_allclose(observed, expected, rtol=1e-6, err_msg=message)
 
 
 def _snippet(imports: str, body: str, *, enable_x64_after_import: bool) -> str:
