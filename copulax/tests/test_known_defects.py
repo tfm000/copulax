@@ -492,10 +492,11 @@ _ID_FORM = re.compile(r"^(A3|B[1-9]|D-4a|D-4b|D-5|N)-[0-9]+[a-d]?$")
 def test_every_defect_has_exactly_one_test():
     """Each key of ``KNOWN_DEFECTS`` has exactly one test, one that pytest collects.
 
-    The test of a defect is a top-level function of this module whose name is
-    ``test_``, then the id in lower case with its hyphens as underscores, then one more
-    underscore, and it is the test of no other id. No id outside ``KNOWN_DEFECTS`` has
-    a test.
+    The test of a defect is a function defined in this module, and its own name is the
+    only global of the module whose name begins with ``test`` and that is bound to it.
+    That name is ``test_``, then the id in lower case with its hyphens as underscores,
+    then one more underscore, and the function is the test of no other id. No id
+    outside ``KNOWN_DEFECTS`` has a test.
     """
 
     def name_of(test: Callable[..., object]) -> str:
@@ -526,14 +527,20 @@ def test_every_defect_has_exactly_one_test():
             _, ids = carried.setdefault(id(test), (name, []))
             ids.append(defect_id)
             short_name = getattr(test, "__name__", "")
-            # pytest collects the module's global of that name, so the recorded function
-            # must be that global. A nested function, a method, a lambda, a function of
-            # another module and one replaced by a later definition of its name are not.
-            if module_globals.get(short_name) is not test:
+            # pytest collects every function bound to a global of this module whose
+            # name begins with "test". The carrier must be defined in this module, and
+            # its own name must be the only such global bound to it.
+            defined_here = getattr(test, "__module__", None) == __name__
+            bound_names = [
+                global_name
+                for global_name, value in module_globals.items()
+                if global_name.startswith("test") and value is test
+            ]
+            if not (defined_here and bound_names == [short_name]):
                 problems.append(
-                    f"{defect_id}: {name} is not a top-level function of this module, "
-                    "or a later definition of the same name replaces it; define it "
-                    "once, at the top level of this module"
+                    f"{defect_id}: {name} is not a function of this module bound to "
+                    "exactly one global whose name begins with test, its own name; "
+                    "define it once, in this module, at the top level, under one name"
                 )
             if not short_name.startswith(prefix):
                 problems.append(
