@@ -30,7 +30,7 @@ The convention:
 import re
 import textwrap
 from collections.abc import Callable
-from functools import partial
+from functools import cache, partial
 from itertools import combinations
 from pathlib import Path
 from typing import TypeVar
@@ -3097,4 +3097,138 @@ def test_d_4a_7b_joint_draws_tails(copula, copula_params):
     assert all(3 <= b <= 37 for b in beyond) and repeated == [0, 0], (
         f"{copula.name}: draws beyond ±{cut:.6f} per margin {beyond} (expected 3 to "
         f"37 of 100,000), draws on a repeated value per margin {repeated}"
+    )
+
+
+@cache
+def _criteria_sample() -> tuple[np.ndarray, dict]:
+    """Return the sample of the information-criteria tests and its fitted margins.
+
+    The sample is 200 draws of the bivariate normal law with correlation 0.5
+    (``scipy.stats.multivariate_normal``, random state 3). Its two margins are fitted
+    by the library's univariate fitter restricted to the normal law, so each has
+    two parameters, μ and σ, four in all.
+
+    Returns
+    -------
+    tuple
+        The sample, of shape ``(200, 2)``, and the ``{"marginals": ...}`` dictionary
+        of ``fit_marginals``.
+    """
+    x = scipy.stats.multivariate_normal(np.zeros(2), _RHO_HALF).rvs(200, random_state=3)
+    margins = gaussian_copula.fit_marginals(
+        jnp.asarray(x), {"distributions": (normal,)}
+    )
+    laws = [dist.name for dist, _ in margins["marginals"]]
+    _require(laws == [normal.name, normal.name], f"fitted margins {laws}")
+    return x, margins
+
+
+def _implied_parameter_counts(
+    copula: object, x: np.ndarray, params: dict
+) -> tuple[float, float]:
+    """Return the number of parameters that ``aic`` and ``bic`` count.
+
+    With ℓ the log-likelihood and n the sample size, AIC = 2k − 2ℓ and
+    BIC = k log n − 2ℓ, so the two criteria count k = (AIC + 2ℓ)/2 and
+    k = (BIC + 2ℓ)/log n.
+
+    Parameters
+    ----------
+    copula : object
+        The copula.
+    x : numpy.ndarray
+        The sample, of shape ``(n, d)``.
+    params : dict
+        The parameters, with the margins.
+
+    Returns
+    -------
+    tuple of float
+        The k of ``aic`` and the k of ``bic``.
+    """
+    data = jnp.asarray(x)
+    loglik = float(copula.loglikelihood(data, params=params))
+    _require_finite(loglik, f"the log-likelihood of the {copula.name}")
+    aic = float(copula.aic(data, params=params))
+    bic = float(copula.bic(data, params=params))
+    return (aic + 2.0 * loglik) / 2.0, (bic + 2.0 * loglik) / float(np.log(x.shape[0]))
+
+
+@known_defect("D-4a-8a")
+@pytest.mark.heavy
+def test_d_4a_8a_gaussian_copula_parameter_count():
+    """The number of copula parameters in the Gaussian copula's AIC and BIC.
+
+    D-4a-8a: ``aic`` and ``bic`` of the Gaussian copula count no copula parameter, so
+    AIC is −2ℓ exactly. The count a criterion uses is k = (AIC + 2ℓ)/2 and
+    k = (BIC + 2ℓ)/log n (:func:`_implied_parameter_counts`), and the correct count
+    includes the copula's d(d − 1)/2 correlations, one at d = 2. As in the status
+    audit of December 2026, the model is the Gaussian copula fitted by ``fit`` with
+    two fitted normal margins, here on the sample of :func:`_criteria_sample`. With
+    the margins' four parameters counted as well the correct k is 5 (D-4a-8b), so the
+    test accepts 1 or 5 from each criterion. Today both count 0, to 1e-12.
+    """
+    x, _ = _criteria_sample()
+    fitted = gaussian_copula.fit(
+        jnp.asarray(x), univariate_fitter_options={"distributions": (normal,)}
+    )
+    laws = [dist.name for dist, _ in fitted.params["marginals"]]
+    _require(laws == [normal.name, normal.name], f"fitted margins {laws}")
+    counts = _implied_parameter_counts(gaussian_copula, x, fitted.params)
+    assert all(min(abs(k - 1.0), abs(k - 5.0)) < 1e-6 for k in counts), (
+        "parameters counted by the Gaussian copula's aic and bic: "
+        f"{counts[0]:.6f} and {counts[1]:.6f}, where the one correlation must be "
+        "counted (k = 1, or 5 with the margins)"
+    )
+
+
+# The number of free parameters of each copula at d = 2. The GH copula's density is
+# unchanged under (χ, ψ, γ) → (χ/k, kψ, √k·γ) (B7-8), so five of its six parameters
+# are free: λ, ᾱ = √(χψ), the two of γ and the correlation, as the project's decision
+# of 3 December 2026 parametrises it.
+_COPULA_PARAMETER_COUNT = {
+    gaussian_copula.name: 1,
+    student_t_copula.name: 2,
+    gh_copula.name: 5,
+    skewed_t_copula.name: 4,
+    clayton_copula.name: 1,
+    frank_copula.name: 1,
+    gumbel_copula.name: 1,
+    joe_copula.name: 1,
+    amh_copula.name: 1,
+    independence_copula.name: 0,
+}
+
+
+@known_defect("D-4a-8b")
+@pytest.mark.heavy
+@pytest.mark.parametrize(("copula", "copula_params"), _EVERY_COPULA)
+def test_d_4a_8b_marginal_parameter_count(copula, copula_params):
+    """The number of marginal parameters in the AIC and BIC of every copula.
+
+    D-4a-8b: ``aic`` and ``bic`` of every copula count no parameter of the margins:
+    the elliptical and mean-variance copulas count none at all (D-4a-8a) and the
+    Archimedean ones count θ alone. The correct count is the copula's own parameters
+    plus those of the margins. Each case gives the copula the parameters of the
+    joint-draw tests and the two normal margins of :func:`_criteria_sample`, fitted
+    by the library, four parameters, and reads the count of each criterion as
+    :func:`_implied_parameter_counts` does. The correct k is 4 more than the
+    copula's own count (``_COPULA_PARAMETER_COUNT``): 5 for the Gaussian copula, 6
+    for the Student-t, 9 for the GH, 8 for the skewed-t, 5 for each Archimedean
+    copula and 4 for the independence copula. Today both criteria count 0 for the
+    Gaussian, Student-t, GH, skewed-t and independence copulas and 1 for the
+    Archimedean ones, to 1e-12.
+    """
+    x, margins = _criteria_sample()
+    params = {
+        **margins,
+        "copula": {k: jnp.asarray(v) for k, v in copula_params.items()},
+    }
+    expected = _COPULA_PARAMETER_COUNT[copula.name] + 4
+    counts = _implied_parameter_counts(copula, x, params)
+    assert all(abs(k - expected) < 1e-6 for k in counts), (
+        f"{copula.name}: parameters counted by aic and bic {counts[0]:.6f} and "
+        f"{counts[1]:.6f}, expected {expected} (the copula's {expected - 4} and the "
+        "margins' 4)"
     )
