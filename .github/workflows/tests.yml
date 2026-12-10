@@ -301,6 +301,57 @@ jobs:
           # cannot shift it.
           key: ${{ steps.jaxcache.outputs.cache-primary-key }}
 
+  float32:
+    # The suite in single precision. COPULAX_TEST_PRECISION switches the
+    # session to float32 and selects only the tests marked float32; the pytest
+    # legs above run in float64, where those tests are deselected.
+    name: float32 py3.13 on ubuntu
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      # As in the pytest legs: a missing oracle package fails the run.
+      COPULAX_STRICT_ORACLES: "1"
+      COPULAX_TEST_PRECISION: float32
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install from the lockfile
+        uses: ./.github/actions/locked-env
+        with:
+          python-version: "3.13"
+      - name: Test with pytest in float32
+        run: uv run --no-sync pytest -vs copulax/tests/ -m "not slow" -n 2 --dist loadscope
+
+  snapshots:
+    # The whole comparison of the recorded outputs: every case of the
+    # evaluation tier runs in a fresh interpreter and is compared with the
+    # stored value. On a machine other than the one that recorded the data the
+    # comparison is the close one (the tool prints its mode) and the cases
+    # marked non-portable are skipped. It is a job of its own because one child
+    # process can hold more than 4 GB, which the test legs cannot spare beside
+    # their workers. The recorded fits are not compared here: none of them is
+    # portable, so they are checked on the machine that recorded them.
+    name: recorded outputs in ${{ matrix.precision }} py3.13 on ubuntu
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        precision: [float64, float32]
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install from the lockfile
+        uses: ./.github/actions/locked-env
+        with:
+          python-version: "3.13"
+      - name: Compare the evaluation tier with the stored outputs
+        run: uv run --no-sync python -m copulax.tests._snapshots check --precision ${{ matrix.precision }} --tier eval --jobs 2
+
   static-checks:
     # The rendered name below is a required status check, so the string must
     # not drift.
