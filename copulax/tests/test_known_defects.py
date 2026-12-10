@@ -2757,3 +2757,74 @@ def test_d_4a_5c_t_copula_nu_box():
         f"Student-t copula fit: ν {nu_hat:.6f} with log-likelihood {loglik:.4f}, "
         f"{loglik - maximum:+.4f} from the maximum {maximum:.4f} at ν {nu_star:.4f}"
     )
+
+
+def _skewed_t_copula_sample(
+    nu: float, gamma: list, rho: float, size: int, seed: int
+) -> np.ndarray:
+    """Draw pseudo-observations of the bivariate skewed-t copula, in NumPy.
+
+    X = γW + √W·Z, with W ~ InvGamma(ν/2, ν/2) and Z ~ N(0, P), P the correlation
+    matrix with off-diagonal ρ, is the skewed-t law of McNeil, Frey and Embrechts
+    (2005) with location 0, and its copula is the skewed-t copula with parameters
+    (ν, γ, P). The pseudo-observations are the ranks of X divided by ``size + 1``,
+    column by column.
+
+    Parameters
+    ----------
+    nu : float
+        The degrees of freedom.
+    gamma : list
+        The two skewness parameters.
+    rho : float
+        The off-diagonal of P.
+    size : int
+        The number of draws.
+    seed : int
+        The seed of ``numpy.random.default_rng``.
+
+    Returns
+    -------
+    numpy.ndarray
+        The pseudo-observations, of shape ``(size, 2)``.
+    """
+    rng = np.random.default_rng(seed)
+    w = 1.0 / rng.gamma(shape=0.5 * nu, scale=2.0 / nu, size=size)
+    chol = np.linalg.cholesky(np.array([[1.0, rho], [rho, 1.0]]))
+    z = rng.standard_normal((size, 2)) @ chol.T
+    x = np.asarray(gamma) * w[:, None] + np.sqrt(w)[:, None] * z
+    ranks = [scipy.stats.rankdata(x[:, j]) for j in range(2)]
+    return np.column_stack(ranks) / (size + 1.0)
+
+
+@known_defect("D-4a-6a")
+@pytest.mark.heavy
+@pytest.mark.slow
+def test_d_4a_6a_skewed_t_copula_correlation():
+    """The correlation the default skewed-t copula fit returns on a skewed sample.
+
+    D-4a-6a: the default fit (``fc_mle``) sets P to the Kendall inversion
+    sin(πτ/2) and never estimates it, and under skewness that inversion is
+    biased: at ν = 6, γ = (0.7, −0.4) and ρ = 0.5 the copula's Kendall's τ is
+    about 0.198, which inverts to 0.306 (a NumPy simulation of 400,000 draws). The
+    correct behaviour is a consistent estimate of P: the fitted ρ is within 0.1 of
+    the ρ the sample is drawn from, 0.5. The sample is 1,500 draws of
+    :func:`_skewed_t_copula_sample` with those parameters and seed 2026, on which
+    the fit returns ρ = 0.3254, the sample's Kendall inversion, 0.175 from 0.5. The
+    joint maximum of the library's own copula log-likelihood over (ν, γ, ρ),
+    found by Nelder-Mead, is at ρ = 0.5432 (ν = 5.99, γ = (0.777, −0.402)), so a
+    fit that reaches the maximum passes. The estimate is a statistic of one fixed
+    sample and does not change from run to run; its standard error at this size
+    is about 0.035 (0.06 to 0.08 at 400 draws). The sample has 1,500 draws because
+    the default fit's memory grows by about 1.4 GB for every 400: it holds about
+    6.2 GB at this size and would need about 7.9 GB at 2,000.
+    """
+    truth = 0.5
+    u = _skewed_t_copula_sample(6.0, [0.7, -0.4], truth, 1500, 2026)
+    fitted = skewed_t_copula.fit_copula(jnp.asarray(u))["copula"]
+    rho = float(np.asarray(fitted["sigma"])[0, 1])
+    _require_finite(truth, "the generating ρ")
+    assert abs(rho - truth) <= 0.1, (
+        f"default skewed-t copula fit: ρ {rho:.4f}, {rho - truth:+.4f} from the "
+        f"generating ρ {truth}"
+    )
