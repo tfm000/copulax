@@ -45,8 +45,10 @@ from copulax._src._distributions import Univariate
 from copulax.univariate import (
     asym_gen_normal,
     gamma,
+    gen_normal,
     gh,
     gig,
+    ig,
     nig,
     normal,
     skewed_t,
@@ -1562,3 +1564,200 @@ def test_b2_1_default_quantile_tails():
         f"{len(failures)} of 42 entries have a relative error above 1e-6:\n"
         + "\n".join(failures)
     )
+
+
+@known_defect("B2-2")
+@pytest.mark.parametrize(
+    ("dist", "params", "reference", "q"),
+    [
+        pytest.param(
+            student_t,
+            {"nu": 2.5, "mu": 0.0, "sigma": 1.0},
+            scipy.stats.t(2.5),
+            1e-20,
+            id="t2.5-q1e-20",
+        ),
+        pytest.param(
+            normal,
+            {"mu": 0.0, "sigma": 1.0},
+            scipy.stats.norm(),
+            1e-300,
+            id="normal-q1e-300",
+        ),
+        pytest.param(
+            gen_normal,
+            {"mu": 0.0, "alpha": 1.0, "beta": 2.0},
+            scipy.stats.gennorm(2.0),
+            1e-300,
+            id="gen-normal-q1e-300",
+        ),
+    ],
+)
+def test_b2_2_quantile_beyond_solver_reach(dist, params, reference, q):
+    """Quantiles beyond the reach of the root-finder.
+
+    B2-2: the root-finder of ``ppf`` searches a bracket that ends near ±6.4e5 on
+    the real line, and beyond it returns a point of the bracket, a wrong finite
+    number; today the clamp of D-4a-14a masks this by returning the quantile at
+    1e-5. By the project's decision of 3 December 2026, where the solver cannot
+    reach, ``ppf`` returns NaN or the true value, never a wrong finite number.
+    Asserted on the root-finding path (``brent=True``, which the default ``ppf``
+    also takes for fewer than three probabilities) as: NaN, or within 1e-6
+    relative of scipy's quantile, −8.76544e7 for the Student-t law with ν = 2.5 at
+    q = 1e-20, −37.0471 for the standard normal law and −26.1963 for the
+    generalised normal law with β = 2 (μ = 0, α = 1) at q = 1e-300. Today the
+    library returns −87.643, −4.2649 and −3.0157.
+    """
+    observed = _brent_quantile(dist, q, params)
+    expected = float(reference.ppf(q))
+    assert np.isfinite(expected)
+    assert np.isnan(observed) or abs(observed / expected - 1.0) <= 1e-6, (
+        f"ppf(brent=True) of {dist.name} {params} at q = {q!r}: observed "
+        f"{observed!r}, neither NaN nor within 1e-6 of {expected!r}"
+    )
+
+
+@known_defect("B2-3")
+def test_b2_3_skewed_t_upper_tail_cdf():
+    """The skewed-t cdf in the far upper tail.
+
+    B2-3: ``skewed_t.cdf`` is high by a constant 5.23e-11 for x ≥ 248. The correct
+    value at the quantile x_q of the law is q. The points are the quantiles at
+    q = 1 − 1e-5, 1 − 1e-6 and 1 − 1e-8 of the skewed-t law with ν = 4.5, μ = 0,
+    σ = 1, γ = 1, values of the status audit of December 2026 from the upper-tail
+    integral of the normal mean-variance mixture over its inverse gamma
+    (2.25, 2.25) mixing law, by quadax.quadgk, inverted by bisection; the same
+    integral by the trapezoid rule in log w gives tail probabilities within 6e-13
+    relative of 1 − q at these points, so F(x_q) − q is below 1e-17 in absolute
+    value. Each point is evaluated on its own. Absolute tolerance 1e-12: at
+    q = 1 − 1e-3 (x = 32.34) the library's cdf is within 1.4e-15 of q.
+    """
+    params = {"nu": 4.5, "mu": 0.0, "sigma": 1.0, "gamma": 1.0}
+    points = [248.03844829747283, 689.4321482190837, 5335.129791950865]
+    q = np.array([1.0 - 1e-5, 1.0 - 1e-6, 1.0 - 1e-8])
+    observed = np.array(
+        [
+            float(jnp.ravel(skewed_t.cdf(jnp.asarray([x]), params=params))[0])
+            for x in points
+        ]
+    )
+    np.testing.assert_allclose(
+        observed - q,
+        0.0,
+        rtol=0,
+        atol=1e-12,
+        err_msg=(
+            "F(x_q) − q of the skewed-t cdf at the quantiles for "
+            "q = 1 − 1e-5, 1 − 1e-6 and 1 − 1e-8"
+        ),
+    )
+
+
+@known_defect("B2-4")
+def test_b2_4_gamma_lower_tail_quantile():
+    """The lower-tail quantiles of the gamma law.
+
+    B2-4: ``gamma.ppf`` returns 2.2e-308, the smallest normal float64, at
+    q = 1e-20 and q = 1e-17. For shape α = 1 and rate β = 1, the exponential law,
+    the quantile is −log(1 − q), which is q to working precision; the reference is
+    ``scipy.stats.gamma.ppf``. Relative tolerance 1e-6, that of B2-1.
+    """
+    q = np.array([1e-20, 1e-17])
+    params = {"alpha": 1.0, "beta": 1.0}
+    observed = np.asarray(gamma.ppf(jnp.asarray(q), params=params), dtype=float)
+    expected = scipy.stats.gamma.ppf(q, 1.0, scale=1.0)
+    np.testing.assert_allclose(
+        observed.ravel(),
+        expected,
+        rtol=1e-6,
+        err_msg="gamma(α = 1, β = 1) ppf at q = 1e-20 and 1e-17",
+    )
+
+
+@known_defect("B2-5")
+def test_b2_5_inverse_gamma_lower_tail_quantile():
+    """The lower-tail quantiles of the inverse gamma law.
+
+    B2-5: ``ig.ppf`` returns 0.0 at q = 1e-20 and q = 1e-300. For shape α = 1 and
+    scale β = 1 the cdf is exp(−β/x), so the quantile is β/(−log q): 0.0217147 at
+    1e-20 and 0.00144765 at 1e-300; the reference is ``scipy.stats.invgamma.ppf``,
+    which agrees with that closed form. Relative tolerance 1e-6, that of B2-1.
+    """
+    q = np.array([1e-20, 1e-300])
+    params = {"alpha": 1.0, "beta": 1.0}
+    observed = np.asarray(ig.ppf(jnp.asarray(q), params=params), dtype=float)
+    expected = scipy.stats.invgamma.ppf(q, 1.0, scale=1.0)
+    np.testing.assert_allclose(
+        observed.ravel(),
+        expected,
+        rtol=1e-6,
+        err_msg="inverse gamma (α = 1, β = 1) ppf at q = 1e-20 and 1e-300",
+    )
+
+
+@known_defect("B2-6")
+def test_b2_6_gen_normal_tail_quantile():
+    """The lower-tail quantiles of the generalised normal law.
+
+    B2-6: ``gen_normal.ppf`` returns −inf below about q = 1e-16 in float64. The
+    correct value is finite: the quantile of the law, from
+    ``scipy.stats.gennorm.ppf``, −6.00602 at q = 1e-17 and −6.54946 at q = 1e-20
+    for μ = 0, α = 1, β = 2. Relative tolerance 1e-6, that of B2-1.
+    """
+    q = np.array([1e-17, 1e-20])
+    params = {"mu": 0.0, "alpha": 1.0, "beta": 2.0}
+    observed = np.asarray(gen_normal.ppf(jnp.asarray(q), params=params), dtype=float)
+    expected = scipy.stats.gennorm.ppf(q, 2.0, loc=0.0, scale=1.0)
+    assert np.all(np.isfinite(expected))
+    np.testing.assert_allclose(
+        observed.ravel(),
+        expected,
+        rtol=1e-6,
+        err_msg="gen_normal(μ = 0, α = 1, β = 2) ppf at q = 1e-17 and 1e-20",
+    )
+
+
+@known_defect("B2-7")
+@pytest.mark.parametrize(
+    ("brent", "variable"),
+    [
+        pytest.param(False, "q", id="default-path-dq"),
+        pytest.param(True, "alpha", id="brent-path-dalpha"),
+    ],
+)
+def test_b2_7_gen_normal_median_gradient(brent, variable):
+    """Derivatives of the generalised normal quantile at the median.
+
+    B2-7: ``jax.grad`` of ``gen_normal.ppf`` at q = 0.5 is NaN: in q on the
+    default path, and in α on the root-finding path. The law has density
+    f(x) = β/(2αΓ(1/β)) · exp(−(|x − μ|/α)^β), so at the median μ the derivative
+    in q is 1/f(μ) = 2αΓ(1/β)/β, √π for μ = 0, α = 1, β = 2; and the quantile is
+    μ + α·g(q, β) with g(0.5, β) = 0, so the derivative in α is 0 there.
+    Tolerances: relative 1e-6 for the derivative in q, absolute 1e-9 for the one
+    in α, whose exact value is 0.
+    """
+    mu, alpha, beta = 0.0, 1.0, 2.0
+
+    def quantile(q, alpha_):
+        params = {"mu": jnp.asarray(mu), "alpha": alpha_, "beta": jnp.asarray(beta)}
+        return jnp.sum(gen_normal.ppf(q, params=params, brent=brent))
+
+    argnum = 0 if variable == "q" else 1
+    gradient = jax.grad(quantile, argnums=argnum)
+    observed = float(gradient(jnp.asarray(0.5), jnp.asarray(alpha)))
+    if variable == "q":
+        expected = 2.0 * alpha * scipy.special.gamma(1.0 / beta) / beta
+        np.testing.assert_allclose(
+            observed,
+            expected,
+            rtol=1e-6,
+            err_msg="∂x/∂q of gen_normal.ppf at q = 0.5 on the default path",
+        )
+    else:
+        np.testing.assert_allclose(
+            observed,
+            0.0,
+            rtol=0,
+            atol=1e-9,
+            err_msg="∂x/∂α of gen_normal.ppf at q = 0.5 on the root-finding path",
+        )
