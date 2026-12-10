@@ -3155,34 +3155,6 @@ def _implied_parameter_counts(
     return (aic + 2.0 * loglik) / 2.0, (bic + 2.0 * loglik) / float(np.log(x.shape[0]))
 
 
-@known_defect("D-4a-8a")
-@pytest.mark.heavy
-def test_d_4a_8a_gaussian_copula_parameter_count():
-    """The number of copula parameters in the Gaussian copula's AIC and BIC.
-
-    D-4a-8a: ``aic`` and ``bic`` of the Gaussian copula count no copula parameter, so
-    AIC is −2ℓ exactly. The count a criterion uses is k = (AIC + 2ℓ)/2 and
-    k = (BIC + 2ℓ)/log n (:func:`_implied_parameter_counts`), and the correct count
-    includes the copula's d(d − 1)/2 correlations, one at d = 2. As in the status
-    audit of December 2026, the model is the Gaussian copula fitted by ``fit`` with
-    two fitted normal margins, here on the sample of :func:`_criteria_sample`. With
-    the margins' four parameters counted as well the correct k is 5 (D-4a-8b), so the
-    test accepts 1 or 5 from each criterion. Today both count 0, to 1e-12.
-    """
-    x, _ = _criteria_sample()
-    fitted = gaussian_copula.fit(
-        jnp.asarray(x), univariate_fitter_options={"distributions": (normal,)}
-    )
-    laws = [dist.name for dist, _ in fitted.params["marginals"]]
-    _require(laws == [normal.name, normal.name], f"fitted margins {laws}")
-    counts = _implied_parameter_counts(gaussian_copula, x, fitted.params)
-    assert all(min(abs(k - 1.0), abs(k - 5.0)) < 1e-6 for k in counts), (
-        "parameters counted by the Gaussian copula's aic and bic: "
-        f"{counts[0]:.6f} and {counts[1]:.6f}, where the one correlation must be "
-        "counted (k = 1, or 5 with the margins)"
-    )
-
-
 # The number of free parameters of each copula at d = 2. The GH copula's density is
 # unchanged under (χ, ψ, γ) → (χ/k, kψ, √k·γ) (B7-8), so five of its six parameters
 # are free: λ, ᾱ = √(χψ), the two of γ and the correlation, as the project's decision
@@ -3199,6 +3171,42 @@ _COPULA_PARAMETER_COUNT = {
     amh_copula.name: 1,
     independence_copula.name: 0,
 }
+
+
+@known_defect("D-4a-8a")
+@pytest.mark.heavy
+@pytest.mark.parametrize(("copula", "copula_params"), _EVERY_COPULA[:4])
+def test_d_4a_8a_copula_parameter_count(copula, copula_params):
+    """The number of copula parameters in the AIC and BIC of the elliptical copulas.
+
+    D-4a-8a: ``aic`` and ``bic`` of the elliptical copulas, the Gaussian and the
+    Student-t, count no copula parameter, so AIC is −2ℓ exactly, and the GH and
+    skewed-t copulas, built on their multivariate laws in the same way, do the same.
+    The count a criterion uses is k = (AIC + 2ℓ)/2 and k = (BIC + 2ℓ)/log n
+    (:func:`_implied_parameter_counts`), and the correct count includes the copula's
+    parameters (``_COPULA_PARAMETER_COUNT``): at d = 2 the one correlation for the
+    Gaussian copula, with ν for the Student-t, with ν and the two values of γ for
+    the skewed-t, and with λ, ᾱ and the two values of γ for the GH copula. With the
+    margins' four parameters counted as well the correct k is 4 more (D-4a-8b), so
+    the test accepts either count from each criterion: 1 or 5, 2 or 6, 5 or 9, and
+    4 or 8. Each case gives the copula the parameters of the joint-draw tests and
+    the two normal margins of :func:`_criteria_sample`. Today every criterion counts
+    0 in every case, to 1e-12, and so do both for the Gaussian copula fitted by
+    ``fit`` with two fitted normal margins, the model the status audit of December
+    2026 measures.
+    """
+    x, margins = _criteria_sample()
+    params = {
+        **margins,
+        "copula": {k: jnp.asarray(v) for k, v in copula_params.items()},
+    }
+    own = _COPULA_PARAMETER_COUNT[copula.name]
+    counts = _implied_parameter_counts(copula, x, params)
+    assert all(min(abs(k - own), abs(k - own - 4)) < 1e-6 for k in counts), (
+        f"{copula.name}: parameters counted by aic and bic {counts[0]:.6f} and "
+        f"{counts[1]:.6f}, where the copula's {own} must be counted (k = {own}, or "
+        f"{own + 4} with the margins)"
+    )
 
 
 @known_defect("D-4a-8b")
@@ -3247,7 +3255,8 @@ def test_d_4a_9_gumbel_fit_negative_dependence():
     failed fit. The data are 500 draws of the Frank copula at θ = −3, whose τ is
     −0.3072 (:func:`_frank_sample`, seed 21); their sample τ is −0.3121, and the
     fit returns 1/(1 + 0.3121) = 0.7621 today. The status audit of December 2026
-    reports 0.7467 on 5,000 such draws.
+    reports θ = 0.76 on 5,000 such draws, and 0.7467 on 2,000 pseudo-observations
+    of the bivariate normal law with correlation −0.5.
     """
     u = _frank_sample(-3.0, 500, 21)
     tau = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
