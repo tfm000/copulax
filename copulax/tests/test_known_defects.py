@@ -2254,3 +2254,273 @@ def test_d_4a_1b_joint_draws_margins(copula, copula_params):
         f"{copula.name}: margins of rvs against t(4, 0.0005, 0.01): D {statistics}, "
         f"p-values {pvalues}, level {_KS_LEVEL:.2e}"
     )
+
+
+def _debye1(x: float) -> float:
+    """Return the first Debye function D₁(x) = (1/x)∫₀ˣ t/(eᵗ − 1) dt for x > 0.
+
+    Expanding 1/(eᵗ − 1) = Σₖ e^{−kt} and integrating term by term gives the closed
+    form D₁(x) = (1/x)[π²/6 + x·log(1 − e^{−x}) − Li₂(e^{−x})], where the
+    dilogarithm is Li₂(z) = ``scipy.special.spence(1 − z)``.
+
+    Parameters
+    ----------
+    x : float
+        A positive argument.
+
+    Returns
+    -------
+    float
+        D₁(x).
+    """
+    z = -np.expm1(-x)
+    return float((np.pi**2 / 6.0 + x * np.log(z) - scipy.special.spence(z)) / x)
+
+
+def _frank_tau(theta: float) -> float:
+    """Return Kendall's τ of the Frank copula at θ ≠ 0.
+
+    For θ > 0, τ(θ) = 1 − (4/θ)(1 − D₁(θ)) (Genest 1987). The Debye function
+    satisfies D₁(−x) = D₁(x) + x/2, under which the same formula gives
+    τ(−θ) = −τ(θ), so τ is computed from |θ| and given the sign of θ.
+
+    Parameters
+    ----------
+    theta : float
+        The Frank parameter, nonzero.
+
+    Returns
+    -------
+    float
+        Kendall's τ.
+    """
+    magnitude = abs(theta)
+    return float(np.sign(theta) * (1.0 - 4.0 / magnitude * (1.0 - _debye1(magnitude))))
+
+
+def _frank_theta_from_tau(tau: float) -> float:
+    """Return the Frank parameter whose Kendall's τ is ``tau``, exactly.
+
+    τ(θ) is odd and increasing in θ, so |θ| solves τ(|θ|) = |τ|, found by
+    ``scipy.optimize.brentq`` to machine precision, and θ takes the sign of τ.
+
+    Parameters
+    ----------
+    tau : float
+        Kendall's τ, nonzero and inside (−1, 1).
+
+    Returns
+    -------
+    float
+        θ with τ(θ) = ``tau``.
+    """
+    root = scipy.optimize.brentq(
+        lambda t: _frank_tau(t) - abs(tau), 1e-6, 1e3, xtol=1e-14, rtol=1e-15
+    )
+    return float(np.sign(tau) * root)
+
+
+def _frank_sample(theta: float, size: int, seed: int) -> np.ndarray:
+    """Draw from the bivariate Frank copula by conditional inversion, in NumPy.
+
+    With U and W independent and uniform, V solves ∂C(U, V)/∂U = W, which for the
+    Frank copula gives V = −(1/θ)·log(1 + W(e^{−θ} − 1)/(W + (1 − W)e^{−θU})) for
+    every θ ≠ 0.
+
+    Parameters
+    ----------
+    theta : float
+        The Frank parameter, nonzero.
+    size : int
+        The number of pairs.
+    seed : int
+        The seed of ``numpy.random.default_rng``.
+
+    Returns
+    -------
+    numpy.ndarray
+        The pairs (U, V), of shape ``(size, 2)``.
+    """
+    rng = np.random.default_rng(seed)
+    u = rng.uniform(size=size)
+    w = rng.uniform(size=size)
+    v = -np.log1p(w * np.expm1(-theta) / (w + (1.0 - w) * np.exp(-theta * u))) / theta
+    return np.column_stack([u, v])
+
+
+def _frank_fit_against_inversion(theta: float) -> tuple[float, float, float]:
+    """Fit the Frank copula to a sample and invert the sample's Kendall's τ exactly.
+
+    The sample is 3,000 pairs of :func:`_frank_sample` with seed 21. Kendall's τ is
+    taken from ``scipy.stats.kendalltau``, which computes τ-b; on a sample without
+    ties that equals the τ-a the library computes.
+
+    Parameters
+    ----------
+    theta : float
+        The Frank parameter the sample is drawn from.
+
+    Returns
+    -------
+    tuple of float
+        The sample τ, the exact inversion of it, and the fitted θ.
+    """
+    u = _frank_sample(theta, 3000, 21)
+    _require(
+        all(np.unique(u[:, j]).size == 3000 for j in range(2)), "the sample has ties"
+    )
+    tau = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
+    _require(tau * theta > 0, f"sample τ {tau!r} differs in sign from θ {theta!r}")
+    expected = _frank_theta_from_tau(tau)
+    _require_finite(expected, "the exact inversion of the sample τ")
+    observed = float(frank_copula.fit_copula(jnp.asarray(u))["copula"]["theta"])
+    return tau, expected, observed
+
+
+@known_defect("D-4a-3a")
+@pytest.mark.heavy
+@pytest.mark.parametrize("theta", [0.5, 5.0], ids=["theta0.5", "theta5"])
+def test_d_4a_3a_frank_fit_positive_dependence(theta):
+    """The Frank fit of positively dependent samples, against the exact inversion.
+
+    D-4a-3a: ``frank_copula.fit_copula`` inverts the sample Kendall's τ through
+    τ(θ) = 1 − (4/θ)(1 − D₁(θ)), but its series for the Debye function D₁ stops
+    after 50 terms. The correct value is the exact inversion of the sample τ: the θ
+    with τ(θ) equal to it, with D₁ from its closed form (see :func:`_debye1`). The
+    samples are 3,000 pairs drawn by conditional inversion in NumPy, seed 21, from
+    the Frank copula at θ = 0.5 (sample τ 0.070861, exact inversion 0.640356, the
+    library 1.172244) and at θ = 5 (sample τ 0.470184, exact inversion 5.219082,
+    the library 5.266598). Relative tolerance 1e-5: the inversion is the root of a
+    smooth increasing function, which a root finder resolves far below that, and
+    the library is 0.83 and 9.1e-3 off in relative terms today.
+    """
+    tau, expected, observed = _frank_fit_against_inversion(theta)
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-5,
+        err_msg=f"Frank fit of a sample from θ = {theta}, sample τ {tau:.6f}",
+    )
+
+
+@known_defect("D-4a-3b")
+@pytest.mark.heavy
+@pytest.mark.parametrize("theta", [-2.0, -5.0], ids=["theta-2", "theta-5"])
+def test_d_4a_3b_frank_fit_negative_dependence(theta):
+    """The Frank fit of negatively dependent samples, against the exact inversion.
+
+    D-4a-3b: for a negative sample Kendall's τ, ``frank_copula.fit_copula`` solves
+    τ(θ) = τ̂ on [−100, −0.1] with D₁(|θ|) in place of D₁(θ). Without the reflection
+    D₁(−x) = D₁(x) + x/2 the equation has no root there, and the fit returns −100.
+    The correct value is the exact inversion of the sample τ, as in D-4a-3a, which
+    is negative: τ is odd in θ. The samples are 3,000 pairs drawn by conditional
+    inversion in NumPy, seed 21, from the Frank copula at θ = −2 (sample τ
+    −0.201290, exact inversion −1.873712) and at θ = −5 (sample τ −0.452089, exact
+    inversion −4.926978); the library returns −100 for both. Relative tolerance
+    1e-5, as in D-4a-3a.
+    """
+    tau, expected, observed = _frank_fit_against_inversion(theta)
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-5,
+        err_msg=f"Frank fit of a sample from θ = {theta}, sample τ {tau:.6f}",
+    )
+
+
+def _kendall_se_bound(tau: float, n: int) -> float:
+    """Return an upper bound on the standard error of the sample Kendall's τ.
+
+    The sample τ-a of continuous data is a U-statistic of degree 2 whose kernel,
+    the sign of (X₁ − X₂)(Y₁ − Y₂), has variance ζ₂ = 1 − τ². Its variance is
+    [4(n − 2)ζ₁ + 2ζ₂]/(n(n − 1)), where ζ₁ ≤ ζ₂ is the variance of the kernel's
+    conditional mean given one observation (Hoeffding 1948), so it is below
+    4(1 − τ²)/n whatever the law.
+
+    Parameters
+    ----------
+    tau : float
+        The population Kendall's τ.
+    n : int
+        The sample size.
+
+    Returns
+    -------
+    float
+        2·√((1 − τ²)/n).
+    """
+    return float(2.0 * np.sqrt((1.0 - tau**2) / n))
+
+
+def _frank_draws_tau(theta: float) -> tuple[float, float, float]:
+    """Return the sample Kendall's τ of 5,000 Frank draws, τ(θ) and the tolerance.
+
+    The draws are ``frank_copula.copula_rvs`` with key 0; the tolerance is four times
+    :func:`_kendall_se_bound` at τ(θ).
+
+    Parameters
+    ----------
+    theta : float
+        The Frank parameter.
+
+    Returns
+    -------
+    tuple of float
+        The sample τ of the draws, τ(θ) and the tolerance.
+    """
+    u = frank_copula.copula_rvs(
+        size=5000,
+        params={"copula": {"theta": jnp.asarray(theta)}},
+        key=jax.random.PRNGKey(0),
+        dim=2,
+    )
+    u = np.asarray(u)
+    _require(u.shape == (5000, 2), f"draws of shape {u.shape}")
+    expected = _frank_tau(theta)
+    _require_finite(expected, "Kendall's τ of the Frank copula")
+    observed = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
+    return observed, expected, 4.0 * _kendall_se_bound(expected, 5000)
+
+
+@known_defect("D-4a-4a")
+@pytest.mark.parametrize("theta", [10.0, 40.0], ids=["theta10", "theta40"])
+def test_d_4a_4a_frank_draws_large_theta(theta):
+    """The dependence of Frank draws at large θ, by Kendall's τ.
+
+    D-4a-4a: ``frank_copula.copula_rvs`` (the Marshall-Olkin algorithm) draws its
+    frailty from a logarithmic law cut after 500 terms, and at large θ the draws
+    are less dependent than the copula. The correct value is the copula's Kendall's
+    τ, τ(θ) = 1 − (4/θ)(1 − D₁(θ)) (Genest 1987) with D₁ from its closed form:
+    0.665777 at θ = 10 and 0.904112 at θ = 40. Each case draws 5,000 pairs with key
+    0, and their sample τ comes from ``scipy.stats.kendalltau``: today 0.5290 at
+    θ = 10 and 0.5292 at θ = 40. The tolerance is four times the bound on the
+    standard error of :func:`_kendall_se_bound`, 0.084 at θ = 10 and 0.048 at
+    θ = 40; the bound holds for every law and is several times the actual
+    standard error (0.0044 at θ = 10).
+    """
+    observed, expected, tolerance = _frank_draws_tau(theta)
+    assert abs(observed - expected) <= tolerance, (
+        f"Frank draws at θ = {theta}: sample τ {observed:.4f}, τ(θ) {expected:.6f}, "
+        f"tolerance {tolerance:.4f}"
+    )
+
+
+@known_defect("D-4a-4b")
+@pytest.mark.parametrize("theta", [-1.0, -5.0], ids=["theta-1", "theta-5"])
+def test_d_4a_4b_frank_draws_negative_theta(theta):
+    """The dependence of Frank draws at negative θ, by Kendall's τ.
+
+    D-4a-4b: ``frank_copula.copula_rvs`` builds its frailty from |θ|, so a negative
+    θ produces positive dependence. The correct value is the copula's Kendall's τ,
+    which is negative for θ < 0: τ(θ) = −τ(|θ|), −0.110019 at θ = −1 and −0.456701
+    at θ = −5 (see :func:`_frank_tau`). Each case draws 5,000 pairs with key 0, and
+    their sample τ comes from ``scipy.stats.kendalltau``: today +0.1044 at θ = −1
+    and +0.4645 at θ = −5. The tolerance is four times the bound on the standard
+    error of :func:`_kendall_se_bound`, 0.1125 at θ = −1 and 0.1006 at θ = −5; the
+    actual standard errors are 0.0093 and 0.0070.
+    """
+    observed, expected, tolerance = _frank_draws_tau(theta)
+    assert abs(observed - expected) <= tolerance, (
+        f"Frank draws at θ = {theta}: sample τ {observed:.4f}, τ(θ) {expected:.6f}, "
+        f"tolerance {tolerance:.4f}"
+    )
