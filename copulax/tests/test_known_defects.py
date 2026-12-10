@@ -3419,3 +3419,51 @@ def test_d_4b_2b_frank_density_large_theta():
         f"{int(np.sum(np.isnan(observed)))} NaN); {wrong} finite values off by "
         f"more than 1e-9, by up to {largest:.2e}"
     )
+
+
+@known_defect("A3-2")
+def test_a3_2_t_copula_nu_gradient():
+    """The ν-gradient of the Student-t copula's log-likelihood.
+
+    A3-2: the derivative of the summed ``student_t_copula.copula_logpdf`` with
+    respect to ν leaves out the dependence of the quantiles xⱼ = t_ν⁻¹(uⱼ) on ν,
+    the quantile-transport term, and on this sample it has the wrong sign. The
+    correct value is the derivative of the copula log-likelihood
+    ℓ(ν) = Σᵢ [ln f_ν,P(xᵢ) − Σⱼ ln t_ν(xᵢⱼ)], computed from SciPy
+    (:func:`_t_copula_loglik`) as the central difference [ℓ(ν + h) − ℓ(ν − h)]/(2h)
+    with h = 1e-4, which agrees with h = 1e-5 to 2e-9. The sample is 50 points
+    uniform on [0.01, 0.99]³ (``jax.random.uniform``, key 0), with ν = 5 and the
+    correlation matrix ``_RHO_THREE``, on the default quantile path. Today
+    ``jax.grad`` gives −0.417493, where ℓ′(5) = +0.872278. The library's value is
+    the derivative with the quantiles held fixed, −0.417487 from SciPy (the
+    difference is the default quantile's own error), and the term it leaves out is
+    +1.289764; with ``brent=True`` the library gives −0.417487. The tolerance is
+    relative 1e-3: the default quantile moves ℓ by 3.3e-4 and the central difference
+    of the library's own ℓ to 0.872632, 4.1e-4 from SciPy's.
+    """
+    nu = 5.0
+    u = jax.random.uniform(jax.random.PRNGKey(0), (50, 3), minval=0.01, maxval=0.99)
+    correlation = np.array(_RHO_THREE)
+    sample = np.asarray(u)
+    h = 1e-4
+    expected = (
+        _t_copula_loglik(nu + h, sample, correlation)
+        - _t_copula_loglik(nu - h, sample, correlation)
+    ) / (2.0 * h)
+    _require_finite(expected, "the central difference of the SciPy log-likelihood")
+
+    def loglik(nu_value: jax.Array) -> jax.Array:
+        params = {
+            "copula": {
+                "nu": nu_value,
+                "mu": jnp.zeros((3, 1)),
+                "sigma": jnp.asarray(correlation),
+            }
+        }
+        return jnp.sum(student_t_copula.copula_logpdf(u, params=params))
+
+    observed = float(jax.grad(loglik)(jnp.asarray(nu)))
+    assert abs(observed / expected - 1.0) <= 1e-3, (
+        f"ν-gradient of the Student-t copula log-likelihood at ν = {nu}: "
+        f"{observed:.6f}, where ℓ′(ν) is {expected:.6f}"
+    )
