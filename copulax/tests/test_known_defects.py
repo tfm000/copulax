@@ -863,11 +863,26 @@ def test_d_4a_10b_gig_fit_scaled_data():
     that stops at slightly different points on the two scales, and the starting
     values returned today differ from the reference by more than 0.4 in every
     coordinate.
+
+    Since the reference is itself a fit of the library, it is first tied to a value
+    from outside the library: its log-likelihood on the sample, computed with
+    ``scipy.stats.geninvgauss``, must be at least that of the parameters the sample
+    was drawn from minus 100. Today the reference is 18.9 below the truth, and the
+    starting values returned at scale 1000, mapped back, are 1762.5 below it. A
+    reference that has itself collapsed to its starting values therefore ends the
+    test as a real failure; it cannot make the test pass and so lift the mark.
     """
     rng = np.random.default_rng(4)
     x = scipy.stats.geninvgauss.rvs(-0.5, 1.0, scale=1.0, size=5000, random_state=rng)
-    base = gig.fit(jnp.asarray(x)).params
+    base = {k: float(v) for k, v in gig.fit(jnp.asarray(x)).params.items()}
     scaled = gig.fit(jnp.asarray(1000.0 * x)).params
+    loglik_base = float(np.sum(_gig_logpdf(x, **base)))
+    loglik_truth = float(np.sum(_gig_logpdf(x, -0.5, 1.0, 1.0)))
+    _require(
+        loglik_base >= loglik_truth - 100.0,
+        f"the reference fit {base} has log-likelihood {loglik_base!r}, more than 100 "
+        f"below {loglik_truth!r}, that of the parameters the sample was drawn from",
+    )
     observed = np.array(
         [
             float(scaled["lamb"]),
@@ -875,7 +890,7 @@ def test_d_4a_10b_gig_fit_scaled_data():
             float(scaled["psi"]) * 1000.0,
         ]
     )
-    expected = np.array([float(base["lamb"]), float(base["chi"]), float(base["psi"])])
+    expected = np.array([base["lamb"], base["chi"], base["psi"]])
     np.testing.assert_allclose(
         observed,
         expected,
