@@ -8,6 +8,9 @@ fails today, so it carries :func:`known_defect`, which marks it as an expected f
 
 The convention:
 
+* The test of a defect is a top-level function of this module named ``test_<id>_…``,
+  with the id in lower case and its hyphens as underscores, as in ``test_d_4a_1a_…``
+  for ``D-4a-1a``.
 * The commit that fixes a defect removes the mark from its test and moves the
   identifier from ``KNOWN_DEFECTS`` to ``FIXED``. The mark is strict: a test that starts
   to pass fails the suite until that is done.
@@ -401,8 +404,8 @@ ALLOWED: dict[str, str] = {
     ),
 }
 
-# id -> names of the tests that carry it, filled when the module is imported.
-_CARRIERS: dict[str, list[str]] = {}
+# id -> the functions that carry it, filled when the module is imported.
+_CARRIERS: dict[str, list[Callable[..., object]]] = {}
 
 
 def known_defect(defect_id: str) -> Callable[[_Test], _Test]:
@@ -416,8 +419,9 @@ def known_defect(defect_id: str) -> Callable[[_Test], _Test]:
     Returns
     -------
     Callable
-        A decorator. It records the test's name under ``defect_id`` and marks the test
-        as a strict expected failure that only an ``AssertionError`` satisfies.
+        A decorator. It records the function it decorates under ``defect_id`` and
+        marks it as a strict expected failure that only an ``AssertionError``
+        satisfies.
 
     Raises
     ------
@@ -430,7 +434,7 @@ def known_defect(defect_id: str) -> Callable[[_Test], _Test]:
     mark = pytest.mark.xfail(strict=True, raises=AssertionError, reason=reason)
 
     def decorate(test: _Test) -> _Test:
-        _CARRIERS.setdefault(defect_id, []).append(test.__name__)
+        _CARRIERS.setdefault(defect_id, []).append(test)
         return mark(test)
 
     return decorate
@@ -486,19 +490,63 @@ _ID_FORM = re.compile(r"^(A3|B[1-9]|D-4a|D-4b|D-5|N)-[0-9]+[a-d]?$")
 
 
 def test_every_defect_has_exactly_one_test():
-    """Each key of ``KNOWN_DEFECTS`` is carried by exactly one test; no other id is."""
+    """Each key of ``KNOWN_DEFECTS`` has exactly one test, one that pytest collects.
+
+    The test of a defect is a top-level function of this module whose name is
+    ``test_``, then the id in lower case with its hyphens as underscores, then one more
+    underscore, and it is the test of no other id. No id outside ``KNOWN_DEFECTS`` has
+    a test.
+    """
+
+    def name_of(test: Callable[..., object]) -> str:
+        """The carrier's qualified name, with its module if that is not this one."""
+        qualname = getattr(test, "__qualname__", repr(test))
+        module = getattr(test, "__module__", None)
+        return qualname if module == __name__ else f"{module}.{qualname}"
+
+    module_globals = globals()
     problems: list[str] = []
+    # id(function) -> its name and the ids it carries.
+    carried: dict[int, tuple[str, list[str]]] = {}
     for defect_id in sorted(KNOWN_DEFECTS.keys() | _CARRIERS.keys()):
-        names = _CARRIERS.get(defect_id, [])
+        tests = _CARRIERS.get(defect_id, [])
+        names = [name_of(test) for test in tests]
         if defect_id not in KNOWN_DEFECTS:
             problems.append(
                 f"{defect_id}: carried by {', '.join(names)}, but not a key of "
                 "KNOWN_DEFECTS"
             )
-        elif not names:
+        elif not tests:
             problems.append(f"{defect_id}: no test")
-        elif len(names) > 1:
-            problems.append(f"{defect_id}: {len(names)} tests: {', '.join(names)}")
+        elif len(tests) > 1:
+            problems.append(f"{defect_id}: {len(tests)} tests: {', '.join(names)}")
+        prefix = "test_" + defect_id.lower().replace("-", "_") + "_"
+        for test in tests:
+            name = name_of(test)
+            _, ids = carried.setdefault(id(test), (name, []))
+            ids.append(defect_id)
+            short_name = getattr(test, "__name__", "")
+            # pytest collects the module's global of that name, so the recorded function
+            # must be that global. A nested function, a method, a lambda, a function of
+            # another module and one replaced by a later definition of its name are not.
+            if module_globals.get(short_name) is not test:
+                problems.append(
+                    f"{defect_id}: {name} is not a top-level function of this module, "
+                    "or a later definition of the same name replaces it; define it "
+                    "once, at the top level of this module"
+                )
+            if not short_name.startswith(prefix):
+                problems.append(
+                    f"{defect_id}: {name} does not begin with {prefix}; rename it so "
+                    "that it does"
+                )
+    for name, ids in carried.values():
+        distinct = sorted(set(ids))
+        if len(distinct) > 1:
+            problems.append(
+                f"{', '.join(distinct)}: {name} is the test of {len(distinct)} ids; "
+                "give each id a test of its own"
+            )
     assert not problems, (
         f"{len(problems)} problem(s). Each key of KNOWN_DEFECTS needs exactly one test "
         "in this module that carries known_defect(id); the id of a fixed defect moves "
