@@ -3232,3 +3232,77 @@ def test_d_4a_8b_marginal_parameter_count(copula, copula_params):
         f"{counts[1]:.6f}, expected {expected} (the copula's {expected - 4} and the "
         "margins' 4)"
     )
+
+
+@known_defect("D-4a-9")
+@pytest.mark.heavy
+def test_d_4a_9_gumbel_fit_negative_dependence():
+    """The Gumbel copula's fit on negatively dependent data.
+
+    D-4a-9: ``gumbel_copula.fit_copula`` inverts Kendall's τ as θ = 1/(1 − τ) with
+    no check of the parameter space θ ≥ 1, so on negatively dependent data it
+    returns a finite θ below 1, with no warning. A finite θ below 1 is not a Gumbel
+    copula, so the correct result is any θ ≥ 1, the boundary θ = 1 being the member
+    nearest to such data, or a value that is not finite, the library's signal of a
+    failed fit. The data are 500 draws of the Frank copula at θ = −3, whose τ is
+    −0.3072 (:func:`_frank_sample`, seed 21); their sample τ is −0.3121, and the
+    fit returns 1/(1 + 0.3121) = 0.7621 today. The status audit of December 2026
+    reports 0.7467 on 5,000 such draws.
+    """
+    u = _frank_sample(-3.0, 500, 21)
+    tau = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
+    _require(tau < 0.0, f"the sample τ {tau:.4f} of the Frank draws")
+    fitted = gumbel_copula.fit_copula(jnp.asarray(u))["copula"]
+    theta = float(np.ravel(np.asarray(fitted["theta"]))[0])
+    assert not (np.isfinite(theta) and theta < 1.0), (
+        f"Gumbel fit on data with sample τ {tau:.4f}: θ {theta:.4f}, outside the "
+        "parameter space θ ≥ 1"
+    )
+
+
+@known_defect("D-4b-1")
+def test_d_4b_1_amh_draws_negative_theta():
+    """The AMH copula's draws at negative θ.
+
+    D-4b-1: for θ < 0, ``amh_copula.copula_rvs`` sets the frailty V to 1, so each
+    coordinate is ψ(E) for its own standard exponential E, with
+    ψ(t) = (1 − θ)/(eᵗ − θ) the inverse of the generator φ(t) = ln[(1 − θ(1 − t))/t].
+    The coordinates are then independent, and each has the cdf u/(1 − θ + θu) in
+    place of u. The correct draws are those of the AMH copula: uniform margins and
+    Kendall's τ equal to τ(θ) = 1 + 4∫₀¹ φ(t)/φ′(t) dt, the formula for an
+    Archimedean copula, which integrates to
+
+        τ(θ) = 1 − 2[θ + (1 − θ)² ln(1 − θ)]/(3θ²),
+
+    −0.134035 at θ = −0.7 (the integral by quadrature agrees to 2e-14). The test
+    draws 5,000 pairs with key 0 and asks for both: the sample τ
+    (``scipy.stats.kendalltau``) within four times the bound on its standard error of
+    :func:`_kendall_se_bound`, 0.1121, of τ(θ), and each margin uniform by
+    ``scipy.stats.kstest`` at the level 2Φ(−4) = 6.3e-5. Today the sample τ is
+    −0.0019, 0.1321 from τ(θ), and the Kolmogorov-Smirnov D is 0.136 and 0.137 for
+    the two margins, with p-values below 1e-80. Draws of the AMH copula at
+    θ = −0.7 taken by inverting its conditional cdf ∂C/∂u with SciPy's ``brentq``
+    give a sample τ of −0.1450 and p-values of 0.72 and 0.78.
+    """
+    theta = -0.7
+    expected = 1.0 - 2.0 * (theta + (1.0 - theta) ** 2 * np.log1p(-theta)) / (
+        3.0 * theta**2
+    )
+    _require_finite(expected, "τ(θ)")
+    params = {"copula": {"theta": jnp.asarray(theta)}}
+    u = np.asarray(
+        amh_copula.copula_rvs(
+            size=5000, params=params, key=jax.random.PRNGKey(0), dim=2
+        )
+    )
+    _require(u.shape == (5000, 2), f"draws of shape {u.shape}")
+    tau = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
+    tolerance = 4.0 * _kendall_se_bound(expected, u.shape[0])
+    tests = [scipy.stats.kstest(u[:, j], "uniform") for j in range(2)]
+    statistics = [round(float(t.statistic), 4) for t in tests]
+    pvalues = [float(t.pvalue) for t in tests]
+    assert abs(tau - expected) <= tolerance and min(pvalues) >= _KS_LEVEL, (
+        f"AMH draws at θ = {theta}: sample τ {tau:.4f}, τ(θ) {expected:.6f}, "
+        f"tolerance {tolerance:.4f}; uniform margins: Kolmogorov-Smirnov D "
+        f"{statistics}, p-values {pvalues}, level {_KS_LEVEL:.2e}"
+    )
