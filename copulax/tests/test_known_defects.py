@@ -1779,7 +1779,7 @@ def test_b2_4_gamma_lower_tail_quantile():
 
 
 @known_defect("B2-5")
-def test_b2_5_inverse_gamma_lower_tail_quantile():
+def test_b2_5_ig_lower_tail_quantile():
     """The lower-tail quantiles of the inverse gamma law.
 
     B2-5: ``ig.ppf`` returns 0.0 at q = 1e-20 and q = 1e-300. For shape α = 1 and
@@ -1922,7 +1922,7 @@ result = {
 
 
 @known_defect("B3-2")
-def test_b3_2_gig_logpdf_x64_after_import():
+def test_b3_2_gig_logpdf_import_order():
     """The GIG log-density when 64-bit mode is enabled after ``import copulax``.
 
     B3-2: constants computed when the library is imported stay at float32
@@ -1950,7 +1950,7 @@ def test_b3_2_gig_logpdf_x64_after_import():
 
 
 @known_defect("B3-3")
-def test_b3_3_gig_cdf_x64_after_import():
+def test_b3_3_gig_cdf_import_order():
     """The GIG cdf when 64-bit mode is enabled after ``import copulax``.
 
     B3-3: as in B3-2, constants computed at import stay at float32 accuracy if
@@ -1978,7 +1978,7 @@ def test_b3_3_gig_cdf_x64_after_import():
 
 
 @known_defect("B3-4")
-def test_b3_4_skewed_t_cdf_x64_after_import():
+def test_b3_4_skewed_t_cdf_import_order():
     """The skewed-t cdf when 64-bit mode is enabled after ``import copulax``.
 
     B3-4: the cdf of ``skewed_t`` shifts by 2.3e-8 when 64-bit mode is enabled
