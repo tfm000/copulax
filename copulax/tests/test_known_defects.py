@@ -252,7 +252,8 @@ KNOWN_DEFECTS: dict[str, str] = {
         "fit."
     ),
     "D-4a-18b": (
-        "`EGARCH.rvs`, `simulate` and `forecast(u=)`: Simulation swaps α and γ."
+        '`EGARCH.rvs` and `EGARCH.forecast(method="simulation")`: Simulation swaps '
+        "α and γ."
     ),
     "D-4a-18c": (
         "`ArmaGarch(var_model=EGARCH).forecast`: The joint-model forecast swaps "
@@ -278,8 +279,9 @@ KNOWN_DEFECTS: dict[str, str] = {
         "units short (2 of 3 seeds)."
     ),
     "D-4a-23": (
-        "`n_params`, `aic` and `bic` of `ArmaGarch((1,1), IGARCH, (1,1), normal)`: "
-        "Counts 6 parameters, not 5 (β=1−α is not free), so AIC is 2 too high."
+        "`n_params`, `aic` and `bic` of "
+        "`ArmaGarch((1, 1), IGARCH, (1, 1), residual_dist=normal)`: Counts 6 "
+        "parameters, not 5 (β=1−α is not free), so AIC is 2 too high."
     ),
     "D-4a-24": (
         "GARCH `standard_errors_` when x64 is enabled after `import copulax`: Standard "
