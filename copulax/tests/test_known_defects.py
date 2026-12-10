@@ -42,7 +42,15 @@ import scipy.special
 import scipy.stats
 
 from copulax._src._distributions import Univariate
-from copulax.univariate import gamma, gig, normal, skewed_t, student_t
+from copulax.univariate import (
+    asym_gen_normal,
+    gamma,
+    gig,
+    normal,
+    skewed_t,
+    student_t,
+    wald,
+)
 
 _Test = TypeVar("_Test", bound=Callable[..., object])
 
@@ -1140,4 +1148,64 @@ def test_d_4a_14b_default_quantile_beyond_clamp():
         expected,
         rtol=1e-2,
         err_msg="default ppf of t(2.5) at q = 1e-8",
+    )
+
+
+@known_defect("D-4a-16a")
+@pytest.mark.float32
+@pytest.mark.parametrize("mu", [1e3, 1e4], ids=["mu1e3", "mu1e4"])
+def test_d_4a_16a_wald_draws_float32(mu):
+    """Wald draws in float32 at a large ratio of mean to shape.
+
+    D-4a-16a: in float32, ``wald.rvs`` returns zeros and negative values when μ/λ
+    is large. A Wald (inverse Gaussian) law is supported on (0, ∞), so every draw
+    must be positive. 200,000 draws with λ = 1 and key 0: today μ = 1e3 gives 2,794
+    zeros and 102 negative values, and μ = 1e4 gives 57,347 zeros and 9,488
+    negative values.
+    """
+    params = {"mu": jnp.asarray(mu), "lamb": jnp.asarray(1.0)}
+    key = jax.random.PRNGKey(0)
+    draws = np.asarray(wald.rvs(size=(200_000,), params=params, key=key))
+    assert draws.shape == (200_000,)
+    assert np.all(draws > 0), (
+        f"μ = {mu}, λ = 1: {int(np.sum(draws == 0))} zeros, "
+        f"{int(np.sum(draws < 0))} negative values and "
+        f"{int(np.sum(~np.isfinite(draws)))} non-finite values among 200,000 "
+        f"draws; smallest {float(np.min(draws))!r}"
+    )
+
+
+@known_defect("D-4a-16b")
+@pytest.mark.float32
+def test_d_4a_16b_agn_skewness_float32():
+    """The skewness of the asymmetric generalised normal law in float32.
+
+    D-4a-16b: in float32, ``asym_gen_normal.stats`` loses the skewness to
+    catastrophic cancellation when κ is small. The law is X = ζ + α(1 − e^(−κZ))/κ
+    with Z standard normal, a decreasing (κ > 0) or increasing (κ < 0) affine map of
+    the lognormal variable e^(−κZ), so its skewness is that of the lognormal law
+    with log-variance κ², signed by κ:
+
+        skewness = −sign(κ) (w + 2) √e,  w = exp(κ²), e = expm1(κ²).
+
+    At ζ = 0, α = 1, κ = −0.001 this is +0.0030000018 (NumPy, float64), where the
+    library returns +128. Relative tolerance 1e-4: the same formula evaluated in
+    float32 is within 5e-8 of it, and the margin allows another formulation that
+    avoids the cancellation.
+    """
+    kappa = -0.001
+    params = {
+        "zeta": jnp.asarray(0.0),
+        "alpha": jnp.asarray(1.0),
+        "kappa": jnp.asarray(kappa),
+    }
+    w = np.exp(kappa * kappa)
+    e = np.expm1(kappa * kappa)
+    expected = -np.sign(kappa) * (w + 2.0) * np.sqrt(e)
+    observed = float(asym_gen_normal.stats(params=params)["skewness"])
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-4,
+        err_msg="skewness of the asymmetric generalised normal law, κ = −0.001",
     )
