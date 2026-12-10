@@ -28,6 +28,7 @@ The convention:
 """
 
 import re
+import textwrap
 from collections.abc import Callable
 from itertools import combinations
 from pathlib import Path
@@ -42,6 +43,8 @@ import scipy.special
 import scipy.stats
 
 from copulax._src._distributions import Univariate
+from copulax.special import log_kv, stdtr
+from copulax.tests._isolated import run_isolated
 from copulax.univariate import (
     asym_gen_normal,
     gamma,
@@ -1761,3 +1764,270 @@ def test_b2_7_gen_normal_median_gradient(brent, variable):
             atol=1e-9,
             err_msg="∂x/∂α of gen_normal.ppf at q = 0.5 on the root-finding path",
         )
+
+
+def _snippet(imports: str, body: str, *, enable_x64_after_import: bool) -> str:
+    """Return the source of a snippet for ``run_isolated``.
+
+    The snippet runs ``imports``, which import the library, then, if asked,
+    enables 64-bit mode, then runs ``body``, which assigns ``result``. Run with
+    ``x64=False`` and ``enable_x64_after_import=True`` it is a program that turns
+    64-bit mode on only after ``import copulax``; run with ``x64=True`` and
+    ``enable_x64_after_import=False`` it is one that turns it on first.
+
+    Parameters
+    ----------
+    imports : str
+        Source that imports the library.
+    body : str
+        Source that computes and assigns ``result``.
+    enable_x64_after_import : bool
+        Whether 64-bit mode is enabled between ``imports`` and ``body``.
+
+    Returns
+    -------
+    str
+        The source of the snippet.
+    """
+    enable = 'import jax\njax.config.update("jax_enable_x64", True)\n'
+    middle = enable if enable_x64_after_import else ""
+    return textwrap.dedent(imports) + middle + textwrap.dedent(body)
+
+
+#: Body of the snippets of B3-2 and B3-3: one GIG function on a grid, with what
+#: the library raises reported in ``result``.
+_GIG_GRID_BODY = """\
+import jax.numpy as jnp
+import numpy as np
+
+x = jnp.linspace(0.2, 6.0, 30)
+params = {"lamb": jnp.array(1.0), "chi": jnp.array(2.0), "psi": jnp.array(3.0)}
+try:
+    values = getattr(gig, FUNCTION)(x, params)
+    result = {
+        "x": np.asarray(x, dtype=float).tolist(),
+        "dtype": str(values.dtype),
+        "values": np.asarray(values, dtype=float).ravel().tolist(),
+    }
+except Exception as error:
+    result = {"error": repr(error)}
+"""
+
+
+@known_defect("B3-2")
+def test_b3_2_gig_logpdf_x64_after_import():
+    """The GIG log-density when 64-bit mode is enabled after ``import copulax``.
+
+    B3-2: constants computed when the library is imported stay at float32
+    accuracy if 64-bit mode is enabled afterwards, and ``gig.logpdf`` carries
+    their error. The correct value is the log-density in float64, from
+    ``scipy.stats.geninvgauss``; for GIG(λ = 1, χ = 2, ψ = 3) on 30 points from
+    0.2 to 6 the library is within 1.8e-15 of it when 64-bit mode is enabled first,
+    and 4.2e-9 away when it is enabled after the import. Absolute tolerance 1e-12.
+    """
+    code = _snippet(
+        "import copulax\nfrom copulax.univariate import gig\nFUNCTION = 'logpdf'\n",
+        _GIG_GRID_BODY,
+        enable_x64_after_import=True,
+    )
+    result = run_isolated(code, x64=False)
+    assert "error" not in result, f"gig.logpdf raised {result.get('error')}"
+    assert result["dtype"] == "float64"
+    x = np.asarray(result["x"])
+    error = np.max(np.abs(np.asarray(result["values"]) - _gig_logpdf(x, 1.0, 2.0, 3.0)))
+    assert error <= 1e-12, (
+        f"gig.logpdf with 64-bit mode enabled after import is {error:.3e} from "
+        "scipy's log-density"
+    )
+
+
+@known_defect("B3-3")
+def test_b3_3_gig_cdf_x64_after_import():
+    """The GIG cdf when 64-bit mode is enabled after ``import copulax``.
+
+    B3-3: as in B3-2, constants computed at import stay at float32 accuracy if
+    64-bit mode is enabled afterwards, and ``gig.cdf`` carries their error. The
+    correct value is the cdf in float64, from ``scipy.stats.geninvgauss``; for
+    GIG(λ = 1, χ = 2, ψ = 3) on 30 points from 0.2 to 6 the library is within
+    7.2e-14 of it when 64-bit mode is enabled first, and 8.9e-9 away when it is
+    enabled after the import. Absolute tolerance 1e-11.
+    """
+    code = _snippet(
+        "import copulax\nfrom copulax.univariate import gig\nFUNCTION = 'cdf'\n",
+        _GIG_GRID_BODY,
+        enable_x64_after_import=True,
+    )
+    result = run_isolated(code, x64=False)
+    assert "error" not in result, f"gig.cdf raised {result.get('error')}"
+    assert result["dtype"] == "float64"
+    x = np.asarray(result["x"])
+    law = scipy.stats.geninvgauss(1.0, np.sqrt(2.0 * 3.0), scale=np.sqrt(2.0 / 3.0))
+    error = np.max(np.abs(np.asarray(result["values"]) - law.cdf(x)))
+    assert error <= 1e-11, (
+        f"gig.cdf with 64-bit mode enabled after import is {error:.3e} from scipy's cdf"
+    )
+
+
+@known_defect("B3-4")
+def test_b3_4_skewed_t_cdf_x64_after_import():
+    """The skewed-t cdf when 64-bit mode is enabled after ``import copulax``.
+
+    B3-4: the cdf of ``skewed_t`` shifts by 2.3e-8 when 64-bit mode is enabled
+    after the library is imported. The correct values are those of a process that
+    enables 64-bit mode first, which the test computes in a second fresh
+    interpreter, for ν = 6, μ = 0, σ = 1, γ = 0.5 on 41 points from −4 to 4.
+    Absolute tolerance 1e-12: two such processes compute the same numbers.
+    """
+    imports = "import copulax\nfrom copulax.univariate import skewed_t\n"
+    body = """\
+import jax.numpy as jnp
+import numpy as np
+
+x = jnp.linspace(-4.0, 4.0, 41)
+params = {
+    "nu": jnp.array(6.0),
+    "mu": jnp.array(0.0),
+    "sigma": jnp.array(1.0),
+    "gamma": jnp.array(0.5),
+}
+try:
+    values = skewed_t.cdf(x, params)
+    result = {
+        "dtype": str(values.dtype),
+        "values": np.asarray(values, dtype=float).ravel().tolist(),
+    }
+except Exception as error:
+    result = {"error": repr(error)}
+"""
+    after = run_isolated(
+        _snippet(imports, body, enable_x64_after_import=True), x64=False
+    )
+    first = run_isolated(
+        _snippet(imports, body, enable_x64_after_import=False), x64=True
+    )
+    assert "error" not in first and first["dtype"] == "float64"
+    assert "error" not in after, f"skewed_t.cdf raised {after.get('error')}"
+    assert after["dtype"] == "float64"
+    shift = np.max(np.abs(np.asarray(after["values"]) - np.asarray(first["values"])))
+    assert shift <= 1e-12, (
+        f"skewed_t.cdf with 64-bit mode enabled after import differs by {shift:.3e} "
+        "from the values with 64-bit mode enabled first"
+    )
+
+
+@known_defect("A3-1")
+@pytest.mark.parametrize("case", ["student_t.cdf", "stdtr", "student_t.ppf"])
+def test_a3_1_student_t_nu_derivative(case):
+    """The ν-derivative of the Student-t cdf and quantile.
+
+    A3-1: the automatic derivative of ``copulax.special.stdtr`` in its degrees of
+    freedom is fixed at 0, so the ν-derivative of ``student_t.cdf`` is 0, and so is
+    that of ``student_t.ppf``, which comes from the cdf's through the
+    implicit-function rule. The correct values are central finite differences,
+    step 1e-5, of scipy's t cdf and quantile: ∂F/∂ν = 0.0202742 at x = 1.5 for
+    ν = 2.5 (steps of 1e-4 and 1e-5 agree to 2e-9 relative), and ∂x/∂ν = 128.971 at
+    q = 1e-5 on the root-finding path (agreeing to 2e-8 with −(∂F/∂ν)/f at the
+    quantile). The library returns 0 in all three cases. Relative tolerance 1e-6.
+    """
+    nu, step = 2.5, 1e-5
+    if case == "student_t.ppf":
+        upper = scipy.stats.t.ppf(1e-5, nu + step)
+        lower = scipy.stats.t.ppf(1e-5, nu - step)
+
+        def value(n):
+            params = {"nu": n, "mu": 0.0, "sigma": 1.0}
+            return jnp.sum(
+                student_t.ppf(jnp.asarray([1e-5]), params=params, brent=True)
+            )
+
+    else:
+        upper = scipy.stats.t.cdf(1.5, nu + step)
+        lower = scipy.stats.t.cdf(1.5, nu - step)
+
+        if case == "stdtr":
+
+            def value(n):
+                return stdtr(n, jnp.asarray(1.5))
+
+        else:
+
+            def value(n):
+                params = {"nu": n, "mu": 0.0, "sigma": 1.0}
+                return jnp.sum(student_t.cdf(jnp.asarray([1.5]), params=params))
+
+    expected = (upper - lower) / (2.0 * step)
+    observed = float(jax.grad(value)(jnp.asarray(nu)))
+    np.testing.assert_allclose(
+        observed, expected, rtol=1e-6, err_msg=f"∂/∂ν of {case} at ν = 2.5"
+    )
+
+
+@known_defect("B3-1")
+def test_b3_1_log_kv_x64_after_import():
+    """The log Bessel function when 64-bit mode is enabled after ``import copulax``.
+
+    B3-1: constants computed when ``copulax.special`` is imported stay at float32
+    accuracy if 64-bit mode is enabled afterwards. The correct value is
+    log K_ν(z) in float64, from ``scipy.special.kv``; for ν = 0.7 on 25 points of
+    z from 0.3 to 30, ``log_kv`` has a relative error of 1.7e-15 when 64-bit mode
+    is enabled first and 4.2e-9 when it is enabled after the import. Relative
+    tolerance 1e-12.
+    """
+    body = """\
+import jax.numpy as jnp
+import numpy as np
+
+z = np.linspace(0.3, 30.0, 25)
+try:
+    values = log_kv(jnp.array(0.7), jnp.asarray(z))
+    result = {
+        "z": z.tolist(),
+        "dtype": str(values.dtype),
+        "values": np.asarray(values, dtype=float).ravel().tolist(),
+    }
+except Exception as error:
+    result = {"error": repr(error)}
+"""
+    code = _snippet(
+        "import copulax\nfrom copulax.special import log_kv\n",
+        body,
+        enable_x64_after_import=True,
+    )
+    result = run_isolated(code, x64=False)
+    assert "error" not in result, f"log_kv raised {result.get('error')}"
+    assert result["dtype"] == "float64"
+    expected = np.log(scipy.special.kv(0.7, np.asarray(result["z"])))
+    error = np.max(np.abs(np.asarray(result["values"]) / expected - 1.0))
+    assert error <= 1e-12, (
+        f"log_kv with 64-bit mode enabled after import has relative error "
+        f"{error:.3e} against scipy"
+    )
+
+
+@known_defect("B7-4")
+@pytest.mark.parametrize("order", [2.75, 5.0], ids=["s2.75", "s5"])
+def test_b7_4_log_kv_order_derivative(order):
+    """The order-derivative of the log Bessel function at a small argument.
+
+    B7-4: the automatic derivative of ``copulax.special.log_kv`` in its order is
+    wrong at small arguments; it is the root cause of D-4a-12a and D-4a-12b. As
+    r → 0, K_s(r) = ½Γ(s)(2/r)^s (1 + O(r²)) for s > 1, so
+    d/ds[log K_s(r) + s·log r] → ψ(s) + log 2, which at r = 1e-12 holds to far
+    below the tolerance: 1.5120482 at s = 2.75 and 2.1992648 at s = 5 (a central
+    finite difference of the same expression with ``scipy.special.kve`` agrees to
+    1e-8). The library is off by −0.288 and −0.802. Absolute tolerance 1e-6.
+    """
+    r = 1e-12
+
+    def shifted_log_kv(s):
+        return log_kv(s, jnp.asarray(r)) + s * jnp.log(r)
+
+    observed = float(jax.grad(shifted_log_kv)(jnp.asarray(order)))
+    expected = scipy.special.digamma(order) + np.log(2.0)
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=0,
+        atol=1e-6,
+        err_msg=f"d/ds[log K_s(1e-12) + s log 1e-12] at s = {order}",
+    )
