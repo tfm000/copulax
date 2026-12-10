@@ -47,6 +47,7 @@ from copulax.univariate import (
     gamma,
     gh,
     gig,
+    nig,
     normal,
     skewed_t,
     student_t,
@@ -1401,4 +1402,163 @@ def test_d_4b_10_student_t_default_fit(key, outlier):
         f"default Student-t fit {fitted}: log-likelihood {loglik!r}, "
         f"{loglik - maximum:+.4f} from the maximum {maximum!r} at ν {nu!r}, "
         f"μ {loc!r}, σ {scale!r}"
+    )
+
+
+@known_defect("B2-1")
+def test_b2_1_default_quantile_tails():
+    """The default quantiles of seven families at standard parameters.
+
+    B2-1: the tails of the default ``ppf`` interpolant are inaccurate even at
+    location 0 and scale 1. By the project's decision of 3 December 2026, on the
+    default path the relative error is at most 1e-6 at q = 1e-8, 1e-5, 1e-3,
+    1 − 1e-3, 1 − 1e-5 and 1 − 1e-8 (the float64 numbers, the upper three computed
+    as 1.0 − 1e-3 and so on) for the seven families below; the requirement is the
+    whole table of 42 entries. References: scipy's t quantiles; the closed form
+    x = ζ − α·expm1(−κz)/κ with z = Φ⁻¹(q) for the asymmetric generalised normal
+    law; for the other five, values of the status audit of December 2026, written
+    out with their methods, each confirmed by a second method to better than 1e-9
+    relative. scipy's upper-tail quantiles of its GH, NIG and GIG distributions are
+    not used: at 1 − 1e-8 they are off by 1.5e-9, 5.5e-7 and 1.8e-5. Today no entry
+    meets the requirement; the errors run from 4.6e-6 (asymmetric generalised
+    normal at 1e-3) to 0.95 (skewed-t at 1 − 1e-8).
+    """
+    q = np.array([1e-8, 1e-5, 1e-3, 1.0 - 1e-3, 1.0 - 1e-5, 1.0 - 1e-8])
+    lower, upper = q[:3], 1.0 - q[3:]  # 1 − q is exact for the upper three
+    z = np.concatenate([scipy.special.ndtri(lower), -scipy.special.ndtri(upper)])
+    zeta, alpha, kappa = 0.0, 1.0, -0.5
+    cases = {
+        "student_t": (
+            student_t,
+            {"nu": 2.5, "mu": 0.0, "sigma": 1.0},
+            np.concatenate(
+                [scipy.stats.t.ppf(lower, 2.5), scipy.stats.t.isf(upper, 2.5)]
+            ),
+        ),
+        # Lower three: scipy.stats.genhyperbolic(p=0, a=1, b=0).ppf. Upper three:
+        # the upper-tail integral of the normal variance mixture over its GIG
+        # mixing law, by quadax.quadgk, inverted by bisection; by symmetry they
+        # equal −ppf at 1 − q, which agrees to 2e-16.
+        "gh": (
+            gh,
+            {
+                "lamb": 0.0,
+                "chi": 1.0,
+                "psi": 1.0,
+                "mu": 0.0,
+                "sigma": 1.0,
+                "gamma": 0.0,
+            },
+            np.array(
+                [
+                    -15.745851591489494,
+                    -9.30622131281278,
+                    -5.181687482620561,
+                    5.181687482620559,
+                    9.306221312816945,
+                    15.74585158674045,
+                ]
+            ),
+        ),
+        # Lower three: scipy.stats.norminvgauss(a=2.5, b=1.5).ppf, which the
+        # lower-tail integral of the mixture described next agrees with to 6e-10.
+        # Upper three: the upper-tail integral of the normal mean-variance mixture
+        # over its GIG(−1/2, 1, 4) mixing law, by quadax.quadgk, inverted by
+        # bisection; at 1 − 1e-8 the same integral by the trapezoid rule in log w
+        # agrees to 1e-13, and at 1 − 1e-3 and 1 − 1e-5 −ppf of the reflected law
+        # (β = −1.5) at 1 − q agrees to 3e-11.
+        "nig": (
+            nig,
+            {"mu": 0.0, "alpha": 2.5, "beta": 1.5, "delta": 1.0},
+            np.array(
+                [
+                    -4.025485431533387,
+                    -2.4235642681266545,
+                    -1.3647036926497083,
+                    5.482573583215737,
+                    9.434499296024772,
+                    15.675704530436391,
+                ]
+            ),
+        ),
+        # Lower three: scipy.stats.geninvgauss(p=1, b=1).ppf. Upper three: the
+        # upper-tail integral of the density by quadax.quadgk, inverted by
+        # bisection; 1/ppf of GIG(−1, 1, 1), the law of 1/X, at 1 − q agrees to
+        # 3e-13.
+        "gig": (
+            gig,
+            {"lamb": 1.0, "chi": 1.0, "psi": 1.0},
+            np.array(
+                [
+                    0.040473303787138704,
+                    0.07589666356837774,
+                    0.15583319803774082,
+                    14.770478644308497,
+                    24.0024972520509,
+                    37.831501851326294,
+                ]
+            ),
+        ),
+        # The tail integrals of the normal mean-variance mixture over its inverse
+        # gamma (2.25, 2.25) mixing law, by quadax.quadgk, inverted by bisection;
+        # the same integrals by the trapezoid rule in log w put every value within
+        # 3e-13 relative of its quantile.
+        "skewed_t": (
+            skewed_t,
+            {"nu": 4.5, "mu": 0.0, "sigma": 1.0, "gamma": 1.0},
+            np.array(
+                [
+                    -6.556151600312193,
+                    -3.823083248844343,
+                    -2.1031444861262614,
+                    32.3442178506742,
+                    248.03844829747283,
+                    5335.129791950865,
+                ]
+            ),
+        ),
+        # scipy.stats.invgauss(mu=1).ppf for the lower three and .isf at 1 − q for
+        # the upper three; the tail integrals of the density by quadax.quadgk
+        # agree to 3e-15.
+        "wald": (
+            wald,
+            {"mu": 1.0, "lamb": 1.0},
+            np.array(
+                [
+                    0.028768610661444375,
+                    0.046764044067085134,
+                    0.07921847779047665,
+                    8.354864929140094,
+                    15.901152273620012,
+                    28.152081737526515,
+                ]
+            ),
+        ),
+        "asym_gen_normal": (
+            asym_gen_normal,
+            {"zeta": zeta, "alpha": alpha, "kappa": kappa},
+            zeta - alpha * np.expm1(-kappa * z) / kappa,
+        ),
+    }
+    failures = []
+    for name, (dist, params, expected) in cases.items():
+        assert np.all(np.isfinite(expected))
+        observed = np.asarray(dist.ppf(jnp.asarray(q), params=params), dtype=float)
+        error = np.abs(observed.ravel() / expected - 1.0)
+        rows = zip(
+            q.tolist(),
+            observed.ravel().tolist(),
+            expected.tolist(),
+            error.tolist(),
+            strict=True,
+        )
+        for p, obs, exp, err in rows:
+            if not err <= 1e-6:
+                failures.append(
+                    f"{name} at q = {p!r}: observed {obs!r}, expected {exp!r}, "
+                    f"relative error {err:.2e}"
+                )
+    assert not failures, (
+        f"{len(failures)} of 42 entries have a relative error above 1e-6:\n"
+        + "\n".join(failures)
     )
