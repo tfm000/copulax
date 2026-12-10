@@ -1707,8 +1707,8 @@ def test_b2_2_quantile_beyond_solver_reach(dist, params, reference, q):
       residual −1e-300 at x = −40.73, and the iteration ends at −636,619.77.
     * Generalised normal: the same happens between x = −5.03 and x = −10.15, and
       the iteration ends at −636,619.77 too. Besides, the library's cdf of this
-      law is exactly 0 from about x = −6, where the true value is 1.1e-17, so a
-      test of sign that did not underflow would end near −5.92, not at −26.1963.
+      law is exactly 0 below x = −5.9216, where the true value is 2.8e-17, so a
+      test of sign that did not underflow would end there, not at −26.1963.
     """
     observed = _brent_quantile(dist, q, params)
     expected = float(reference.ppf(q))
