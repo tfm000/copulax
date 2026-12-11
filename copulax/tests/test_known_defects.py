@@ -437,8 +437,10 @@ KNOWN_DEFECTS: dict[str, str] = {
         "value that is neither the copula's nor NaN, −0.8 at θ=−1."
     ),
     "N-6": (
-        "`skewed_t.cdf` at γ=0 and 1<ν≤2: Every parameter derivative is exactly 0, and "
-        "the value is off by 5.5e-6 at ν=1.5."
+        "`skewed_t.stats` and `skewed_t.cdf` at γ=0 and 1<ν≤2: The mean, variance and "
+        "standard deviation are NaN instead of μ, +∞ and +∞, and the cdf, built on "
+        "that mean, has every parameter derivative exactly 0 and a value off by "
+        "5.5e-6 at ν=1.5."
     ),
     "N-7": (
         "`GJR_GARCH.stats`, Student-t residuals with ν near 2: κ = E[z²·1{z<0}] falls "
@@ -7116,43 +7118,69 @@ def test_n_5_clayton_cdf_negative_theta(theta):
 
 
 @known_defect("N-6")
-@pytest.mark.parametrize("quantity", ["value", "mu-derivative"])
+@pytest.mark.parametrize("quantity", ["mean", "variance", "value", "mu-derivative"])
 def test_n_6_cdf_infinite_variance(quantity):
-    """The skewed-t cdf at γ = 0 and ν = 1.5, and its derivative in μ.
+    """The skewed-t law at γ = 0, ν = 1.5: its moments, cdf and cdf derivative in μ.
 
-    N-6: at γ = 0 and 1 < ν ≤ 2 the mean that ``skewed_t.stats`` gives is
-    μ + γ·E[W] = 0·∞, NaN, although the law's mean, μ, exists for ν > 1. The cdf
-    places its quadrature breakpoints around that mean, so every breakpoint is NaN:
-    the value loses accuracy below ν = 2, and the derivatives in every parameter are
-    NaN, which the backward rule of the cdf replaces by exactly 0 (the ppf's
-    derivatives, taken through the cdf's, are 0 as well). At γ = 0 the law is the
-    Student-t law with location μ and scale σ, so at x = 0.7, μ = 0, σ = 1, ν = 1.5
-    the cdf is ``scipy.stats.t.cdf(0.7, 1.5)`` = 0.71178088, where the library
-    returns 0.71178633, and its derivative in μ is −``scipy.stats.t.pdf(0.7, 1.5)``
-    = −0.23931199, where the library returns 0. Absolute tolerance 1e-8 for both: at
-    ν = 2.2, away from the defect, the library's value is within 5e-13 of SciPy's
-    and its derivative in μ within 1e-9 of −f(x).
+    N-6: at γ = 0 and 1 < ν ≤ 2, ``skewed_t.stats`` gives a NaN mean,
+    μ + γ·E[W] = 0·∞, where E[W] = +∞ for the mixing variable
+    W ~ InvGamma(ν/2, ν/2), although the law's mean, μ, exists for ν > 1; its
+    variance, E[W]·σ² + Var[W]·γ² = ∞ + ∞·0, and its standard deviation are NaN as
+    well, where both are +∞. The cdf is built on that mean: it places its quadrature
+    breakpoints around it, so every breakpoint is NaN, the value loses accuracy below
+    ν = 2, and the derivatives in every parameter are NaN, which the backward rule of
+    the cdf replaces by exactly 0 (the ppf's derivatives, taken through the cdf's, are
+    0 as well). At γ = 0 the law is the Student-t law with location μ and scale σ.
+    With ν = 1.5, σ = 1 and μ = 0.3 its mean is 0.3 and its variance and standard
+    deviation are +∞, as ``scipy.stats.t(1.5, loc=0.3).stats(moments="mv")`` gives,
+    where the library returns NaN for all three; μ = 0.3 there, so that a NaN
+    replaced by 0 does not pass. With μ = 0, at x = 0.7, the cdf is
+    ``scipy.stats.t.cdf(0.7, 1.5)`` = 0.71178088, where the library returns
+    0.71178633, and its derivative in μ is −``scipy.stats.t.pdf(0.7, 1.5)`` =
+    −0.23931199, where the library returns 0. Tolerances: the mean within 1e-12
+    absolute, because for ν > 2 the library's mean at γ = 0 is μ + 0, μ exactly; the
+    variance and standard deviation +∞ exactly; the cdf's value and derivative
+    within 1e-8 absolute, because at ν = 2.2, away from the defect, the library's
+    value is within 5e-13 of SciPy's and its derivative in μ within 1e-9 of −f(x).
     """
-    nu, x = 1.5, 0.7
+    nu, x, location = 1.5, 0.7, 0.3
+    moment_params = {"nu": nu, "mu": location, "sigma": 1.0, "gamma": 0.0}
 
     def cdf(mu: jax.Array) -> jax.Array:
         params = {"nu": nu, "mu": mu, "sigma": 1.0, "gamma": 0.0}
         return jnp.sum(skewed_t.cdf(jnp.asarray([x]), params=params))
 
-    if quantity == "value":
-        expected = float(scipy.stats.t.cdf(x, nu))
-        observed = float(cdf(jnp.asarray(0.0)))
+    if quantity == "variance":
+        _require(
+            bool(np.isposinf(scipy.stats.t(nu, loc=location).var())),
+            "SciPy's variance at ν = 1.5",
+        )
+        stats = skewed_t.stats(params=moment_params)
+        observed_moments = {key: float(stats[key]) for key in ("variance", "std")}
+        assert all(np.isposinf(value) for value in observed_moments.values()), (
+            "the skewed-t variance and standard deviation at μ = 0.3, γ = 0, ν = 1.5: "
+            f"{observed_moments}, correctly +∞"
+        )
     else:
-        expected = -float(scipy.stats.t.pdf(x, nu))
-        observed = float(jax.grad(cdf)(jnp.asarray(0.0)))
-    _require_finite(expected, "SciPy's reference")
-    np.testing.assert_allclose(
-        observed,
-        expected,
-        rtol=0.0,
-        atol=1e-8,
-        err_msg=f"the skewed-t cdf's {quantity} at x = 0.7, γ = 0, ν = 1.5",
-    )
+        if quantity == "mean":
+            expected = float(scipy.stats.t(nu, loc=location).mean())
+            observed = float(skewed_t.stats(params=moment_params)["mean"])
+            atol = 1e-12
+            where = "the skewed-t mean at μ = 0.3, γ = 0, ν = 1.5"
+        elif quantity == "value":
+            expected = float(scipy.stats.t.cdf(x, nu))
+            observed = float(cdf(jnp.asarray(0.0)))
+            atol = 1e-8
+            where = "the skewed-t cdf's value at x = 0.7, γ = 0, ν = 1.5"
+        else:
+            expected = -float(scipy.stats.t.pdf(x, nu))
+            observed = float(jax.grad(cdf)(jnp.asarray(0.0)))
+            atol = 1e-8
+            where = "the skewed-t cdf's derivative in μ at x = 0.7, γ = 0, ν = 1.5"
+        _require_finite(expected, "SciPy's reference")
+        np.testing.assert_allclose(
+            observed, expected, rtol=0.0, atol=atol, err_msg=where
+        )
 
 
 @known_defect("N-7")
