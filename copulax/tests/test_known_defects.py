@@ -4680,8 +4680,7 @@ def test_b1_4_repair_eigenvalue_floor(method, duplicate):
     1 + 5e-6, which is no correlation matrix. A pass needs the test changed and
     the floor kept through the rescaling. Which of the two a case shows depends
     on the sign that rounding gives an eigenvalue that is zero, which can differ
-    between platforms; either
-    way the case fails today.
+    between platforms; either way the case fails today.
     """
     x = _collinear_columns(duplicate)
     base = np.asarray(corr(x, method.removeprefix("rm_")), dtype=float)
@@ -4974,8 +4973,7 @@ def test_d_4a_18b_egarch_simulation_paths(path):
       December 2026, whose innovations are Φ⁻¹(U). The correct path is the
       documented roll, from −2.513164 to −3.167436; today the largest
       difference from it is 1.1146, and the path equals the roll with α and γ
-      exchanged to 4e-15. Absolute and relative
-      tolerance 1e-12.
+      exchanged to 4e-15. Absolute and relative tolerance 1e-12.
     * ``forecast``: the paths of ``forecast(8, method="simulation", u=U)``, which
       are those of ``rvs(u=U)`` today; as for ``rvs``.
     * ``refit``: a fit of EGARCH(1, 1) with normal innovations and
@@ -5472,13 +5470,12 @@ def test_d_4a_23_joint_igarch_parameter_count():
     this model: on the series of the test suite's rugarch reference
     ``arma11_igarch11_normal`` (2,000 observations), its AIC and BIC imply
     k = (AIC + 2 LL) / 2 = 5 and k = (BIC + 2 LL) / ln n = 5, both to 5e-13,
-    which the test requires to 1e-6. The model is built
-    from rugarch's estimates on that series (φ = 0.4736, θ = 0.3364, μ = 0.0332,
-    ω = 0.02421, α = 0.12469, β = 0.87531), with no fit, and the library's
-    log-likelihood there is LL = −4023.752311. The correct values are
-    n_params = 5, AIC = 10 − 2 LL = 8057.504621 and BIC = 5 ln n − 2 LL =
-    8085.509133; today they are 6, 8059.504621 and 8093.110036. Relative
-    tolerance 1e-12.
+    which the test requires to 1e-6. The model is built from rugarch's estimates
+    on that series (φ = 0.4736, θ = 0.3364, μ = 0.0332, ω = 0.02421, α = 0.12469,
+    β = 0.87531), with no fit, and the library's log-likelihood there is
+    LL = −4023.752311. The correct values are n_params = 5, AIC = 10 − 2 LL =
+    8057.504621 and BIC = 5 ln n − 2 LL = 8085.509133; today they are 6,
+    8059.504621 and 8093.110036. Relative tolerance 1e-12.
     """
     record = RUGARCH_REFERENCE["arma11_igarch11_normal"]
     size = len(record["y"])
@@ -6426,8 +6423,7 @@ def test_d_5_1_extra_parameter_keys(kind, family):
     key ``"unknown"`` added (for a copula, to its copula parameters); for
     ``normal`` the parameters are those of ``student_t.example_params()``, the
     case of the status audit of December 2026. Today every case returns finite
-    values; the GH and skewed-t
-    copula cases cost seconds and are ``heavy``.
+    values; the GH and skewed-t copula cases cost seconds and are ``heavy``.
     """
     if kind == "univariate":
         params = family.example_params()
