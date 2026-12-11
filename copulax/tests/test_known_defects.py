@@ -300,7 +300,7 @@ KNOWN_DEFECTS: dict[str, str] = {
     ),
     "B1-3": (
         "`rvs` of mvt_normal, mvt_student_t, mvt_skewed_t and mvt_gh, with a "
-        "non-symmetric Σ: Sampling silently uses the lower triangle."
+        "non-symmetric Σ: Sampling silently uses the symmetric part (Σ + Σᵀ)/2."
     ),
     "B1-4": (
         "denoising behind the `rm_*` estimators: The test `> 0` lets numerically zero "
@@ -4597,12 +4597,12 @@ def test_b1_3_draws_non_symmetric_sigma(dist):
     ``mvt_gh`` takes Σ = [[1, 0.9], [−0.9, 1]], the case of the status audit of
     December 2026, and returns finite draws without a sign of the invalid
     argument. The sampler factorises Σ with ``jax.numpy.linalg.cholesky``, which by
-    default factorises the symmetric part (Σ + Σᵀ)/2, here the identity, and
-    reads only its lower triangle: today the four draws of each family, from the
-    key ``PRNGKey(0)``, are those that Σ = I gives with the same key, to a
-    difference of 0. A matrix that is not symmetric is no dispersion matrix, and
-    the correct draws are NaN, as for a Σ that is not positive-definite. The draws
-    with the symmetric part are checked to be finite first.
+    default factorises the symmetric part (Σ + Σᵀ)/2, here the identity: today the
+    four draws of each family, from the key ``PRNGKey(0)``, are those that Σ = I
+    gives with the same key, to a difference of 0. A matrix that is not symmetric
+    is no dispersion matrix, and the correct draws are NaN, as for a Σ that is not
+    positive-definite. The draws with the symmetric part are checked to be finite
+    first.
     """
     sigma = [[1.0, 0.9], [-0.9, 1.0]]
     symmetric = (0.5 * (np.asarray(sigma) + np.asarray(sigma).T)).tolist()
