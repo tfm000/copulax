@@ -2340,7 +2340,11 @@ def _frank_sample(theta: float, size: int, seed: int) -> np.ndarray:
 
     With U and W independent and uniform, V solves ∂C(U, V)/∂U = W, which for the
     Frank copula gives V = −(1/θ)·log(1 + W(e^{−θ} − 1)/(W + (1 − W)e^{−θU})) for
-    every θ ≠ 0.
+    every θ ≠ 0. It is evaluated in the equivalent form
+    −(1/θ)·[log((1 − W)e^{−θU} + We^{−θ}) − log(W + (1 − W)e^{−θU})], each logarithm
+    of a sum through ``numpy.logaddexp``, because at large θ the sum
+    1 + W(e^{−θ} − 1)/(W + (1 − W)e^{−θU}) cancels: at θ = 40 the direct form
+    returns draws that are not finite.
 
     Parameters
     ----------
@@ -2359,7 +2363,11 @@ def _frank_sample(theta: float, size: int, seed: int) -> np.ndarray:
     rng = np.random.default_rng(seed)
     u = rng.uniform(size=size)
     w = rng.uniform(size=size)
-    v = -np.log1p(w * np.expm1(-theta) / (w + (1.0 - w) * np.exp(-theta * u))) / theta
+    log_w = np.log(w)
+    log_rest = np.log1p(-w) - theta * u
+    top = np.logaddexp(log_rest, log_w - theta)
+    bottom = np.logaddexp(log_w, log_rest)
+    v = -(top - bottom) / theta
     return np.column_stack([u, v])
 
 
@@ -2528,15 +2536,12 @@ def test_d_4a_4a_frank_draws_large_theta(theta):
     0.0597 at θ = 10 and 0.0342 at θ = 40, of τ(θ), and each margin uniform by
     ``scipy.stats.kstest`` at the level 2Φ(−4) = 6.3e-5. The tolerance on τ is 15
     and 31 times the actual standard error at this size, 0.0041 and 0.0011: the
-    standard deviation of the sample τ over 300 samples of the conditional
-    inversion below. Today the sample τ is 0.5290 at θ = 10 and 0.5292 at θ = 40,
-    0.137 and 0.375 from τ(θ), and the Kolmogorov-Smirnov D of the two margins is
-    0.258 and 0.259 at θ = 10 and 0.775 and 0.774 at θ = 40, where no draw is above
-    0.33, every p-value below 1e-290. Draws of the Frank copula taken by inverting
-    its conditional cdf in NumPy, seed 0, pass at both θ: sample τ 0.6642 and
-    0.9038, p-values of 0.72 or more. They use the formula of :func:`_frank_sample`
-    in log-sum-exp form, which keeps its digits at θ = 40, where the direct form
-    returns 368 values that are not finite.
+    standard deviation of the sample τ over 300 samples of :func:`_frank_sample`.
+    Today the sample τ is 0.5290 at θ = 10 and 0.5292 at θ = 40, 0.137 and 0.375
+    from τ(θ), and the Kolmogorov-Smirnov D of the two margins is 0.258 and 0.259
+    at θ = 10 and 0.775 and 0.774 at θ = 40, where no draw is above 0.33, every
+    p-value below 1e-290. Draws of :func:`_frank_sample` with seed 0 pass at both
+    θ: sample τ 0.6642 and 0.9038, p-values of 0.72 or more.
     """
     tau, expected, tolerance, statistics, pvalues = _frank_draws_statistics(theta)
     assert abs(tau - expected) <= tolerance and min(pvalues) >= _KS_LEVEL, (
