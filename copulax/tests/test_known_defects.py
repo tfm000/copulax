@@ -2534,14 +2534,18 @@ def test_d_4a_4a_frank_draws_large_theta(theta):
     with key 0 (:func:`_frank_draws_statistics`) and asks for both: the sample τ
     within four times the bound on its standard error of :func:`_kendall_se_bound`,
     0.0597 at θ = 10 and 0.0342 at θ = 40, of τ(θ), and each margin uniform by
-    ``scipy.stats.kstest`` at the level 2Φ(−4) = 6.3e-5. The tolerance on τ is 15
-    and 31 times the actual standard error at this size, 0.0041 and 0.0011: the
-    standard deviation of the sample τ over 300 samples of :func:`_frank_sample`.
-    Today the sample τ is 0.5290 at θ = 10 and 0.5292 at θ = 40, 0.137 and 0.375
-    from τ(θ), and the Kolmogorov-Smirnov D of the two margins is 0.258 and 0.259
-    at θ = 10 and 0.775 and 0.774 at θ = 40, where no draw is above 0.33, every
-    p-value below 1e-290. Draws of :func:`_frank_sample` with seed 0 pass at both
-    θ: sample τ 0.6642 and 0.9038, p-values of 0.72 or more.
+    ``scipy.stats.kstest`` at the level 2Φ(−4) = 6.3e-5. The tolerance on τ is 14
+    and 29 times the standard error of the sample τ at this size, 0.0044 and
+    0.0012: the square root of the variance [4(n − 2)ζ₁ + 2ζ₂]/(n(n − 1)) that
+    :func:`_kendall_se_bound` states, at n = 5,000, with ζ₂ = 1 − τ(θ)² and
+    ζ₁ = Var(4C(U, V) − 2U − 2V), C the copula's cdf. ζ₁ is the sample variance of
+    4C(U, V) − 2U − 2V over 4,000,000 draws (U, V) of :func:`_frank_sample` with
+    seed 0, with C evaluated in a form without cancellation. Today the sample τ is
+    0.5290 at θ = 10 and 0.5292 at θ = 40, 0.137 and 0.375 from τ(θ), and the
+    Kolmogorov-Smirnov D of the two margins is 0.258 and 0.259 at θ = 10 and 0.775
+    and 0.774 at θ = 40, where no draw is above 0.33, every p-value below 1e-290.
+    Draws of :func:`_frank_sample` with seed 0 pass at both θ: sample τ 0.6642 and
+    0.9038, p-values of 0.72 or more.
     """
     tau, expected, tolerance, statistics, pvalues = _frank_draws_statistics(theta)
     assert abs(tau - expected) <= tolerance and min(pvalues) >= _KS_LEVEL, (
@@ -2565,10 +2569,10 @@ def test_d_4a_4b_frank_draws_negative_theta(theta):
     τ equal to τ(θ), which is negative for θ < 0: τ(θ) = −τ(|θ|), −0.110019 at
     θ = −1 and −0.456701 at θ = −5 (see :func:`_frank_tau`). Each case draws 5,000
     pairs with key 0 (:func:`_frank_draws_statistics`) and asks for both, as in
-    D-4a-4a. The tolerance on τ is 0.0795 at θ = −1 and 0.0712 at θ = −5, 8.8 and
-    10.3 times the actual standard error at this size, 0.0091 and 0.0069: the
-    standard deviation of the sample τ over 300 samples of :func:`_frank_sample`.
-    At θ = −1 the tolerance is below |τ(θ)|, so independent draws fail as well.
+    D-4a-4a. The tolerance on τ is 0.0795 at θ = −1 and 0.0712 at θ = −5, 8.6 and
+    10.2 times the standard error of the sample τ at this size, 0.0093 and 0.0070,
+    computed as in D-4a-4a. At θ = −1 the tolerance is below |τ(θ)|, so independent
+    draws fail as well.
     Today the sample τ is +0.1044 at θ = −1 and +0.4645 at θ = −5, 0.214 and 0.921
     from τ(θ), and the Kolmogorov-Smirnov D of the two margins is 0.241 and 0.239 at
     θ = −1 and 0.725 and 0.729 at θ = −5, every p-value below 1e-250. Draws of
