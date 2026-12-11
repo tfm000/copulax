@@ -389,12 +389,13 @@ KNOWN_DEFECTS: dict[str, str] = {
     ),
     "D-4b-6a": (
         '`ARMA.forecast` "variance", analytical (per step) vs simulation (cumulative): '
-        "The same key means per-step variance in one method and cumulative variance in "
-        "the other."
+        "The simulation returns the cumulative variance of the series, where the "
+        "per-step variance of the innovation, as in the analytical method, is correct."
     ),
     "D-4b-6b": (
         '`ArmaGarch.forecast` "variance", analytical vs simulation: The split of '
-        "D-4b-6a in the joint model."
+        "D-4b-6a in the joint model; the per-step variance of the innovation is "
+        "correct."
     ),
     "D-4b-7": (
         "save/load of fitted time-series models: Save/load drops the convergence "
@@ -6322,8 +6323,11 @@ def test_d_4b_6a_arma_forecast_variance_convention():
     D-4b-6a: ``ARMA.forecast`` reports under ``"variance"`` the per-step
     innovation variance σ² with ``method="analytical"`` and the variance of the
     simulated values y_{n+h}, the cumulative σ² Σ_{j<h} ψ²_j, with
-    ``method="simulation"``. One key must mean one quantity, whichever is chosen,
-    so the two methods agree at h = 10 within the Monte Carlo error. The model is
+    ``method="simulation"``. By the project's decision of 11 December 2026 the
+    forecast's variance output is the conditional variance of the innovation at each
+    step ahead, in the analytical and in the simulation method (rugarch's
+    convention), so the simulated value must estimate the per-step σ² and agree with
+    the analytical one at h = 10 within the Monte Carlo error. The model is
     that of the status audit of December 2026, ARMA(1, 1) with φ = 0.7, θ = 0.4,
     μ = −0.3, σ = 1.2, built from its parameters, with the terminal state of the
     audit's series (:func:`_arma11_forecast_series`, whose seed the test
@@ -6333,10 +6337,16 @@ def test_d_4b_6a_arma_forecast_variance_convention():
     (statsmodels 4.851).
     The tolerance is four standard errors of the simulated variance under the
     cumulative convention, 4 × 0.0343 from :func:`_simulated_variance_error` on the
-    paths, which is wider than four under the per-step one (σ² √(2/N) = 0.0102).
-    The analytical value is the reference, and it must equal one of the two
-    closed forms to 1e-10: today it equals the per-step one exactly, and lies
-    70% below the cumulative one.
+    paths, which is wider than four under the per-step one (σ² √(2/N) = 0.0102):
+    it is computed from what the simulation returns today and is the wider of the
+    two, so it does not tighten when the repair changes what is returned.
+    The analytical value is the reference, and it must equal the per-step closed
+    form σ² to 1e-10, as it does today, and it lies 70% below the cumulative one,
+    which the simulation estimates today. ``test_forecast_matches_rugarch``
+    (``test_timeseries_arma_garch.py``) holds the joint model's analytical variance
+    forecast at h = 1 to 20 to rugarch's per-step conditional variance (relative and
+    absolute tolerance 2e-2, IGARCH 0.10 and 0.30); it passes today and after the
+    repair.
     """
     model = ARMA(
         p=1,
@@ -6364,10 +6374,9 @@ def test_d_4b_6a_arma_forecast_variance_convention():
     reference = float(np.asarray(analytical["variance"])[9])
     _require_finite(reference, "the analytical variance at h = 10")
     _require(
-        any(
-            bool(np.isclose(reference, value, rtol=1e-10, atol=0.0)) for value in closed
-        ),
-        f"the analytical variance {reference} is neither of {closed}",
+        bool(np.isclose(reference, closed[0], rtol=1e-10, atol=0.0)),
+        f"the analytical variance {reference} is not the per-step {closed[0]} (the "
+        f"cumulative one is {closed[1]})",
     )
     paths = np.asarray(simulated["paths"])[:, 9]
     observed = float(np.asarray(simulated["variance"])[9])
@@ -6409,8 +6418,12 @@ def test_d_4b_6b_joint_forecast_variance_convention():
     D-4b-6b: ``ArmaGarch.forecast`` splits as ``ARMA.forecast`` does (D-4b-6a):
     the analytical ``"variance"`` is the per-step E[σ²_{n+h}], the simulated one
     the variance of y_{n+h}, which accumulates the ψ-weighted variances of the
-    earlier steps. The two methods must agree at h = 10 within the Monte Carlo
-    error. The model is that of the status audit of December 2026, ARMA(1, 1)
+    earlier steps. By the project's decision of 11 December 2026 the forecast's
+    variance output is the conditional variance of the innovation at each step
+    ahead, in the analytical and in the simulation method (rugarch's convention),
+    so the simulated value must estimate the per-step E[σ²_{n+h}] and agree with
+    the analytical one at h = 10 within the Monte Carlo error. The model is that
+    of the status audit of December 2026, ARMA(1, 1)
     with φ = 0.5, θ = 0.3, μ = 0 and GARCH(1, 1) with ω = 0.05, α = 0.08,
     β = 0.87, built from its parameters, with the terminal state of the audit's
     series (:func:`_joint_forecast_series`, whose seed the test reproduces); the
@@ -6420,14 +6433,20 @@ def test_d_4b_6b_joint_forecast_variance_convention():
     closed form below gives 1.1833, 1.9315, 2.1352 and 2.0745. The tolerance is
     four standard errors of the simulated variance at h = 10 under the
     cumulative convention, 4 × 0.0103 from :func:`_simulated_variance_error` on
-    the paths. The analytical value is the reference, and it must equal, to
-    1e-8, one of two closed forms computed without the library from the one-step
-    variance σ²_{n+1} that a NumPy roll of the model over the series gives: the
-    per-step E[σ²_{n+h}] = 1 + 0.95^{h−1} (σ²_{n+1} − 1), which is 1.1155 at
-    h = 10, or the cumulative Σ_{j<h} ψ²_j E[σ²_{n+h−j}] with ψ_0 = 1 and
-    ψ_j = 0.8 · 0.5^{j−1}, which is 2.0745 at h = 10. Today the analytical
-    values equal the per-step closed form to 2.2e-16 at every h from 1 to 10,
-    and at h = 10 lie 46% below the cumulative one.
+    the paths, wider than four under the per-step one: it is computed from what the
+    simulation returns today and is the wider of the two, so it does not tighten
+    when the repair changes what is returned. The analytical value is the
+    reference, and it must equal, to 1e-8, the per-step closed form, computed
+    without the library from the one-step variance σ²_{n+1} that a NumPy roll of
+    the model over the series gives: E[σ²_{n+h}] = 1 + 0.95^{h−1} (σ²_{n+1} − 1),
+    which is 1.1155 at h = 10. The cumulative Σ_{j<h} ψ²_j E[σ²_{n+h−j}] with
+    ψ_0 = 1 and ψ_j = 0.8 · 0.5^{j−1}, which the simulation estimates today, is
+    2.0745 at h = 10. Today the analytical values equal the per-step closed form
+    to 2.2e-16 at every h from 1 to 10, and at h = 10 lie 46% below the cumulative
+    one. ``test_forecast_matches_rugarch`` (``test_timeseries_arma_garch.py``)
+    holds the joint model's analytical variance forecast at h = 1 to 20 to
+    rugarch's per-step conditional variance (relative and absolute tolerance 2e-2,
+    IGARCH 0.10 and 0.30); it passes today and after the repair.
     """
     series = _joint_forecast_series()
     model = ArmaGarch(
@@ -6466,10 +6485,9 @@ def test_d_4b_6b_joint_forecast_variance_convention():
     _require_finite(np.array(closed), "the closed forms at h = 10")
     _require_finite(reference, "the analytical variance at h = 10")
     _require(
-        any(
-            bool(np.isclose(reference, value, rtol=1e-8, atol=0.0)) for value in closed
-        ),
-        f"the analytical variance {reference} is neither of {closed}",
+        bool(np.isclose(reference, closed[0], rtol=1e-8, atol=0.0)),
+        f"the analytical variance {reference} is not the per-step {closed[0]} (the "
+        f"cumulative one is {closed[1]})",
     )
     paths = np.asarray(simulated["paths"])[:, 9]
     observed = float(np.asarray(simulated["variance"])[9])
