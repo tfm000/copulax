@@ -178,10 +178,11 @@ KNOWN_DEFECTS: dict[str, str] = {
     ),
     "D-4a-4a": (
         "`frank_copula.copula_rvs`, large θ: The sampler produces too little "
-        "dependence at large θ."
+        "dependence at large θ, and its margins are not uniform."
     ),
     "D-4a-4b": (
-        "`frank_copula.copula_rvs`, θ<0: Negative θ produces positive dependence."
+        "`frank_copula.copula_rvs`, θ<0: Negative θ produces positive dependence, and "
+        "the margins are not uniform."
     ),
     "D-4a-5b": (
         "`student_t_copula.fit_copula` (fc_mle), ν: The fitted ν is not the likelihood "
@@ -227,7 +228,7 @@ KNOWN_DEFECTS: dict[str, str] = {
     ),
     "B2-8": "`amh_copula.fit_copula`: Returns θ = 1.009, outside [−1, 1).",
     "B2-9": (
-        "`joe_copula.copula_logpdf`, deep lower tail: Returns +inf at (1e-10, 1e-10)."
+        "`joe_copula.copula_logpdf`, deep lower tail: Returns −inf at (1e-10, 1e-10)."
     ),
     "B2-10": (
         "`copula_logpdf` of frank_copula and amh_copula with an exact-0 coordinate: "
