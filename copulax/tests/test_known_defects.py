@@ -27,8 +27,10 @@ The convention:
   open question is in ``UNDECIDED``, and its value also asks the question.
 """
 
+import importlib
 import re
 import textwrap
+import warnings
 from collections.abc import Callable
 from functools import cache, partial
 from itertools import combinations
@@ -40,12 +42,14 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 import scipy.optimize
+import scipy.signal
 import scipy.special
 import scipy.stats
 
 from copulax._src._distributions import Univariate
 from copulax._src.timeseries._joint import ArmaGarchTerminalState
 from copulax._src.timeseries._variance import EGARCHTerminalState
+from copulax._src.timeseries._warnings import ConvergenceWarning, DataScaleWarning
 from copulax.copulas import (
     amh_copula,
     clayton_copula,
@@ -68,7 +72,8 @@ from copulax.multivariate import (
 )
 from copulax.special import log_kv, stdtr
 from copulax.tests._isolated import run_isolated
-from copulax.timeseries import EGARCH, ArmaGarch
+from copulax.tests._r_reference.arma_garch_reference_data import RUGARCH_REFERENCE
+from copulax.timeseries import ARMA, EGARCH, GARCH, IGARCH, ArmaGarch
 from copulax.univariate import (
     asym_gen_normal,
     gamma,
@@ -5072,3 +5077,688 @@ def test_d_4a_18d_joint_egarch_simulation(path):
         atol=1e-12,
         err_msg=f"ArmaGarch(var_model=EGARCH) path through {path}",
     )
+
+
+# The GARCH(1, 1) law of the audit's probes that simulate their own series:
+# ω = 0.05, α = 0.10, β = 0.85, and 2,000 observations.
+_GARCH_TRUTH = (0.05, 0.10, 0.85)
+_GARCH_SIZE = 2000
+
+
+def _garch11_path(z: np.ndarray) -> np.ndarray:
+    """Roll the GARCH(1, 1) recursion of ``_GARCH_TRUTH`` over given innovations.
+
+    The recursion is σ²_t = ω + α ε²_{t−1} + β σ²_{t−1} and ε_t = σ_t z_t, started
+    at the unconditional variance σ²_1 = ω / (1 − α − β), as the probes of the
+    status audit of December 2026 simulate it.
+
+    Parameters
+    ----------
+    z : numpy.ndarray
+        The standard normal innovations z_1, …, z_n.
+
+    Returns
+    -------
+    numpy.ndarray
+        The series ε_1, …, ε_n.
+    """
+    omega, alpha, beta = _GARCH_TRUTH
+    variance = omega / (1.0 - alpha - beta)
+    eps = np.empty(len(z))
+    for t, z_t in enumerate(np.asarray(z, dtype=float)):
+        if t > 0:
+            variance = omega + alpha * eps[t - 1] ** 2 + beta * variance
+        eps[t] = np.sqrt(variance) * z_t
+    return eps
+
+
+def _garch11_loglik(theta: np.ndarray, y: np.ndarray) -> float:
+    """Return the Gaussian log-likelihood of a GARCH(1, 1) with a constant mean.
+
+    Written without the library: with e_t = y_t − μ, the conditional variances
+    are s_1 = (1/n) Σ e_t² and s_t = ω + α e²_{t−1} + β s_{t−1}, rolled by
+    ``scipy.signal.lfilter``, and the log-likelihood is
+    −½ Σ (log(2π s_t) + e²_t / s_t). Its pre-sample variance is its own, so on a
+    given series it differs slightly from the library's log-likelihood.
+
+    Parameters
+    ----------
+    theta : numpy.ndarray
+        The parameters (μ, ω, α, β).
+    y : numpy.ndarray
+        The series.
+
+    Returns
+    -------
+    float
+        The log-likelihood.
+    """
+    mu, omega, alpha, beta = theta
+    e = np.asarray(y, dtype=float) - mu
+    drive = np.concatenate([[0.0], omega + alpha * e[:-1] ** 2])
+    variances, _ = scipy.signal.lfilter([1.0], [1.0, -beta], drive, zi=[np.mean(e**2)])
+    return float(-0.5 * np.sum(np.log(2.0 * np.pi * variances) + e**2 / variances))
+
+
+def _garch11_maximum(y: np.ndarray, *, mean: bool) -> float:
+    """Return the maximum of :func:`_garch11_loglik` on a series, by L-BFGS-B.
+
+    Parameters
+    ----------
+    y : numpy.ndarray
+        The series.
+    mean : bool
+        Whether μ is estimated; if not, it is held at 0, as in ``GARCH``.
+
+    Returns
+    -------
+    float
+        The maximum over (μ, ω, α, β), or over (ω, α, β) at μ = 0.
+    """
+
+    def negative(free: np.ndarray) -> float:
+        theta = free if mean else np.concatenate([[0.0], free])
+        return -_garch11_loglik(theta, y)
+
+    bounds = [(1e-8, None), (0.0, 1.0), (0.0, 1.0)]
+    start = [0.05, 0.1, 0.8]
+    if mean:
+        bounds = [(None, None), *bounds]
+        start = [float(np.mean(y)), *start]
+    result = scipy.optimize.minimize(
+        negative,
+        start,
+        method="L-BFGS-B",
+        bounds=bounds,
+        options={"ftol": 1e-15, "gtol": 1e-10, "maxiter": 10000},
+    )
+    _require(bool(result.success), f"L-BFGS-B did not converge: {result.message}")
+    return float(-result.fun)
+
+
+def _location_series() -> np.ndarray:
+    """Return the series of D-4a-19, simulated as the audit's location probe did.
+
+    Returns
+    -------
+    numpy.ndarray
+        :func:`_garch11_path` on 2,000 standard normals of NumPy seed 42.
+    """
+    return _garch11_path(np.random.default_rng(42).standard_normal(_GARCH_SIZE))
+
+
+@cache
+def _location_fit(shift: float) -> tuple[float, float, float, float, float, bool]:
+    """Fit ARMA(0, 0) + GARCH(1, 1) to the series of D-4a-19 plus a constant.
+
+    The model is ``ArmaGarch((0, 0), GARCH, (1, 1), residual_dist=normal)``, fitted
+    with its defaults; the whole fitted model is read before anything is returned.
+    The result is cached, so that the fit to the unshifted series is run once for
+    the cases of the test.
+
+    Parameters
+    ----------
+    shift : float
+        The constant c added to the series.
+
+    Returns
+    -------
+    tuple
+        μ̂ − c, ω̂, α̂, β̂, the log-likelihood at the fit, and ``converged``.
+    """
+    y = jnp.asarray(_location_series() + shift)
+    fitted = jax.block_until_ready(
+        ArmaGarch((0, 0), GARCH, (1, 1), residual_dist=normal).fit(y)
+    )
+    variance = fitted.var_params
+    return (
+        float(np.asarray(fitted.mu)) - shift,
+        float(np.ravel(np.asarray(variance["omega"]))[0]),
+        float(np.ravel(np.asarray(variance["alpha"]))[0]),
+        float(np.ravel(np.asarray(variance["beta"]))[0]),
+        float(fitted.loglikelihood(y)),
+        bool(np.asarray(fitted.converged)),
+    )
+
+
+@known_defect("D-4a-19")
+@pytest.mark.heavy
+@pytest.mark.parametrize("shift", [10.0, 100.0])
+def test_d_4a_19_joint_fit_location_shift(shift):
+    """The joint ARMA(0, 0) + GARCH(1, 1) fit after a constant is added to the series.
+
+    D-4a-19: the joint fit depends on the level of the series, and each of its
+    fits reports converged True. Adding a constant c to the series moves only the
+    level: the model's mean μ absorbs it and the residuals do not change, so the
+    correct fit is equivariant: μ̂ − c, ω̂, α̂, β̂ and the log-likelihood are those of
+    the fit at c = 0. The series is that of the audit's location probe, whose seed
+    the test reproduces (:func:`_location_series`): GARCH(1, 1) with ω = 0.05,
+    α = 0.10, β = 0.85, 2,000 observations. At c = 0 the fit returns μ̂ = −0.044791,
+    ω̂ = 0.093646, α̂ = 0.122511, β̂ = 0.782968 and log-likelihood −2755.781414. The
+    cases:
+
+    * c = 10: today μ̂ − c = −0.045371, ω̂ = 0.169824, α̂ = 0.162625,
+      β̂ = 0.665720 and log-likelihood −2769.580412, 13.80 below.
+    * c = 100: today μ̂ − c = −0.049097, ω̂ = 0.383785, α̂ = 0.188712,
+      β̂ = 0.420134 and log-likelihood −2794.851301, 39.07 below.
+
+    All three fits report converged True. The log-likelihood the fit maximises
+    is not equivariant: at the parameters of the fit at c = 0, with μ moved by c,
+    the library's log-likelihood is −2755.781414 on the series, −2775.441174 on
+    the series plus 10 and −2839.757482 on the series plus 100. With the
+    variance's pre-sample state built from the centred series and nothing else
+    changed, the three fits agree to 5.1e-9, the log-likelihoods to 5e-13.
+    Absolute tolerance 1e-6.
+
+    The fit at c = 0 is the reference, and it is tied to a maximum computed
+    without the library: :func:`_garch11_loglik` at its parameters must be within
+    0.01 of that function's maximum (:func:`_garch11_maximum`, −2755.795642). It
+    is 3.1e-4 below; at the parameters of the fits at c = 10 and c = 100, moved
+    back by c, the same function is 3.24 and 18.25 below. Each fit costs about
+    1 s, and the first about 9 s, the time to compile.
+    """
+    series = _location_series()
+    maximum = _garch11_maximum(series, mean=True)
+    base = _location_fit(0.0)
+    expected = np.array(base[:5])
+    _require_finite(maximum, "SciPy's maximum of the log-likelihood")
+    _require_finite(expected, "the fit at c = 0")
+    shortfall = maximum - _garch11_loglik(expected[:4], series)
+    _require(
+        shortfall <= 0.01,
+        f"the fit at c = 0 is {shortfall:.3g} below SciPy's maximum",
+    )
+    shifted = _location_fit(shift)
+    observed = np.array(shifted[:5])
+    _require_finite(observed, f"the fit at c = {shift}")
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=0.0,
+        atol=1e-6,
+        err_msg=(
+            f"(μ̂ − c, ω̂, α̂, β̂, log-likelihood) of the joint fit at c = {shift} "
+            f"(converged {shifted[5]}) against c = 0 (converged {base[5]})"
+        ),
+    )
+
+
+@known_defect("D-4a-20")
+@pytest.mark.heavy
+@pytest.mark.parametrize(
+    ("seed", "size", "maxiter"),
+    [
+        pytest.param(306, 400, None, id="seed306-n400"),
+        pytest.param(311, 600, 500, id="seed311-n600"),
+    ],
+)
+def test_d_4a_20_arma_zero_standard_errors(seed, size, maxiter):
+    """The standard errors of an ARMA(1, 1) fit to white noise.
+
+    D-4a-20: ``ARMA.fit().standard_errors_`` is the square root of the
+    covariance's diagonal clamped at 0, so that a negative variance becomes a
+    standard error of exactly 0, with no warning. A negative variance has no
+    standard error: the correct value is NaN, the library's signal for a value it
+    cannot compute, and in no case exactly 0, with or without a warning. White
+    noise fitted by ARMA(1, 1) gives such variances: φ and θ nearly cancel and
+    the observed information is indefinite. Each series is standard normal draws
+    of NumPy's generator with a seed of the audit's probes, which the test
+    reproduces. The cases:
+
+    * seed 306, 400 draws, the default fit: one of the 15 of the audit's 48
+      seeds, 300 to 347 at this size, whose fit has a standard error of exactly
+      0. Today the fit reports converged True; the variances of φ and θ are
+      −1.5976 and −1.5921, and their standard errors 0 and 0.
+    * seed 311, 600 draws, ``maxiter=500``: today the fit reports converged True
+      (gradient norm 4.6e-5); the variances of φ and θ are −4.9426 and −5.2091,
+      and their standard errors 0 and 0.
+
+    A NaN passes; a standard error of exactly 0 fails.
+    """
+    y = jnp.asarray(np.random.default_rng(seed).standard_normal(size))
+    options = {} if maxiter is None else {"maxiter": maxiter}
+    fitted = jax.block_until_ready(
+        ARMA(p=1, q=1, residual_dist=normal).fit(y, **options)
+    )
+    leaves = jax.tree_util.tree_leaves_with_path(fitted.standard_errors_)
+    # NaN compares unequal to 0, so a NaN standard error passes.
+    zero = [
+        jax.tree_util.keystr(path)
+        for path, value in leaves
+        if np.any(np.asarray(value) == 0.0)
+    ]
+    variances = np.round(np.diag(np.asarray(fitted.cov_matrix_)), 4).tolist()
+    assert not zero, (
+        f"ARMA(1, 1) fit to {size} draws of seed {seed} (converged "
+        f"{bool(np.asarray(fitted.converged))}): standard errors of exactly 0 at "
+        f"{zero}, with the covariance's diagonal {variances}"
+    )
+
+
+@known_defect("D-4a-21")
+@pytest.mark.heavy
+def test_d_4a_21_ma_fit_invertibility_boundary():
+    """The MA(1) fit to a series whose θ is near the invertibility boundary.
+
+    D-4a-21: ``ARMA(p=0, q=1).fit`` ends at θ = ±0.999999 with log-likelihood
+    −inf for about 5 to 7% of series, and most such fits report converged True.
+    The series is the audit's: an MA(1) with θ = −0.95, μ = 0.5 and σ = 1, the
+    500 observations after a burn-in of 1,000 of NumPy's generator with seed 6,
+    which the test reproduces. On it the conditional-sum-of-squares estimate,
+    computed by L-BFGS-B, is θ = −0.9471, σ = 1.0311, with log-likelihood
+    −724.8007, and statsmodels' exact maximum likelihood gives θ = −0.9487. The
+    correct fit has a finite log-likelihood and an invertible θ̂, strictly inside
+    the box |θ| ≤ 0.999999 to which the library confines θ. Today it returns
+    θ = 0.999999, σ = inf and log-likelihood −inf, and reports converged True
+    with gradient norm 0.
+    """
+    e = np.random.default_rng(6).standard_normal(1500)
+    x = np.zeros(1500)
+    x[1:] = e[1:] - 0.95 * e[:-1]
+    y = jnp.asarray(x[1000:] + 0.5)
+    fitted = jax.block_until_ready(ARMA(p=0, q=1, residual_dist=normal).fit(y))
+    theta = float(np.ravel(np.asarray(fitted.theta))[0])
+    loglik = float(fitted.loglikelihood(y))
+    # The assertion itself handles a non-finite log-likelihood or θ̂.
+    assert np.isfinite(loglik) and abs(theta) < 0.999999, (
+        f"MA(1) fit: θ {theta}, σ {float(np.asarray(fitted.sigma_eps))}, "
+        f"log-likelihood {loglik}, converged {bool(np.asarray(fitted.converged))}"
+    )
+
+
+@known_defect("D-4a-22")
+@pytest.mark.heavy
+@pytest.mark.parametrize("seed", [6, 7])
+def test_d_4a_22_garch_sample_init_converged(seed):
+    """The GARCH(1, 1) fit started from the sample moments.
+
+    D-4a-22: ``GARCH.fit(init="sample")`` reports converged True far below the
+    maximum that the default start reaches. A fit that reports converged has
+    reached the maximum, so the correct behaviour is: not converged True with a
+    log-likelihood more than 0.1 below that of the default fit. The series are
+    the audit's: GARCH(1, 1) with ω = 0.05, α = 0.10, β = 0.85 and 2,000
+    observations (:func:`_garch11_path`), on standard normals of NumPy's
+    generator with the seeds of its probe, which the test reproduces. The cases:
+
+    * seed 6: today the fit from the sample start ends at ω = 0.8778,
+      α = 0.1055, β = 0.0000 with log-likelihood −2808.978969, 43.46 below the
+      default fit's −2765.522665, and reports converged True.
+    * seed 7: today it ends at ω = 0.7895, α = 0.1584, β = 0.0004 with
+      log-likelihood −2752.276485, 73.93 below the default fit's −2678.351464,
+      and reports converged True.
+
+    The audit's figures, 42 and 73, are the same shortfalls in its own
+    log-likelihood (:func:`_garch11_loglik` at μ = 0): 42.52 and 72.71. The
+    audit's third seed, 5, is not a case: there the fit from the sample start
+    reports converged False.
+
+    The default fit is the reference, tied to a maximum computed without the
+    library: :func:`_garch11_loglik` at its parameters, with μ = 0, must be within
+    0.01 of that function's maximum over (ω, α, β) (:func:`_garch11_maximum`). It
+    is 2.0e-3 below for seed 6 and 4.0e-3 below for seed 7; at the parameters of
+    the fits from the sample start, 42.52 and 72.71 below.
+    """
+    eps = _garch11_path(np.random.default_rng(seed).standard_normal(_GARCH_SIZE))
+    y = jnp.asarray(eps)
+    default = jax.block_until_ready(GARCH(p=1, q=1, residual_dist=normal).fit(y))
+    sample = jax.block_until_ready(
+        GARCH(p=1, q=1, residual_dist=normal).fit(y, init="sample")
+    )
+    maximum = _garch11_maximum(eps, mean=False)
+    estimate = np.array(
+        [
+            0.0,
+            float(np.ravel(np.asarray(default.omega))[0]),
+            float(np.ravel(np.asarray(default.alpha))[0]),
+            float(np.ravel(np.asarray(default.beta))[0]),
+        ]
+    )
+    reference = float(default.loglikelihood(y))
+    _require_finite(maximum, "SciPy's maximum of the log-likelihood")
+    _require_finite(estimate, "the default fit")
+    _require_finite(reference, "the default fit's log-likelihood")
+    shortfall = maximum - _garch11_loglik(estimate, eps)
+    _require(
+        shortfall <= 0.01,
+        f"the default fit is {shortfall:.3g} below SciPy's maximum",
+    )
+    converged = bool(np.asarray(sample.converged))
+    observed = float(sample.loglikelihood(y))
+    # Written so that a non-finite log-likelihood with converged True fails.
+    assert not converged or observed >= reference - 0.1, (
+        f"GARCH(1, 1) fit from the sample start, seed {seed}: converged True with "
+        f"log-likelihood {observed:.6f}, {reference - observed:.2f} below the "
+        f"default fit's {reference:.6f}"
+    )
+
+
+@known_defect("D-4a-23")
+def test_d_4a_23_joint_igarch_parameter_count():
+    """The parameter count, AIC and BIC of the joint model with IGARCH variance.
+
+    D-4a-23: ``ArmaGarch((1, 1), IGARCH, (1, 1), residual_dist=normal)`` counts six
+    parameters, φ, θ, μ, ω, α and β, but under IGARCH β = 1 − α is not free, so
+    the count is 5 and AIC and BIC are too high. The count 5 is rugarch's for
+    this model: on the series of the test suite's rugarch reference
+    ``arma11_igarch11_normal`` (2,000 observations), its AIC and BIC imply
+    k = (AIC + 2 LL) / 2 = 5 and k = (BIC + 2 LL) / ln n = 5. The model is built
+    from rugarch's estimates on that series (φ = 0.4736, θ = 0.3364, μ = 0.0332,
+    ω = 0.02421, α = 0.12469, β = 0.87531), with no fit, and the library's
+    log-likelihood there is LL = −4023.752311. The correct values are
+    n_params = 5, AIC = 10 − 2 LL = 8057.504621 and BIC = 5 ln n − 2 LL =
+    8085.509133; today they are 6, 8059.504621 and 8093.110036. Relative
+    tolerance 1e-12.
+    """
+    record = RUGARCH_REFERENCE["arma11_igarch11_normal"]
+    size = len(record["y"])
+    implied = (
+        (record["aic"] + 2.0 * record["loglikelihood"]) / 2.0,
+        (record["bic"] + 2.0 * record["loglikelihood"]) / np.log(size),
+    )
+    _require(
+        bool(np.allclose(implied, 5.0, rtol=0.0, atol=1e-6)),
+        f"rugarch's AIC and BIC imply k = {implied}",
+    )
+    params = record["params"]
+    model = ArmaGarch(
+        (1, 1),
+        IGARCH,
+        (1, 1),
+        residual_dist=normal,
+        phi=params["phi"],
+        theta=params["theta"],
+        mu=params["mu"],
+        var_params={
+            "omega": params["omega"],
+            "alpha": params["alpha"],
+            "beta": params["beta"],
+        },
+        residual_params={},
+    )
+    y = jnp.asarray(record["y"])
+    loglik = float(model.loglikelihood(y))
+    _require_finite(loglik, "the log-likelihood at rugarch's estimates")
+    expected = np.array([5.0, 10.0 - 2.0 * loglik, 5.0 * np.log(size) - 2.0 * loglik])
+    observed = np.array(
+        [float(model.n_params), float(model.aic(y)), float(model.bic(y))]
+    )
+    _require_finite(observed, "n_params, AIC and BIC")
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-12,
+        err_msg="n_params, aic and bic of ArmaGarch((1, 1), IGARCH, (1, 1))",
+    )
+
+
+def _return_scale_series() -> np.ndarray:
+    """Return the return-scale series of D-4a-24, as the audit's probe drew it.
+
+    The probe drew two GARCH(1, 1) series of 2,000 observations
+    (:func:`_garch11_path`) from one NumPy generator with seed 5: the first at
+    unit scale, then this one, multiplied by 0.01.
+
+    Returns
+    -------
+    numpy.ndarray
+        The series.
+    """
+    rng = np.random.default_rng(5)
+    rng.standard_normal(_GARCH_SIZE)
+    return 0.01 * _garch11_path(rng.standard_normal(_GARCH_SIZE))
+
+
+def _garch11_standard_errors(estimate: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Return classic standard errors of (ω, α, β) at μ = 0, without the library.
+
+    They are the square roots of the diagonal of (−H)⁻¹, where H is the Hessian of
+    :func:`_garch11_loglik` at μ = 0, taken by central differences with steps of
+    1e-4 times each parameter.
+
+    Parameters
+    ----------
+    estimate : numpy.ndarray
+        The estimates (ω, α, β).
+    y : numpy.ndarray
+        The series.
+
+    Returns
+    -------
+    numpy.ndarray
+        The standard errors of ω, α and β.
+    """
+
+    def loglik(free: np.ndarray) -> float:
+        return _garch11_loglik(np.concatenate([[0.0], free]), y)
+
+    estimate = np.asarray(estimate, dtype=float)
+    steps = 1e-4 * np.abs(estimate)
+    hessian = np.empty((3, 3))
+    for i, j in np.ndindex(3, 3):
+        total = 0.0
+        for sign_i, sign_j in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+            point = estimate.copy()
+            point[i] += sign_i * steps[i]
+            point[j] += sign_j * steps[j]
+            total += sign_i * sign_j * loglik(point)
+        hessian[i, j] = total / (4.0 * steps[i] * steps[j])
+    return np.sqrt(np.diag(np.linalg.inv(-hessian)))
+
+
+#: Body of the snippets of D-4a-24: the default GARCH(1, 1) fit to the series that
+#: ``SERIES`` returns, with the dtype of the series and the estimates and standard
+#: errors of ω, α and β in ``result``.
+_RETURN_SCALE_FIT_BODY = """\
+import jax
+import jax.numpy as jnp
+import numpy as np
+
+y = jnp.asarray(SERIES())
+fitted = jax.block_until_ready(GARCH(p=1, q=1, residual_dist=normal).fit(y))
+names = ("omega", "alpha", "beta")
+errors = fitted.standard_errors_
+result = {
+    "dtype": str(y.dtype),
+    "estimate": [float(np.ravel(np.asarray(getattr(fitted, k)))[0]) for k in names],
+    "errors": [float(np.ravel(np.asarray(errors[k]))[0]) for k in names],
+}
+"""
+
+
+def _return_scale_fit_snippet(*, enable_x64_after_import: bool) -> str:
+    """Return the source of a snippet of D-4a-24 for ``run_isolated``.
+
+    The snippet imports the library, enables 64-bit mode afterwards if asked,
+    fits GARCH(1, 1) to :func:`_return_scale_series` and assigns the estimates and
+    standard errors to ``result`` (``_RETURN_SCALE_FIT_BODY``). The helper's
+    module and name are taken from the function object.
+
+    Parameters
+    ----------
+    enable_x64_after_import : bool
+        Whether 64-bit mode is enabled after ``import copulax``; run the snippet
+        with ``x64=False`` if so, and with ``x64=True`` if not.
+
+    Returns
+    -------
+    str
+        The source of the snippet.
+    """
+    imports = (
+        "import copulax\n"
+        "from copulax.timeseries import GARCH\n"
+        "from copulax.univariate import normal\n"
+        f"from {_return_scale_series.__module__} import "
+        f"{_return_scale_series.__name__} as SERIES\n"
+    )
+    return _snippet(
+        imports,
+        _RETURN_SCALE_FIT_BODY,
+        enable_x64_after_import=enable_x64_after_import,
+    )
+
+
+@known_defect("D-4a-24")
+@pytest.mark.heavy
+def test_d_4a_24_garch_errors_x64_after_import():
+    """GARCH standard errors when 64-bit mode is enabled after ``import copulax``.
+
+    D-4a-24: the condition-number threshold above which the standard errors'
+    linear solve is declared singular, 0.1 / eps, is computed when the library
+    is imported (``_COND_THRESHOLD``). If 64-bit mode is enabled after the
+    import it keeps its float32 value, 8.39e5 instead of 4.50e14, and on
+    return-scale data every standard error is NaN. The correct standard errors
+    are finite and equal to those of a process that enables 64-bit mode first.
+    The series is the audit's (:func:`_return_scale_series`): GARCH(1, 1) with
+    ω = 0.05, α = 0.10, β = 0.85 times 0.01, from NumPy seed 5, which the test
+    reproduces. Each process fits GARCH(1, 1) with its defaults
+    (:func:`_return_scale_fit_snippet` through ``run_isolated``), and both find
+    ω = 5.2005e-6, α = 0.099849, β = 0.853255. With 64-bit mode enabled first the
+    standard errors are 1.4892e-6, 0.016740 and 0.024832; with it enabled after
+    the import, NaN, NaN and NaN. With the threshold recomputed after 64-bit mode
+    is enabled, and nothing else changed, the second process returns the first's
+    standard errors exactly. Relative tolerance 1e-12.
+
+    The first process is the reference, tied to values computed without the
+    library. Its estimates must be within 0.01 of the maximum of
+    :func:`_garch11_loglik` at μ = 0 (:func:`_garch11_maximum`); they are 9.7e-5
+    below it. Its standard errors must be within 1% of
+    :func:`_garch11_standard_errors` at its estimates; they are 0.16% below,
+    0.20% above and 0.13% above for ω, α and β (the values computed without the
+    library move by 0.1% when the difference step is 1e-3 instead of 1e-4), and
+    the error that the test of D-4b-5 measures in the IGARCH standard errors,
+    18% on ω, lies outside it. Each process costs about 7 s.
+    """
+    after = run_isolated(
+        _return_scale_fit_snippet(enable_x64_after_import=True), x64=False
+    )
+    first = run_isolated(
+        _return_scale_fit_snippet(enable_x64_after_import=False), x64=True
+    )
+    for name, run in (("after import", after), ("first", first)):
+        _require(
+            run["dtype"] == "float64",
+            f"the series with 64-bit mode enabled {name} is {run['dtype']}",
+        )
+    series = _return_scale_series()
+    estimate = np.asarray(first["estimate"])
+    expected = np.asarray(first["errors"])
+    maximum = _garch11_maximum(series, mean=False)
+    _require_finite(estimate, "the estimates with 64-bit mode enabled first")
+    _require_finite(expected, "the standard errors with 64-bit mode enabled first")
+    _require_finite(maximum, "SciPy's maximum of the log-likelihood")
+    shortfall = maximum - _garch11_loglik(np.concatenate([[0.0], estimate]), series)
+    _require(
+        shortfall <= 0.01,
+        f"the fit with 64-bit mode enabled first is {shortfall:.3g} below SciPy's "
+        "maximum",
+    )
+    outside = _garch11_standard_errors(estimate, series)
+    _require_finite(outside, "the standard errors computed without the library")
+    _require(
+        bool(np.all(np.abs(expected / outside - 1.0) <= 0.01)),
+        f"the standard errors {expected.tolist()} with 64-bit mode enabled first "
+        f"are more than 1% from {outside.tolist()}",
+    )
+    observed = np.asarray(after["errors"])
+    # Written so that a NaN standard error fails.
+    assert bool(
+        np.all(np.isfinite(observed))
+        and np.allclose(observed, expected, rtol=1e-12, atol=0.0)
+    ), (
+        "standard errors of (ω, α, β) with 64-bit mode enabled after import: "
+        f"{observed.tolist()}, with it enabled first: {expected.tolist()}"
+    )
+
+
+def _importable(path: str) -> bool:
+    """Return whether a dotted path names an attribute of an importable module.
+
+    Parameters
+    ----------
+    path : str
+        A path such as ``copulax.preprocessing.DataScaler``.
+
+    Returns
+    -------
+    bool
+        Whether the module before the last dot imports and has the last name.
+    """
+    module, _, name = path.rpartition(".")
+    try:
+        return hasattr(importlib.import_module(module), name)
+    except ImportError:
+        return False
+
+
+def _warning_series() -> np.ndarray:
+    """Return the series of the audit's probe of the fit warnings.
+
+    It is an ARMA(1, 1) with φ = 0.6, θ = 0.3, μ = 0.4 and σ = 1: the 600
+    observations after a burn-in of 300 of NumPy's generator with seed 1.
+
+    Returns
+    -------
+    numpy.ndarray
+        The series.
+    """
+    e = np.random.default_rng(1).standard_normal(900)
+    x = np.zeros(900)
+    for t in range(1, 900):
+        x[t] = 0.6 * x[t - 1] + e[t] + 0.3 * e[t - 1]
+    return x[300:] + 0.4
+
+
+@known_defect("D-4a-25")
+@pytest.mark.heavy
+@pytest.mark.parametrize("model", ["ARMA", "GARCH", "ArmaGarch"])
+def test_d_4a_25_fit_warning_scaler_path(model):
+    """The path to ``DataScaler`` that the fit warnings name.
+
+    D-4a-25: the two warnings of a time-series fit, ``ConvergenceWarning`` and
+    ``DataScaleWarning``, advise rescaling the series with
+    ``copulax.timeseries.DataScaler``, which does not exist; the class is
+    ``copulax.preprocessing.DataScaler``. The correct text names only paths
+    that import. Both warnings come from the fit's shared delivery, which the
+    mean, variance and joint models each call; the cases are one model of each,
+    ``ARMA(p=1, q=1)``, ``GARCH(p=1, q=1)`` and
+    ``ArmaGarch((1, 1), GARCH, (1, 1))``, all with normal residuals. Each is
+    fitted with ``maxiter=2``, too few steps to converge, to the series of the
+    audit's warning probe (:func:`_warning_series`, whose seed the test
+    reproduces) times 0.01, whose variance is outside the accepted range
+    [0.1, 10000). Today each fit gives both warnings, and both name
+    ``copulax.timeseries.DataScaler``.
+    """
+    _require(
+        _importable("copulax.preprocessing.DataScaler"),
+        "copulax.preprocessing.DataScaler does not import",
+    )
+    y = jnp.asarray(0.01 * _warning_series())
+    models = {
+        "ARMA": lambda: ARMA(p=1, q=1, residual_dist=normal),
+        "GARCH": lambda: GARCH(p=1, q=1, residual_dist=normal),
+        "ArmaGarch": lambda: ArmaGarch((1, 1), GARCH, (1, 1), residual_dist=normal),
+    }
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        jax.block_until_ready(models[model]().fit(y, maxiter=2))
+        jax.effects_barrier()
+    messages = {
+        type(w.message).__name__: str(w.message)
+        for w in caught
+        if isinstance(w.message, (ConvergenceWarning, DataScaleWarning))
+    }
+    _require(
+        set(messages) == {"ConvergenceWarning", "DataScaleWarning"},
+        f"the fit of {model} gave the warnings {sorted(messages)}",
+    )
+    named = {
+        kind: re.findall(r"copulax(?:\.\w+)*\.DataScaler", text)
+        for kind, text in messages.items()
+    }
+    wrong = {
+        kind: paths
+        for kind, paths in named.items()
+        if not paths or not all(_importable(path) for path in paths)
+    }
+    assert not wrong, f"{model} fit warnings name no importable DataScaler: {wrong}"
