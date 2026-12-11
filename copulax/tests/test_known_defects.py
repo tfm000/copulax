@@ -544,6 +544,16 @@ KNOWN_DEFECTS: dict[str, str] = {
         "matrix keeps eigenvalues near 1e-5, and the copula gives its own sample a "
         "log-density far below that of the independence copula, with no signal."
     ),
+    "N-44": (
+        "`mvt_skewed_t.stats` with heavy tails: At γ=0 the covariance is NaN for "
+        "2<ν≤4 and the mean NaN for 1<ν≤2, instead of ν/(ν−2)·Σ and μ; at γ=(0.5, 0), "
+        "ν=3 the variance of the second component is NaN instead of 3·Σ₂₂."
+    ),
+    "N-45": (
+        '`EGARCH.stats()["unconditional_variance"]`: Returns exp(ω/(1−Σβ)), the '
+        "geometric mean exp(E[log σ²]), which is below E[σ²], and finite where E[σ²] "
+        "is infinite (Student-t innovations)."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -601,7 +611,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 118
+REGISTER_ROWS = 120
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -8575,4 +8585,206 @@ def test_n_38_copula_fit_few_observations():
         f"sample a summed log-density of {total!r}, below 0, the independence "
         f"copula's; the fitted matrix has smallest eigenvalue {eigenvalues.min():.3e} "
         f"and {int(np.sum(eigenvalues < 1e-4))} eigenvalues below 1e-4"
+    )
+
+
+@known_defect("N-44")
+@pytest.mark.parametrize("case", ["cov-nu3", "cov-nu4", "mean-nu1.5", "var2-nu3"])
+def test_n_44_mvt_skewed_t_stats_heavy_tails(case):
+    """The mean and covariance of ``mvt_skewed_t.stats`` where the tails are heavy.
+
+    N-44: ``_stats`` of the normal mixtures (``copulax/_src/_distributions.py``)
+    computes the mean μ + E[W]·γ and the covariance E[W]·Σ + Var(W)·γγᵀ with
+    W ~ InvGamma(ν/2, ν/2), whose mean is infinite for ν ≤ 2 and whose variance is
+    infinite for ν ≤ 4, so at γ = 0 the products are ∞·0 = NaN. Row N-6 is the same
+    product in the univariate ``skewed_t.stats``, through another function and with
+    another repair. The parameters are μ = (0.3, −0.2), Σ = [[2, 0.6], [0.6, 1]].
+
+    At γ = 0, X given W is N(μ, W·Σ), so E[X] = μ for ν > 1, and by the law of total
+    covariance cov(X) = E[cov(X | W)] + cov(E[X | W]) = E[W]·Σ + 0 for ν > 2, the
+    multivariate Student-t law's ν/(ν − 2)·Σ. E[W] = ν/(ν − 2) is tied to
+    ``scipy.stats.invgamma(ν/2, scale=ν/2).mean()`` and each diagonal entry to
+    ``scipy.stats.t(ν, scale=√Σᵢᵢ).var()``. With γ = (0.5, 0) the second component is
+    μ₂ + √W·(AZ)₂, a Student-t margin with variance ν/(ν − 2)·Σ₂₂, 3 at ν = 3. The
+    cases, each failing today:
+
+    * ``cov-nu3`` and ``cov-nu4``: the covariance at γ = 0, ν = 3 and 4, the end of
+      the range, every entry; today NaN in every entry. Relative tolerance 1e-12 with
+      ``atol=0.0``; at ν = 4.5 and 5 the library's covariance meets it with a relative
+      error of 0.0.
+    * ``mean-nu1.5``: the mean at γ = 0, ν = 1.5, today NaN. Absolute tolerance
+      1e-12; μ ≠ 0, so a NaN replaced by 0 does not pass.
+    * ``var2-nu3``: the entry (2, 2) of the covariance at γ = (0.5, 0), ν = 3, today
+      NaN. Relative tolerance 1e-12.
+
+    Not asserted: the covariance at ν ≤ 2, which is not finite (today NaN in every
+    entry at ν = 1.5), and the entry (1, 2) at γ = (0.5, 0), ν = 3, where the cross
+    moment needs E[W^(3/2)], infinite at ν = 3, so the covariance of the two
+    components does not exist (today NaN; the entry (1, 1) is +∞, which is right).
+    No sample is used: at ν ≤ 4 the fourth moment does not exist and a sample
+    covariance has no standard error.
+    """
+    mu = np.array([0.3, -0.2])
+    sigma = np.array([[2.0, 0.6], [0.6, 1.0]])
+    nu, gamma = {
+        "cov-nu3": (3.0, (0.0, 0.0)),
+        "cov-nu4": (4.0, (0.0, 0.0)),
+        "mean-nu1.5": (1.5, (0.0, 0.0)),
+        "var2-nu3": (3.0, (0.5, 0.0)),
+    }[case]
+    params = {
+        "nu": jnp.asarray(nu),
+        "mu": jnp.asarray(mu).reshape(2, 1),
+        "gamma": jnp.asarray(gamma).reshape(2, 1),
+        "sigma": jnp.asarray(sigma),
+    }
+    stats = mvt_skewed_t.stats(params=params)
+    if case == "mean-nu1.5":
+        observed = np.asarray(stats["mean"], dtype=float).ravel()
+        np.testing.assert_allclose(
+            observed, mu, rtol=0.0, atol=1e-12, err_msg=f"{case}: the mean"
+        )
+        return
+    mean_w = nu / (nu - 2.0)
+    _require(
+        abs(mean_w / float(scipy.stats.invgamma(nu / 2.0, scale=nu / 2.0).mean()) - 1)
+        < 1e-12,
+        f"E[W] = ν/(ν − 2) against scipy's inverse gamma mean at ν = {nu}",
+    )
+    expected = mean_w * sigma
+    for i in range(2):
+        margin = float(scipy.stats.t(nu, scale=np.sqrt(sigma[i, i])).var())
+        _require(
+            abs(expected[i, i] / margin - 1.0) < 1e-12,
+            f"the variance {expected[i, i]!r} of component {i + 1} against scipy's "
+            f"Student-t {margin!r}",
+        )
+    observed = np.asarray(stats["cov"], dtype=float)
+    if case == "var2-nu3":
+        assert abs(observed[1, 1] / expected[1, 1] - 1.0) <= 1e-12, (
+            f"{case}: the variance of the second component is {observed[1, 1]!r}, "
+            f"where it is {expected[1, 1]!r}; the covariance returned is "
+            f"{observed.tolist()}"
+        )
+        return
+    np.testing.assert_allclose(
+        observed, expected, rtol=1e-12, atol=0.0, err_msg=f"{case}: the covariance"
+    )
+
+
+def _egarch_mean_variance(
+    omega: float, alpha: float, gamma: float, beta: float
+) -> float:
+    """Return E[σ²] of a stationary EGARCH(1, 1) with standard normal innovations.
+
+    The recursion is the documented one, log σ²_t = ω + g(z_{t−1}) + β·log σ²_{t−1}
+    with g(z) = α·z + γ·(|z| − E|z|), α the sign and γ the size coefficient. For
+    |β| < 1, log σ²_t = ω/(1 − β) + Σ_{k≥0} β^k·g(z_{t−1−k}), and the z are independent,
+    so E[σ²] = exp(ω/(1 − β))·Π_{k≥0} E[exp(β^k·g(z))]. For a standard normal z,
+    E[exp(a·z + b·|z|)] = exp((a + b)²/2)·Φ(a + b) + exp((b − a)²/2)·Φ(b − a) and
+    E|z| = √(2/π), so with a_k = β^k·α and b_k = β^k·γ each factor is
+
+        exp(−b_k·√(2/π))·[exp((a_k + b_k)²/2)·Φ(a_k + b_k)
+                          + exp((b_k − a_k)²/2)·Φ(b_k − a_k)]
+
+    (the moment of the exponential of the EGARCH log-variance as in Nelson 1991). The
+    factors tend to 1 like β^(2k); the product is taken as a sum of logarithms and cut
+    at the first factor whose logarithm is below 1/100 of the spacing of the numbers
+    at 1.
+
+    Parameters
+    ----------
+    omega, alpha, gamma, beta : float
+        The coefficients; |β| < 1.
+
+    Returns
+    -------
+    float
+        E[σ²].
+    """
+    _require(abs(beta) < 1.0, f"β = {beta} is not stationary")
+    root = np.sqrt(2.0 / np.pi)
+    total, k = 0.0, 0
+    while True:
+        a, b = beta**k * alpha, beta**k * gamma
+        log_factor = -b * root + np.logaddexp(
+            0.5 * (a + b) ** 2 + scipy.special.log_ndtr(a + b),
+            0.5 * (b - a) ** 2 + scipy.special.log_ndtr(b - a),
+        )
+        total += log_factor
+        if abs(log_factor) < 0.01 * np.finfo(float).eps:
+            return float(np.exp(omega / (1.0 - beta) + total))
+        k += 1
+
+
+@known_defect("N-45")
+@pytest.mark.parametrize("innovations", ["normal", "student_t-nu5"])
+def test_n_45_egarch_unconditional_variance(innovations):
+    """The unconditional variance that ``EGARCH.stats()`` returns.
+
+    N-45: ``stats()["unconditional_variance"]`` of EGARCH is exp(ω/(1 − Σβ)), which is
+    exp(E[log σ²]), the geometric mean of σ², and by Jensen's inequality below E[σ²]
+    whenever log σ² is not constant. The class docstring says so ("the geometric mean
+    … matching rugarch's ``uncvariance``"); by the project's decision of 11 December
+    2026 a value under a quantity's name is that quantity, so the unconditional
+    variance is E[σ²]. The model is EGARCH(1, 1) at ω = −0.02, α = −0.10 (sign),
+    γ = 0.20 (size), β = 0.95 (``_EGARCH``). Two cases:
+
+    * normal innovations: E[σ²] = 0.7663647095 in the closed form of
+      :func:`_egarch_mean_variance` (476 factors), tied first to the mean of σ² over
+      4,000,000 steps of the documented recursion rolled in NumPy (a linear filter of
+      independent terms, rolled exactly by ``scipy.signal.lfilter``), within four
+      standard errors of 100 batch means (0.765841 ± 0.001276 at seed 2026). Today
+      0.6703200460, 12.5 % low. Relative tolerance 1e-9 with ``atol=0.0``: the closed
+      form is exact to rounding.
+    * Student-t innovations with ν = 5: E[exp(a·z + b·|z|)] is infinite for a
+      Student-t z unless b ≤ −|a|, so with a positive size coefficient E[σ²] = +∞.
+      Today 0.6703200460, the same as with normal innovations.
+
+    Not asserted: ``unconditional_log_variance``, ω/(1 − Σβ) = −0.4, which is
+    E[log σ²] (the simulation gives −0.400183), the unconditional mean of the process
+    log σ²_t, which is what its name says read the way ``unconditional_variance`` is
+    read; no docstring states it. Two tests pin today's value to rugarch's
+    ``uncvariance``: ``test_standalone_uncvariance_matches_rugarch`` and
+    ``test_egarch_is_same_formula_geometric_mean`` of
+    ``TestUnconditionalVarianceThirdParty`` in ``test_timeseries_variance.py``; and
+    ``test_timeseries_arma_garch.py`` leaves EGARCH out of its comparison of
+    ``stats()`` with a simulation as an industry convention. They change with the
+    repair.
+    """
+    if innovations == "normal":
+        model = _egarch_model()
+        expected = _egarch_mean_variance(**_EGARCH)
+        z = np.random.default_rng(2026).standard_normal(4_000_000)
+        size = _EGARCH["gamma"] * (np.abs(z) - np.sqrt(2.0 / np.pi))
+        drive = _EGARCH["omega"] + _EGARCH["alpha"] * z + size
+        log_var = scipy.signal.lfilter([1.0], [1.0, -_EGARCH["beta"]], drive)[2000:]
+        variance = np.exp(log_var)
+        batches = variance[: variance.size // 100 * 100].reshape(100, -1).mean(axis=1)
+        error = float(batches.std(ddof=1) / 10.0)
+        _require(
+            abs(float(variance.mean()) - expected) <= 4.0 * error,
+            f"the closed form {expected!r} and the simulated mean of σ² "
+            f"{float(variance.mean())!r} ± {error!r} disagree",
+        )
+        observed = float(model.stats()["unconditional_variance"])
+        assert abs(observed / expected - 1.0) <= 1e-9, (
+            f"EGARCH(1, 1), normal innovations: unconditional_variance {observed!r}, "
+            f"where E[σ²] is {expected!r}"
+        )
+        return
+    model = EGARCH(
+        p=1,
+        q=1,
+        residual_dist=student_t,
+        omega=_EGARCH["omega"],
+        alpha=[_EGARCH["alpha"]],
+        gamma=[_EGARCH["gamma"]],
+        beta=[_EGARCH["beta"]],
+        residual_params={"nu": 5.0},
+    )
+    observed = float(model.stats()["unconditional_variance"])
+    assert np.isposinf(observed), (
+        f"EGARCH(1, 1), Student-t innovations with ν = 5 and size coefficient "
+        f"{_EGARCH['gamma']}: unconditional_variance {observed!r}, where E[σ²] is +∞"
     )
