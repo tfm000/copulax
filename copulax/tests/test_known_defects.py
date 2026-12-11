@@ -3256,8 +3256,8 @@ def test_d_4a_8a_copula_parameter_count(copula, copula_params):
     The count a criterion uses is k = (AIC + 2ℓ)/2 and k = (BIC + 2ℓ)/log n
     (:func:`_implied_parameter_counts`), and the correct count includes the copula's
     parameters (``_COPULA_PARAMETER_COUNT``): at d = 2 the one correlation for the
-    Gaussian copula, with ν for the Student-t, with ν and the two values of γ for
-    the skewed-t, and with λ, ᾱ and the two values of γ for the GH copula. With the
+    Gaussian copula, with ν for the Student-t, with λ, ᾱ and the two values of γ
+    for the GH copula, and with ν and the two values of γ for the skewed-t. With the
     margins' four parameters counted as well the correct k is 4 more (D-4a-8b), so
     the test accepts either count from each criterion: 1 or 5, 2 or 6, 5 or 9, and
     4 or 8. With two normal margins the skewed-t copula's own count equals the
