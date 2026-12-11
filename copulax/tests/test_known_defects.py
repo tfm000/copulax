@@ -56,6 +56,7 @@ import scipy.stats
 
 from copulax import load
 from copulax._src._distributions import Univariate
+from copulax._src.optimize import brent
 from copulax._src.timeseries._joint import ArmaGarchTerminalState
 from copulax._src.timeseries._variance import EGARCHTerminalState
 from copulax._src.timeseries._warnings import ConvergenceWarning, DataScaleWarning
@@ -513,6 +514,12 @@ KNOWN_DEFECTS: dict[str, str] = {
         "holds `SOURCES.txt` only: `__version__` is None, and from Python 3.12 the "
         "version lookup warns, which ends the import under `-W error`."
     ),
+    # Defects across the library, continued
+    "N-26": (
+        "`brent`, the root-finder of `ppf(..., brent=True)` and of several fits, in "
+        "float32: The derivative of a root is 0, because its slope is a central "
+        "difference of step 1e-8, below the spacing of float32 numbers."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -570,7 +577,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 112
+REGISTER_ROWS = 113
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -8188,4 +8195,54 @@ def test_n_23_version_unpacked_source_archive(tmp_path):
         f"import copulax from the unpacked archive: exit status {child.returncode}, "
         f"printed {child.stdout.strip()!r}, correctly 0 and 'str'; the last line of "
         f"its stderr is {last_line}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Defects across the library, continued
+# ---------------------------------------------------------------------------
+
+
+@known_defect("N-26")
+@pytest.mark.float32
+@pytest.mark.parametrize("under_jit", [False, True], ids=["eager", "jit"])
+def test_n_26_brent_root_derivative_float32(under_jit):
+    """The derivative of a root found by ``brent``, in float32.
+
+    N-26: ``brent`` returns a root x* of g(x, c) = 0 and differentiates it by the
+    implicit function theorem, dx*/dc = −(∂g/∂c)/(∂g/∂x), with ∂g/∂x taken as a central
+    difference of step 1e-8. In float32 that step is below the spacing of the numbers
+    near any root of order 1 (1.2e-7 at √2), so the two evaluations of g are equal, the
+    slope is 0, and the correction that carries the derivative is dropped: the
+    derivative comes back as 0. The same slope enters the forward value under
+    ``jax.jit``, where the two compiled evaluations can differ by rounding; that is not
+    asserted here, because whether they differ depends on the code generated for the
+    machine.
+
+    The equation is v² − c = 0 on the bracket [0, 2], whose root is √c; its derivative
+    in c at c = 2 is 1/(2√2) = 0.35355339. Today the library returns −0.0, eager and
+    under ``jax.jit``. Relative tolerance 1e-4, about 1,200 float32 spacings at 0.35:
+    were the two evaluations to differ by one rounding on another machine, the slope
+    would be a multiple of about 12 and the derivative 1/12 or less, never 0.35. The
+    forward root is checked first, to float32 accuracy. ``brent`` has no public name;
+    the test imports it from ``copulax._src.optimize``, where the library defines it.
+    """
+    bounds = jnp.array([0.0, 2.0])
+
+    def root(c: jax.Array) -> jax.Array:
+        return brent(lambda v, c: v * v - c, bounds, c=c)
+
+    function = jax.jit(root) if under_jit else root
+    c = jnp.asarray(2.0, dtype=jnp.float32)
+    forward = float(jax.block_until_ready(function(c)))
+    _require(
+        abs(forward / np.sqrt(2.0) - 1.0) <= 1e-6,
+        f"the root of v * v - 2 is {forward!r}, not √2 to float32 accuracy",
+    )
+    derivative = float(jax.block_until_ready(jax.grad(function)(c)))
+    expected = 0.5 / np.sqrt(2.0)
+    assert abs(derivative / expected - 1.0) <= 1e-4, (
+        f"d/dc of the root of v * v - c at c = 2 through brent in float32 "
+        f"({'jitted' if under_jit else 'eager'}): {derivative!r}, where it is "
+        f"{expected:.8f}"
     )
