@@ -407,6 +407,18 @@ KNOWN_DEFECTS: dict[str, str] = {
         "`load` of a saved time-series model: The ADF and KPSS critical values are "
         "written to the file but not read back."
     ),
+    "N-3": (
+        '`mvt_normal.fit`: A method the family does not list, such as `method="em"`, '
+        "is accepted and ignored, with no error."
+    ),
+    "N-4": (
+        "`clayton_copula.fit_copula` (cause as D-4a-9): On negatively dependent data "
+        "it returns θ<0, outside the documented parameter space θ>0, with no warning."
+    ),
+    "N-5": (
+        "`clayton_copula.copula_cdf` at θ<0: Where u^−θ + v^−θ < 1 it returns a finite "
+        "value that is neither the copula's nor NaN, −0.8 at θ=−1."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -464,7 +476,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 91
+REGISTER_ROWS = 94
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -6928,4 +6940,88 @@ def test_n_2_load_drops_critical_values(model, tmp_path):
     assert not lost, (
         f"{model} after save and load: the {lost} critical values differ; before "
         f"{ {k: np.asarray(v).tolist() for k, v in original.items()} }, after {after}"
+    )
+
+
+@known_defect("N-3")
+@pytest.mark.heavy
+def test_n_3_mvt_normal_unlisted_method():
+    """``mvt_normal.fit`` with a method the family does not list.
+
+    N-3: ``mvt_normal.fit`` takes ``*args`` and ``**kwargs`` and never checks
+    ``method``, so ``method="em"`` is accepted and ignored, and the fit returns its
+    default estimate. The family lists one method, ``"mle"``; correctly a name it
+    does not list raises ``ValueError``, as the fits of ``mvt_student_t``,
+    ``mvt_gh`` and ``mvt_skewed_t`` do through their check of the method. The data
+    are 200 draws of three independent standard normals of NumPy's generator with
+    seed 0. The control fits with ``method="mle"`` first, which must give a finite
+    Σ.
+    """
+    x = jnp.asarray(np.random.default_rng(0).standard_normal((200, 3)))
+    _require_finite(
+        np.asarray(mvt_normal.fit(x, method="mle").params["sigma"], dtype=float),
+        "Σ of the fit with the method the family lists",
+    )
+    assert raised(lambda: mvt_normal.fit(x, method="em"), ValueError), (
+        "mvt_normal.fit(x, method='em') returned Σ "
+        f"{np.round(mvt_normal.fit(x, method='em').params['sigma'], 4).tolist()}"
+    )
+
+
+@known_defect("N-4")
+@pytest.mark.heavy
+def test_n_4_clayton_fit_negative_dependence():
+    """The Clayton copula's fit on negatively dependent data.
+
+    N-4: ``clayton_copula.fit_copula`` inverts Kendall's τ as θ = 2τ / (1 − τ) with
+    no check of the parameter space, the cause of D-4a-9, so on negatively dependent
+    data it returns a finite θ < 0, with no warning. The library documents θ > 0; a
+    negative θ belongs to Clayton's family only in its extended form
+    max(u^−θ + v^−θ − 1, 0)^(−1/θ) for θ ≥ −1 (Nelsen 2006, Table 4.1, family
+    (4.2.1)), which the library does not implement (N-5). The correct result is
+    therefore any θ > 0, or a value that is not finite, the library's signal of a
+    failed fit. The data are those of the test of D-4a-9, 500 draws of the Frank
+    copula at θ = −3 (:func:`_frank_sample`, seed 21), with sample τ −0.3121; the
+    fit returns 2(−0.3121) / 1.3121 = −0.4758 today. On 2,000 pseudo-observations
+    of the bivariate normal law with correlation −0.5 it returns −0.5107.
+    """
+    u = _frank_sample(-3.0, 500, 21)
+    tau = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
+    _require(tau < 0.0, f"the sample τ {tau:.4f} of the Frank draws")
+    fitted = clayton_copula.fit_copula(jnp.asarray(u))["copula"]
+    theta = float(np.ravel(np.asarray(fitted["theta"]))[0])
+    assert not (np.isfinite(theta) and theta <= 0.0), (
+        f"Clayton fit on data with sample τ {tau:.4f}: θ {theta:.4f}, outside the "
+        "documented parameter space θ > 0"
+    )
+
+
+@known_defect("N-5")
+@pytest.mark.parametrize("theta", [-0.5, -1.0])
+def test_n_5_clayton_cdf_negative_theta(theta):
+    """The Clayton copula's cdf at θ < 0.
+
+    N-5: at θ < 0 ``clayton_copula.copula_cdf`` evaluates
+    (u^−θ + v^−θ − 1)^(−1/θ) without the bound at 0, so where u^−θ + v^−θ < 1 it
+    returns a finite value that is neither the copula's nor NaN: at (0.1, 0.1),
+    0.1351 for θ = −0.5, an even power of a negative number, and −0.8 for θ = −1. In
+    the extended Clayton family, max(u^−θ + v^−θ − 1, 0)^(−1/θ) for θ ≥ −1 (Nelsen
+    2006, Table 4.1, family (4.2.1)), the value there is exactly 0; outside the
+    documented parameter space θ > 0 the library's signal is NaN, which
+    ``copula_rvs`` already returns at these θ. The test accepts either: NaN, or 0
+    within 1e-12, the bound making the value exactly 0. Where the sum exceeds 1, as
+    at (0.9, 0.9), the library's value is already the extended family's (0.8053 at
+    θ = −0.5).
+    """
+    params = {"copula": {"theta": jnp.asarray(theta)}}
+    value = float(
+        np.ravel(
+            np.asarray(
+                clayton_copula.copula_cdf(jnp.asarray([[0.1, 0.1]]), params=params)
+            )
+        )[0]
+    )
+    assert np.isnan(value) or abs(value) <= 1e-12, (
+        f"Clayton cdf at (0.1, 0.1), θ = {theta}: {value:.6f}, where the extended "
+        "family's value is 0"
     )
