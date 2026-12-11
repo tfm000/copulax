@@ -28,9 +28,11 @@ The convention:
 """
 
 import importlib
+import json
 import re
 import textwrap
 import warnings
+import zipfile
 from collections.abc import Callable
 from functools import cache, partial
 from itertools import combinations
@@ -71,21 +73,25 @@ from copulax.multivariate import (
     mvt_skewed_t,
     mvt_student_t,
 )
+from copulax.preprocessing import DataScaler
 from copulax.special import log_kv, stdtr
 from copulax.tests._isolated import run_isolated
 from copulax.tests._r_reference.arma_garch_reference_data import RUGARCH_REFERENCE
 from copulax.timeseries import ARMA, EGARCH, GARCH, IGARCH, ArmaGarch
 from copulax.univariate import (
     asym_gen_normal,
+    exponential,
     gamma,
     gen_normal,
     gh,
     gig,
     ig,
+    lognormal,
     nig,
     normal,
     skewed_t,
     student_t,
+    uniform,
     wald,
 )
 
@@ -6217,4 +6223,180 @@ def test_d_4b_8_residual_shape_feasible(model):
     assert feasible and np.isfinite(loglik), (
         f"{model} fit with skewed-t residuals: ν {nu:.4f}, γ {gamma_hat:.4f}, "
         f"log-likelihood {loglik:.5g}, converged {bool(np.asarray(fitted.converged))}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Random keys, files and parameter dicts
+# ---------------------------------------------------------------------------
+
+
+@known_defect("D-4a-15")
+@pytest.mark.parametrize("under_jit", [False, True], ids=["eager", "jit"])
+def test_d_4a_15_unkeyed_draws_fori_loop(under_jit):
+    """Draws without a key inside ``jax.lax.fori_loop``.
+
+    D-4a-15: ``rvs`` called with ``key=None`` takes a default key when it is
+    traced, so in the body of ``jax.lax.fori_loop`` every iteration draws the
+    same values. The loop is the audit's: five iterations, each storing the mean
+    of ``normal.rvs(size=(1000,), params=normal.example_params())``. The project's
+    decision of 3 December 2026 is that a call with no key inside a JAX
+    transformation raises; a loop's body is traced, so the loop must raise. The
+    cases run the loop as it is and under ``jax.jit``. Today neither raises, and
+    each returns one sample mean five times; the mean itself changes from run to
+    run (the audit's run gave 0.1127373 five times).
+    """
+    params = normal.example_params()
+
+    def body(i: jax.Array, means: jax.Array) -> jax.Array:
+        return means.at[i].set(jnp.mean(normal.rvs(size=(1000,), params=params)))
+
+    def loop() -> jax.Array:
+        return jax.lax.fori_loop(0, 5, body, jnp.zeros(5))
+
+    run = jax.jit(loop) if under_jit else loop
+    assert raised(lambda: jax.block_until_ready(run()), Exception), (
+        "normal.rvs(key=None) inside lax.fori_loop returned the sample means "
+        f"{np.round(np.asarray(run()), 7).tolist()}"
+    )
+
+
+@known_defect("D-4b-15")
+def test_d_4b_15_load_named_callable(tmp_path, capsys):
+    """Loading a file that names an arbitrary callable.
+
+    D-4b-15: ``copulax.load`` imports any module that a file names and binds any
+    callable it names, with no allow-list: a ``DataScaler`` file whose
+    ``pre_fns`` names ``builtins.print`` loads, and the loaded scaler then calls
+    ``print`` on the data it transforms (the audit's ``scaler_evil.cpx``). The
+    correct load refuses a file that names anything outside an allow-list, with
+    no side effect. The test saves a fitted ``DataScaler("zscore")`` to pytest's
+    temporary directory, checks that it loads, and writes a copy whose metadata
+    names ``builtins.print`` as the forward pre-transform, a payload that does
+    nothing but name it. Loading the copy must raise and print nothing. Today it
+    returns a ``DataScaler`` whose ``pre_fns`` is ``(print, None)``, and prints
+    nothing.
+    """
+    scaler = DataScaler("zscore").fit(jnp.asarray([[1.0, 2.0], [3.0, 5.0], [4.0, 9.0]]))
+    saved = tmp_path / "scaler.cpx"
+    scaler.save(str(saved))
+    load(str(saved))
+    named = tmp_path / "named.cpx"
+    with zipfile.ZipFile(saved) as source, zipfile.ZipFile(named, "w") as target:
+        _require(
+            "metadata.json" in source.namelist(),
+            f"the saved scaler holds {source.namelist()}",
+        )
+        for entry in source.namelist():
+            data = source.read(entry)
+            if entry == "metadata.json":
+                metadata = json.loads(data)
+                _require(
+                    "pre_fns" in metadata, f"the metadata holds {sorted(metadata)}"
+                )
+                metadata["pre_fns"] = [
+                    {"module": "builtins", "qualname": "print"},
+                    None,
+                ]
+                data = json.dumps(metadata).encode()
+            target.writestr(entry, data)
+    capsys.readouterr()
+    refused = raised(lambda: load(str(named)), Exception)
+    printed = capsys.readouterr().out
+    assert refused and printed == "", (
+        f"load of a file naming builtins.print: raised {refused}, printed "
+        f"{printed!r}; it returns pre_fns {load(str(named)).pre_fns}"
+    )
+
+
+# Every family of the library, for D-5-1. The GH and skewed-t copulas evaluate
+# their density through their margins' quantile grids and cost seconds.
+_UNIVARIATE_FAMILIES = (
+    asym_gen_normal,
+    exponential,
+    gamma,
+    gen_normal,
+    gh,
+    gig,
+    ig,
+    lognormal,
+    nig,
+    normal,
+    skewed_t,
+    student_t,
+    uniform,
+    wald,
+)
+_MULTIVARIATE_FAMILIES = (mvt_normal, mvt_student_t, mvt_gh, mvt_skewed_t)
+_LIGHT_COPULAS = (
+    amh_copula,
+    clayton_copula,
+    frank_copula,
+    gaussian_copula,
+    gumbel_copula,
+    independence_copula,
+    joe_copula,
+    student_t_copula,
+)
+_HEAVY_COPULAS = (gh_copula, skewed_t_copula)
+
+
+@known_defect("D-5-1")
+@pytest.mark.parametrize(
+    ("kind", "family"),
+    [
+        *[pytest.param("univariate", d, id=d.name) for d in _UNIVARIATE_FAMILIES],
+        *[pytest.param("multivariate", d, id=d.name) for d in _MULTIVARIATE_FAMILIES],
+        *[pytest.param("copula", c, id=c.name) for c in _LIGHT_COPULAS],
+        *[
+            pytest.param("copula", c, id=c.name, marks=pytest.mark.heavy)
+            for c in _HEAVY_COPULAS
+        ],
+    ],
+)
+def test_d_5_1_extra_parameter_keys(kind, family):
+    """A parameter dict with a key that its family does not have.
+
+    D-5-1: the parameter dicts of every family ignore keys they do not use, so
+    ``normal.logpdf`` accepts the parameters of a Student-t, ``nu`` included,
+    and returns the normal log-density. The correct behaviour is that an
+    unknown key raises. The cases are every family of the library: the 14
+    univariate families, the 4 multivariate ones and the 10 copulas. Each
+    evaluates its log-density on a few points with its ``example_params`` and a
+    key ``"unknown"`` added (for a copula, to its copula parameters); for
+    ``normal`` the parameters are those of ``student_t.example_params()``, the
+    audit's case. Today every case returns finite values; the GH and skewed-t
+    copula cases cost seconds and are ``heavy``.
+    """
+    if kind == "univariate":
+        params = family.example_params()
+        x = family.rvs(size=(4,), params=params, key=jax.random.PRNGKey(0))
+        if family is normal:
+            bad = dict(student_t.example_params())
+        else:
+            bad = {**params, "unknown": 1.0}
+
+        def call() -> object:
+            return jax.block_until_ready(family.logpdf(x, params=bad))
+
+    elif kind == "multivariate":
+        params = family.example_params(dim=2)
+        x = jnp.asarray(np.random.default_rng(0).standard_normal((3, 2)))
+        bad = {**params, "unknown": 1.0}
+
+        def call() -> object:
+            return jax.block_until_ready(family.logpdf(x, params=bad))
+
+    else:
+        params = family.example_params(dim=2)
+        u = jnp.asarray(np.random.default_rng(1).uniform(0.1, 0.9, (3, 2)))
+        bad = {**params, "copula": {**params["copula"], "unknown": 1.0}}
+
+        def call() -> object:
+            return jax.block_until_ready(family.copula_logpdf(u, params=bad))
+
+    keys = sorted(bad["copula"]) if kind == "copula" else sorted(bad)
+    assert raised(call, Exception), (
+        f"{family.name} with the parameter keys {keys} returned "
+        f"{np.asarray(call()).ravel().tolist()}"
     )
