@@ -4418,7 +4418,7 @@ def test_d_4b_13_mixture_component_skewness(case):
     ("dist", "method"),
     [
         pytest.param(mvt_normal, None, id="mvt-normal"),
-        pytest.param(mvt_student_t, None, id="mvt-student-t"),
+        pytest.param(mvt_student_t, "ldmle", id="mvt-student-t"),
         pytest.param(mvt_gh, "em", id="mvt-gh-em"),
         pytest.param(mvt_gh, "ldmle", id="mvt-gh-ldmle"),
         pytest.param(mvt_skewed_t, "em", id="mvt-skewed-t-em"),
@@ -4435,10 +4435,12 @@ def test_d_4b_14_multivariate_fit_one_dimension(dist, method):
     parameter finite, in each case; and in the case of ``mvt_normal``, whose fit is
     the closed-form maximum likelihood estimate, the univariate estimate, μ the
     sample mean and Σ = [[the sample variance with divisor n]], −0.033014 and
-    1.357402 here (NumPy), relative tolerance 1e-10. The other three families fit
-    by other estimators than their univariate counterparts (``ldmle`` and EM against
-    maximum likelihood), so no parameter of theirs has a closed form to match. The
-    data are those of the status audit of December 2026: 400 values from
+    1.357402 here (NumPy), relative tolerance 1e-10. Each method of the other three
+    families has a univariate method of the same name, ``ldmle`` for the Student-t
+    and ``em`` and ``ldmle`` for the GH and the skewed-t; of their cases,
+    ``mvt_student_t`` must also give the parameters of
+    ``student_t.fit(method="ldmle")``, as measured below. The data are those of the
+    status audit of December 2026: 400 values from
     ``numpy.random.default_rng(0).standard_t(5)``. The cases are the four families
     with each of their fit methods, the default first. Today each case raises.
 
@@ -4450,6 +4452,42 @@ def test_d_4b_14_multivariate_fit_one_dimension(dist, method):
     estimate in relative terms. With the divisor of ``cov`` changed to n and
     nothing else changed, the fit still raises. With both changed it returns
     1.357402.
+
+    With both corrections made in memory, each of the other five cases was put
+    beside the univariate fit of the same method on the same 400 values, each fit
+    with its defaults, with the log-likelihood of both computed outside the library
+    (by scipy's t and generalised hyperbolic laws and by :func:`_skewed_t_logpdf`)
+    and the univariate scale taken as √Σ. A case's agreement is asserted only where
+    a tolerance at least ten times the difference lies far below the difference that
+    the divisor n − 1 gives:
+
+    * ``mvt_student_t``: ν, μ and √Σ differ from the univariate fit's by 1.3e-5, 0
+      and 2.4e-6 relative, and the test asserts relative tolerances 2e-4, 1e-10 and
+      3e-5; the case needs the divisor too, since with the first correction alone
+      the differences are 4.6e-3, 0 and 4.2e-4. With 1,000 steps each, both fits
+      reach ν = 7.500682, the maximum of the objective they share (scipy), and agree
+      to 8e-11, so the differences at the default 100 steps come from where the two
+      optimisers stop.
+    * ``mvt_gh``, ``em``: the GH parameters are not identified (they lie on a scale
+      ridge), so the log-likelihood is what compares: −622.8272 against −622.7427.
+      Neither fit converges: scipy's maximum is −622.0651, and with 1,000 steps the
+      two reach −622.2106 and −622.1600. The divisor moves the log-likelihood by
+      under 1e-3. The test asserts nothing more.
+    * ``mvt_gh``, ``ldmle``: −622.0936 against −622.0653. The univariate fit reaches
+      the maximum of the moment-constrained objective that both share, −622.0653
+      (scipy), within its 100 steps (to 3e-6), and the multivariate fit does with
+      1,000 steps (to 4e-6); the divisor moves the log-likelihood by 7e-4. The test
+      asserts nothing more.
+    * ``mvt_skewed_t``, ``em``: −627.3007 against −622.8057. The difference is the
+      determinant constraint of D-4a-2, which at d = 1 holds Σ at the sample
+      variance: with that constraint also removed in memory, the two fits agree
+      within 3e-15 in every parameter. The test asserts nothing more.
+    * ``mvt_skewed_t``, ``ldmle``: ν, μ, √Σ and γ differ by 3.0e-4, 1.9e-4, 6.2e-5
+      and 1.2e-4 relative, and by 4.1e-3, 2.6e-3, 4.3e-4 and 1.6e-3 with the first
+      correction alone. With 1,000 steps each, both fits reach the maximum of their
+      shared moment-constrained objective (scipy) and agree within 6e-13, so the
+      differences come from where the two optimisers stop. The test asserts nothing
+      more.
     """
     x = np.random.default_rng(0).standard_t(5, size=(400, 1))
     fits: dict = {}
@@ -4474,6 +4512,25 @@ def test_d_4b_14_multivariate_fit_one_dimension(dist, method):
             expected,
             rtol=1e-10,
             err_msg=f"{call} at d = 1 as (μ, Σ), against the mean and the variance",
+        )
+    elif dist is mvt_student_t:
+        reference = student_t.fit(jnp.asarray(x[:, 0]), method="ldmle").params
+        expected = np.array(
+            [
+                np.asarray(reference[k], dtype=float).item()
+                for k in ("nu", "mu", "sigma")
+            ]
+        )
+        _require_finite(expected, "ν, μ and σ of student_t.fit(method='ldmle')")
+        observed = np.array(
+            [params["nu"].item(), params["mu"].item(), np.sqrt(params["sigma"].item())]
+        )
+        relative = np.abs(observed - expected) / np.abs(expected)
+        tolerance = np.array([2e-4, 1e-10, 3e-5])
+        assert np.all(relative <= tolerance), (
+            f"{call} at d = 1 as (ν, μ, √Σ) {observed.tolist()}, against "
+            f"student_t.fit(method='ldmle') {expected.tolist()}: relative "
+            f"differences {relative.tolist()}, tolerances {tolerance.tolist()}"
         )
 
 
