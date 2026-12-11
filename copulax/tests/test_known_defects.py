@@ -7191,9 +7191,9 @@ def test_n_8_tgarch_unconditional_variance(case):
 def _agn_logpdf(x: np.ndarray, zeta: float, alpha: float, kappa: float) -> np.ndarray:
     """Return the asymmetric generalised normal log-density for κ < 0.
 
-    Written without the library. The law is that of X = ζ + α/κ − (α/κ) e^{−κZ} with Z standard normal (Hosking
-    and Wallis 1997, Appendix A), so for κ < 0, X − (ζ + α/κ) is lognormal with shape
-    −κ and scale −α/κ.
+    Written without the library. The law is that of X = ζ + α/κ − (α/κ) e^{−κZ} with
+    Z standard normal (Hosking and Wallis 1997, Appendix A), so for κ < 0,
+    X − (ζ + α/κ) is lognormal with shape −κ and scale −α/κ.
 
     Parameters
     ----------
