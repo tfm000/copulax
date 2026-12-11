@@ -6135,7 +6135,9 @@ def test_d_4b_6a_arma_forecast_variance_convention():
     reference = float(np.asarray(analytical["variance"])[9])
     _require_finite(reference, "the analytical variance at h = 10")
     _require(
-        any(bool(np.isclose(reference, value, rtol=1e-10)) for value in closed),
+        any(
+            bool(np.isclose(reference, value, rtol=1e-10, atol=0.0)) for value in closed
+        ),
         f"the analytical variance {reference} is neither of {closed}",
     )
     paths = np.asarray(simulated["paths"])[:, 9]
@@ -6235,7 +6237,9 @@ def test_d_4b_6b_joint_forecast_variance_convention():
     _require_finite(np.array(closed), "the closed forms at h = 10")
     _require_finite(reference, "the analytical variance at h = 10")
     _require(
-        any(bool(np.isclose(reference, value, rtol=1e-8)) for value in closed),
+        any(
+            bool(np.isclose(reference, value, rtol=1e-8, atol=0.0)) for value in closed
+        ),
         f"the analytical variance {reference} is neither of {closed}",
     )
     paths = np.asarray(simulated["paths"])[:, 9]
