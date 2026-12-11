@@ -6242,20 +6242,20 @@ def test_d_4b_8_residual_shape_feasible(model):
       γ = −0.0833, log-likelihood 2.9818e9, converged False.
 
     A fit returns the best iterate of its Adam path. Each path starts at ν = 8,
-    γ = 0, comes down to ν = 4 and leaves the set at step 226, 225 and 225.
-    Between ν = 4 and ν = 2 the floors in ``_standardise_params`` make the
-    log-likelihood hugely negative; below ν = 2 it swings in sign, and within a
-    few steps an iterate with a log-likelihood of order +1e9 to +1e10 becomes
-    the best, after which the best iterate stays outside the set: a fit of at
-    least 244, 243 and 247 steps ends outside it. On four, three and four copies
-    of the data multiplied by 1 + 1e-13 u, u standard normal, every path leaves
-    the set at the same step, and a fit of at least 249, 246 and 245 steps ends
-    outside it. With the default 200 steps the first two fits end inside the set
-    (ν 4.70 and 4.69). The joint model's default start, its two-stage fit, puts
-    the path near ν = 4 with γ small, where it can stay for hundreds of steps:
-    from there, with 1,000 steps, the path leaves the set at step 937 on y and
-    not at all on one of four copies, which is why the joint case starts from
-    the closed-form point.
+    γ = 0, comes down to ν = 4 and leaves the set at step 226, 225 and 225. No
+    iterate between ν = 4 and ν = 2 improves on the best one inside the set;
+    below ν = 2 the log-likelihood swings in sign, and within a few steps an
+    iterate with a large positive one becomes the best, after which the best
+    iterate stays outside the set (the fits end with log-likelihoods of order
+    +1e9 to +1e10): a fit of at least 244, 243 and 247 steps ends outside it.
+    On four, three and four copies of the data multiplied by 1 + 1e-13 u, u
+    standard normal, every path leaves the set at the same step, and a fit of at
+    least 249, 246 and 245 steps ends outside it. With the default 200 steps the
+    first two fits end inside the set (ν 4.70 and 4.69). The joint model's
+    default start, its two-stage fit, puts the path near ν = 4 with γ small,
+    where it can stay for hundreds of steps: from there, with 1,000 steps, the
+    path leaves the set at step 937 on y and not at all on one of four copies,
+    which is why the joint case starts from the closed-form point.
     """
     z = np.random.default_rng(5).standard_t(2.2, 3000)
     cases = {
