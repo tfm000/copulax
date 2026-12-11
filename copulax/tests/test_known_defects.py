@@ -548,6 +548,29 @@ KNOWN_DEFECTS: dict[str, str] = {
         "matrix keeps eigenvalues near 1e-5, and the copula gives its own sample a "
         "log-density far below that of the independence copula, with no signal."
     ),
+    "N-39": (
+        "`copulax.special.log_kv` at large argument, x64 enabled before import: The "
+        "four-term large-argument series is off by 1e-8 to 3e-6 at (v, x) = (1.6, 50), "
+        "(3.2, 50) and (10, 500)."
+    ),
+    "N-40": (
+        "`skewed_t.cdf`, far upper tail: The value at a point changes with the other "
+        "points of the same call (by 2.3e-12 at x=248 when x=32.34 is added)."
+    ),
+    "N-41": (
+        "`gen_normal.cdf`, lower tail: 0.5·(1 − P(1/β, |z|^β)) cancels, so the cdf is "
+        "4e-3 off at x=−5.5 and exactly 0 from x=−5.92 down (β=2), where it is not 0."
+    ),
+    "N-42": (
+        "`copula_logpdf`, `copula_cdf` and `copula_rvs` of frank_copula and amh_copula "
+        "at θ<0 in three dimensions, where neither is a copula: Finite values and "
+        "draws, with no signal."
+    ),
+    "N-43": (
+        "The standardised skewed-t innovation law of the time-series models: Shape "
+        "parameters for which no law of mean 0 and variance 1 exists (ν≤2, or γ≠0 and "
+        "ν≤4) give a finite log-likelihood, through floors at 1e-12."
+    ),
     "N-44": (
         "`mvt_skewed_t.stats` with heavy tails: At γ=0 the covariance is NaN for "
         "2<ν≤4 and the mean NaN for 1<ν≤2, instead of ν/(ν−2)·Σ and μ; at γ=(0.5, 0), "
@@ -557,6 +580,11 @@ KNOWN_DEFECTS: dict[str, str] = {
         '`EGARCH.stats()["unconditional_variance"]`: Returns exp(ω/(1−Σβ)), the '
         "geometric mean exp(E[log σ²]), which is below E[σ²], and finite where E[σ²] "
         "is infinite (Student-t innovations)."
+    ),
+    "N-46": (
+        "`skewed_t.cdf` with γ<0 and heavy tails: The cdf is too low and does not "
+        "reach 1; at γ=−0.5, F(50) is 1.3e-3 (ν=1.5), 7.9e-7 (ν=2) and 1.0e-8 (ν=2.5) "
+        "below 1."
     ),
 }
 
@@ -615,7 +643,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 120
+REGISTER_ROWS = 126
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -8810,4 +8838,284 @@ def test_n_45_egarch_unconditional_variance(innovations):
     assert np.isposinf(observed), (
         f"EGARCH(1, 1), Student-t innovations with ν = 5 and size coefficient "
         f"{_EGARCH['gamma']}: unconditional_variance {observed!r}, where E[σ²] is +∞"
+    )
+
+
+@known_defect("N-39")
+@pytest.mark.parametrize("v, x", [(1.6, 50.0), (3.2, 50.0), (10.0, 500.0)])
+def test_n_39_log_kv_large_argument(v, x):
+    """``log_kv`` where it takes its large-argument series.
+
+    N-39: for orders below 15 and x above max(40, 2v² + 20), ``log_kv`` returns the
+    logarithm of the large-argument (Hankel) series of K_v(x), DLMF 10.40.2, cut after
+    four terms (``_log_kv_large_x`` in ``copulax/_src/special.py``). The first term
+    left out, a₄/(8x)⁴ with a₄ = (4v² − 1)(4v² − 9)(4v² − 25)(4v² − 49)/4!, is 1.1e-8 at
+    (1.6, 50), −2.7e-7 at (3.2, 50) and 3.3e-6 at (10, 500), and the library's error
+    is of that size: 1.01e-8, 2.37e-7 and 3.07e-6 in absolute terms, 1.9e-10, 4.6e-9
+    and 6.1e-9 relative. The correct value is log K_v(x), here log(kve(v, x)) − x from
+    ``scipy.special.kve``, which does not overflow. The session enables 64-bit mode
+    before ``copulax.special`` is imported, so the import-time constants of row B3-1
+    are not in play; the guard checks that at (3.2, 10), on the quadrature branch.
+
+    Relative tolerance 1e-11: on the grid v ∈ {0.5, 1.6, 3.2, 10, 25},
+    x ∈ {0.1, 1, 10, 30, 50, 100, 500} every other point is within 3.5e-12 relative
+    of SciPy (the largest, at v = 25, where the uniform expansion takes over), and the
+    three points here are 19, 460 and 610 times outside it.
+    """
+    control = float(log_kv(jnp.asarray(3.2), jnp.asarray(10.0)))
+    reference = float(np.log(scipy.special.kve(3.2, 10.0)) - 10.0)
+    _require(
+        abs(control / reference - 1.0) < 1e-14,
+        f"log_kv(3.2, 10) is {control!r} against SciPy's {reference!r}: the session's "
+        "Bessel constants are not at float64 accuracy",
+    )
+    expected = float(np.log(scipy.special.kve(v, x)) - x)
+    _require_finite(expected, "SciPy's log K_v(x)")
+    observed = float(log_kv(jnp.asarray(v), jnp.asarray(x)))
+    assert abs(observed / expected - 1.0) <= 1e-11, (
+        f"log_kv({v}, {x}) = {observed!r}, where log K_v(x) = {expected!r} "
+        f"(relative error {abs(observed / expected - 1.0):.2e})"
+    )
+
+
+@known_defect("N-40")
+def test_n_40_skewed_t_cdf_depends_on_neighbours():
+    """The far-tail skewed-t cdf at one point, alone and with another point.
+
+    N-40: ``skewed_t.cdf`` integrates the density between breakpoints that include the
+    other points of the call, so the value it returns at a point depends on what else
+    was asked for in the same array. At the quantile x = 248.0384 for q = 1 − 1e-5 of
+    the law of row B2-3 (ν = 4.5, μ = 0, σ = 1, γ = 1) it returns, alone, a value
+    5.23e-11 above q (B2-3), and 2.3e-12 less with x = 32.34 in the same call. A
+    function of x returns the same value at x whatever else it is given; the
+    tolerance, 1e-14, is about 90 spacings of the numbers near 1, room for a
+    different order of the same additions. Row B2-3 holds the size of the error, which
+    its test measures on points evaluated one at a time; this row holds its
+    dependence on the call, which a correction of B2-3 that stays above 1e-14 would
+    leave.
+    """
+    params = {"nu": 4.5, "mu": 0.0, "sigma": 1.0, "gamma": 1.0}
+    point = 248.03844829747283
+    alone = float(jnp.ravel(skewed_t.cdf(jnp.asarray([point]), params=params))[0])
+    paired = float(
+        jnp.ravel(skewed_t.cdf(jnp.asarray([point, 32.34]), params=params))[0]
+    )
+    _require_finite(np.array([alone, paired]), "the two values of the cdf")
+    assert abs(paired - alone) <= 1e-14, (
+        f"skewed_t.cdf at x = {point}: {alone!r} alone, {paired!r} with x = 32.34 in "
+        f"the same call (difference {paired - alone:+.4e})"
+    )
+
+
+@known_defect("N-41")
+@pytest.mark.parametrize("x", [-5.5, -6.0, -8.0])
+def test_n_41_gen_normal_lower_tail_cdf(x):
+    """The lower tail of the generalised normal cdf.
+
+    N-41: ``gen_normal.cdf`` computes 0.5·(1 + sign(z)·P(1/β, |z|^β)) with z = (x − μ)/α
+    and P the regularised lower incomplete gamma function (``gen_normal.py``), which
+    for z < 0 is 0.5·(1 − P) and loses its digits as P approaches 1: with μ = 0,
+    α = 1, β = 2 the relative error is 9.4e-10 at x = −4, 1.5e-5 at x = −5, 4.1e-3 at
+    x = −5.5, and the value is 2⁻⁵⁴ = 5.55e-17 down to x = −5.921587 and exactly 0
+    below. Row B2-6 is the same cancellation seen through the quantile. The correct
+    value is that of the law, here 0.5·erfc(−x) for β = 2 (the law is then the normal
+    with variance 1/2), equal to SciPy's ``gennorm(2).cdf``; the two are tied first.
+    Today: 3.6637e-15 against 3.6789e-15 at x = −5.5, and 0 against 1.076e-17 at
+    x = −6 and 5.612e-30 at x = −8. The form the status audit of December 2026
+    suggests, 0.5·Q(1/β, |z|^β) for z < 0 with Q the upper function, equal in exact
+    arithmetic, is a change of formula that needs the project's approval.
+
+    Relative tolerance 1e-10: at x = −1 and −2, before the cancellation shows, the
+    library agrees with SciPy to 2.5e-14 and 4.9e-15 relative.
+    """
+    params = {"mu": 0.0, "alpha": 1.0, "beta": 2.0}
+    expected = float(scipy.stats.gennorm(2.0).cdf(x))
+    closed = float(0.5 * scipy.special.erfc(-x))
+    _require(
+        expected > 0.0 and abs(expected / closed - 1.0) < 1e-13,
+        f"SciPy's gennorm(2).cdf({x}) = {expected!r} against 0.5·erfc(−x) = {closed!r}",
+    )
+    observed = float(jnp.ravel(gen_normal.cdf(jnp.asarray([x]), params=params))[0])
+    assert abs(observed / expected - 1.0) <= 1e-10, (
+        f"gen_normal.cdf({x}) with μ = 0, α = 1, β = 2: {observed!r}, where the law "
+        f"gives {expected!r}"
+    )
+
+
+def _negative_theta_call(
+    family: str, function: str, theta: float, dim: int
+) -> Callable[[], object]:
+    """Return the library call of N-42 for one family, function, θ and dimension.
+
+    Parameters
+    ----------
+    family : str
+        ``"frank"`` or ``"amh"``.
+    function : str
+        ``"copula_logpdf"``, ``"copula_cdf"`` or ``"copula_rvs"``.
+    theta : float
+        The copula parameter.
+    dim : int
+        The dimension.
+
+    Returns
+    -------
+    Callable
+        The call, with no arguments; it returns the library's array.
+    """
+    copula = {"frank": frank_copula, "amh": amh_copula}[family]
+    params = {"copula": {"theta": jnp.asarray(theta)}}
+    u = jnp.asarray([[0.3, 0.5, 0.7], [0.2, 0.6, 0.4], [0.8, 0.1, 0.5]])[:, :dim]
+    if function == "copula_rvs":
+        return lambda: copula.copula_rvs(
+            size=200, params=params, key=jax.random.PRNGKey(0), dim=dim
+        )
+    return lambda: getattr(copula, function)(u, params=params)
+
+
+@known_defect("N-42")
+@pytest.mark.parametrize("function", ["copula_logpdf", "copula_cdf", "copula_rvs"])
+@pytest.mark.parametrize("family, theta", [("frank", -3.0), ("amh", -0.7)])
+def test_n_42_negative_theta_three_dimensions(family, theta, function):
+    """The Frank and AMH copulas at θ < 0 in three dimensions.
+
+    N-42: the generators of the Frank and the Ali-Mikhail-Haq copula are completely
+    monotone only for θ > 0 (Frank) and θ ∈ [0, 1) (AMH), so for θ < 0 they define a
+    copula in two dimensions and none in three or more (the AMH class says so in its
+    note; nothing checks it, and the Frank class says nothing). At d = 3 the library
+    returns finite numbers: the mean of exp(``copula_logpdf``) over 200,000 uniform
+    points is 1.1707 ± 0.0018 for Frank at θ = −3 and 1.0189 ± 0.0008 for AMH at
+    θ = −0.7, where a density's is 1 (1.0005 and 1.0003 at θ = 3 and 0.7), and the
+    draws' margins are not uniform (Kolmogorov-Smirnov statistics 0.57 and 0.14 on
+    4,000 draws). The correct behaviour: NaN from the three functions for θ < 0 when
+    d ≥ 3, or an error where the dimension is known before tracing; the test accepts
+    a ``ValueError`` or values none of which is finite.
+
+    Guards, so that the call itself is shown to work: the same call with the same θ
+    in two dimensions, and with θ = 3 (Frank) or 0.7 (AMH) in three, returns finite
+    values. Not asserted here: the values at θ < 0 in two dimensions, where the draws
+    are rows D-4a-4b (Frank) and D-4b-1 (AMH).
+    """
+    for label, control_theta, dim in (
+        ("two dimensions", theta, 2),
+        ("a positive θ", -theta, 3),
+    ):
+        _require_finite(
+            np.asarray(
+                _negative_theta_call(family, function, control_theta, dim)(),
+                dtype=float,
+            ),
+            f"{family} {function} with {label}",
+        )
+    returned: dict[str, object] = {}
+    call = _negative_theta_call(family, function, theta, 3)
+
+    def library_call() -> None:
+        returned["value"] = call()
+
+    if raised(library_call, ValueError):
+        return
+    values = np.asarray(returned["value"], dtype=float)
+    assert not np.any(np.isfinite(values)), (
+        f"{family} {function} at θ = {theta} in three dimensions: "
+        f"{int(np.sum(np.isfinite(values)))} of {values.size} values finite, e.g. "
+        f"{values.ravel()[:3].tolist()}"
+    )
+
+
+@known_defect("N-43")
+@pytest.mark.parametrize("nu, skew", [(1.45, -0.15), (3.0, 0.2)])
+def test_n_43_standardised_skewed_t_outside_its_set(nu, skew):
+    """The skewed-t innovation law where no law of mean 0 and variance 1 exists.
+
+    N-43: the time-series models standardise their innovation law to mean 0 and
+    variance 1. For the skewed-t law X = μ + Wγ + √W σZ with W ~ InvGamma(ν/2, ν/2),
+    E[W] = ν/(ν − 2) and Var(W) = 2ν²/((ν − 2)²(ν − 4)), that needs μ = −γE[W] and
+    σ² = (1 − γ²Var(W))/E[W] > 0, which exist for ν > 2 when γ = 0 and for ν > 4 with
+    γ²Var(W) < 1 otherwise. ``SkewedT._standardise_params`` floors ν − 2, ν − 4, ν and
+    σ² at 1e-12 instead, so outside that set it returns finite parameters (at
+    ν = 1.45, γ = −0.15: μ = 2.2e11, σ = 1e-6; at ν = 3, γ = 0.2: μ = −0.6,
+    σ = 1e-6) and a finite log-likelihood for a law that does not exist. The
+    correct behaviour: NaN, or a ``ValueError`` where the parameters are known before
+    tracing; the test accepts either. The call is the log-likelihood of an ARMA(0, 0)
+    model built from parameters, on 200 standard normal values (NumPy's generator
+    seeded 0); today 2.98e8 at (1.45, −0.15) and −1.27e13 at (3, 0.2).
+
+    Guard: at ν = 6, γ = 0.2, inside the set, the same call returns the closed form
+    of :func:`_skewed_t_logpdf` at μ = −0.3, σ = √(0.91/1.5), to 1e-10 relative.
+    Row D-4b-8 is the fits that leave the set; this row is the value returned there,
+    which a model built from parameters reaches without a fit.
+    """
+    y = np.random.default_rng(0).standard_normal(200)
+
+    def model(nu_value: float, skew_value: float) -> ARMA:
+        return ARMA(
+            p=0,
+            q=0,
+            residual_dist=skewed_t,
+            phi=[],
+            theta=[],
+            mu=0.0,
+            sigma_eps=1.0,
+            residual_params={"nu": nu_value, "gamma": skew_value},
+        )
+
+    mean_w = 6.0 / 4.0
+    var_w = 2.0 * 36.0 / (16.0 * 2.0)
+    reference = float(
+        np.sum(
+            _skewed_t_logpdf(
+                y, 6.0, -0.2 * mean_w, np.sqrt((1.0 - 0.04 * var_w) / mean_w), 0.2
+            )
+        )
+    )
+    control = float(model(6.0, 0.2).loglikelihood(jnp.asarray(y)))
+    _require(
+        np.isfinite(reference) and abs(control / reference - 1.0) < 1e-10,
+        f"the log-likelihood at ν = 6, γ = 0.2 is {control!r} against the closed "
+        f"form's {reference!r}",
+    )
+    returned: dict[str, object] = {}
+
+    def library_call() -> None:
+        returned["value"] = model(nu, skew).loglikelihood(jnp.asarray(y))
+
+    if raised(library_call, ValueError):
+        return
+    observed = float(returned["value"])
+    assert not np.isfinite(observed), (
+        f"ARMA(0, 0) with skewed-t innovations at ν = {nu}, γ = {skew}, where no law "
+        f"of mean 0 and variance 1 exists: log-likelihood {observed!r}"
+    )
+
+
+@known_defect("N-46")
+@pytest.mark.parametrize("nu", [1.5, 2.0, 2.5])
+def test_n_46_skewed_t_cdf_negative_gamma(nu):
+    """The skewed-t cdf with γ < 0 and heavy tails, far in the upper tail.
+
+    N-46: with μ = 0, σ = 1, γ = −0.5, ``skewed_t.cdf`` is too low: against the
+    mixture form F(x) = E[Φ((x − μ − γW)/(σ√W))], W ~ InvGamma(ν/2, ν/2), taken by
+    ``quadax.quadgk`` over W (error estimates 1.7e-10 and below), one call on the seven
+    points x = −50, −5, −1, 0, 1, 5, 50 is low by the same 4.04e-5 at each at
+    ν = 1.5, 7.85e-7 at ν = 2 and 9.98e-9 at ν = 2.5, so it ends below 1. One point
+    per call gives the same at ν = 2 and 2.5, and at ν = 1.5 a deficit that grows
+    with x, 7.6e-4 at x = 0 and 1.27e-3 at x = 50 (the dependence on the call of row
+    N-40). With γ = +0.5 the library agrees with the mixture form to 1e-15 at the
+    same points. Row N-6 is γ = 0, where the cdf's anchor, the mean, is NaN; here the
+    mean is −∞ (ν ≤ 2) or −2.5 (ν = 2.5), and with the anchor set to μ in memory the
+    seven-point deficit stays (3.08e-5, 7.85e-7 and 9.25e-9), so this is not N-6 and
+    shows where the mean exists.
+
+    The assertion needs no quadrature: for x = 50 and γ = −0.5 the argument
+    (50 + W/2)/√W of Φ is at least 10 for every W > 0 (its minimum, at W = 100), so
+    F(50) ≥ Φ(10) = 1 − 7.6e-24, which is 1 in float64. The tolerance, 1e-12 below 1,
+    is 10,000 times smaller than the deficit at ν = 2.5; at γ = +0.5 the library's
+    F(50) agrees with the mixture form to 2.2e-16.
+    """
+    params = {"nu": nu, "mu": 0.0, "sigma": 1.0, "gamma": -0.5}
+    observed = float(jnp.ravel(skewed_t.cdf(jnp.asarray([50.0]), params=params))[0])
+    assert observed >= 1.0 - 1e-12, (
+        f"skewed_t.cdf(50) at ν = {nu}, μ = 0, σ = 1, γ = −0.5: {observed!r}, "
+        f"{1.0 - observed:.3e} below 1, where F(50) ≥ Φ(10) = 1 − 7.6e-24"
     )
