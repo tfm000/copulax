@@ -520,6 +520,19 @@ KNOWN_DEFECTS: dict[str, str] = {
         "float32: The derivative of a root is 0, because its slope is a central "
         "difference of step 1e-8, below the spacing of float32 numbers."
     ),
+    "N-35": (
+        '`mvt_normal.fit` (method "mle"): The covariance is the sample covariance with '
+        "divisor n−1, n/(n−1) times the maximum likelihood estimate."
+    ),
+    "N-36": (
+        '`mvt_student_t.fit` and `fit(method="ldmle")` of `mvt_gh` and `mvt_skewed_t`: '
+        "The covariance of the fitted law equals the sample covariance with divisor "
+        "n−1, not n."
+    ),
+    "N-37": (
+        '`nig.fit(method="mom")`: The variance of the fitted law equals the sample '
+        "variance with divisor n−1, where the fit's other moments use divisor n."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -577,7 +590,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 113
+REGISTER_ROWS = 116
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -8245,4 +8258,175 @@ def test_n_26_brent_root_derivative_float32(under_jit):
         f"d/dc of the root of v * v - c at c = 2 through brent in float32 "
         f"({'jitted' if under_jit else 'eager'}): {derivative!r}, where it is "
         f"{expected:.8f}"
+    )
+
+
+def _divisor_sample() -> np.ndarray:
+    """Return the sample of the divisor checks: 50 draws in three dimensions.
+
+    A multivariate t with 6 degrees of freedom through a fixed mixing matrix, plus a
+    small shift along one direction, from NumPy's generator seeded 20261210: heavy
+    tailed and mildly skewed, so that the moment-constrained fits of the normal
+    mixtures have a shape to fit.
+
+    Returns
+    -------
+    numpy.ndarray
+        The sample, shape (50, 3).
+    """
+    rng = np.random.default_rng(20261210)
+    mixing = np.array([[1.0, 0.0, 0.0], [0.4, 0.9, 0.0], [-0.3, 0.2, 0.8]])
+    w = 6.0 / rng.chisquare(6.0, size=(50, 1))
+    shift = 0.15 * (w - 1.5) * np.array([1.0, -0.5, 0.25])
+    return np.sqrt(w) * (rng.standard_normal((50, 3)) @ mixing.T) + shift
+
+
+@known_defect("N-35")
+def test_n_35_mvt_normal_fit_divisor():
+    """The covariance fitted by ``mvt_normal.fit``.
+
+    N-35: the multivariate normal's one fit method is called ``mle`` and its docstring
+    says closed-form MLE, but the covariance it returns is the sample covariance with
+    divisor n − 1 (taken from ``cov``), n/(n − 1) times the maximum likelihood estimate
+    (x − x̄)ᵀ(x − x̄)/n. By the project's decision of 10 December 2026 the normal fits
+    divide by n, as ``normal.fit`` already does. On the 50 draws of
+    :func:`_divisor_sample` every entry of today's covariance is 50/49 = 1.0204 times
+    ``np.cov(x, rowvar=False, ddof=0)``. Relative tolerance 1e-10 with ``atol=0.0``:
+    the ratio 50/49 is 2 % away. The other half of the decision, that the docstring of
+    each normal fit states its divisor, is not asserted: no test can read what a
+    docstring means. A closed-form fit, cheap in cost, so not ``heavy``.
+    """
+    x = _divisor_sample()
+    expected = np.cov(x, rowvar=False, ddof=0)
+    _require_finite(expected, "the divisor-n covariance")
+    fitted = jax.block_until_ready(mvt_normal.fit(jnp.asarray(x)))
+    observed = np.asarray(fitted.params["sigma"], dtype=float)
+    ratio = observed / expected
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-10,
+        atol=0.0,
+        err_msg=(
+            "mvt_normal.fit covariance against np.cov(ddof=0); its ratio to it lies "
+            f"between {ratio.min():.13f} and {ratio.max():.13f}, n/(n − 1) = "
+            f"{50 / 49:.13f}"
+        ),
+    )
+
+
+@known_defect("N-36")
+@pytest.mark.heavy
+@pytest.mark.parametrize("family", ["mvt_student_t", "mvt_gh", "mvt_skewed_t"])
+def test_n_36_moment_fit_divisor(family):
+    """The covariance of the law fitted by the moment-constrained fits.
+
+    N-36: ``mvt_student_t.fit`` (its one method) and ``fit(method="ldmle")`` of
+    ``mvt_gh`` and ``mvt_skewed_t`` fix the covariance of the fitted law to the sample
+    covariance they take from ``cov``, whose divisor is n − 1. By the project's
+    decision of 10 December 2026 these fits divide by n. A normal mixture
+    X = μ + Wγ + √W·AZ has cov(X) = E[W]·Σ + Var(W)·γγᵀ; with W ~ InvGamma(ν/2, ν/2)
+    (Student-t and skewed-t) E[W] = ν/(ν − 2) and Var(W) = 2ν²/((ν − 2)²(ν − 4)), and
+    with W ~ GIG(λ, χ, ψ) (GH) E[Wᵏ] = (χ/ψ)^(k/2)·K_{λ+k}(√(χψ))/K_λ(√(χψ)), with
+    ``scipy.special.kv``. That covariance, from the returned parameters, is tied to
+    the library's own ``stats()["cov"]`` first. On the 50 draws of
+    :func:`_divisor_sample` it is 50/49 times ``np.cov(x, rowvar=False, ddof=0)`` in
+    every entry for all three fits today, and equals the divisor n − 1 covariance to
+    7e-16 or better. Relative tolerance 1e-8 with ``atol=0.0``: the ratio 50/49 is
+    2 % away, and the match to the n − 1 covariance is exact to rounding, so a fit that
+    takes the divisor-n covariance meets it with room.
+    """
+    x = _divisor_sample()
+    expected = np.cov(x, rowvar=False, ddof=0)
+    _require_finite(expected, "the divisor-n covariance")
+    if family == "mvt_student_t":
+        fitted = mvt_student_t.fit(jnp.asarray(x))
+    else:
+        dist = {"mvt_gh": mvt_gh, "mvt_skewed_t": mvt_skewed_t}[family]
+        fitted = dist.fit(jnp.asarray(x), method="ldmle")
+    fitted = jax.block_until_ready(fitted)
+    params = {k: np.asarray(v, dtype=float) for k, v in fitted.params.items()}
+    sigma = params["sigma"]
+    gamma = params["gamma"].ravel() if "gamma" in params else np.zeros(3)
+    if family == "mvt_gh":
+        lamb, chi, psi = (float(params[k]) for k in ("lamb", "chi", "psi"))
+        root = np.sqrt(chi * psi)
+        moments = [
+            (chi / psi) ** (k / 2.0)
+            * scipy.special.kv(lamb + k, root)
+            / scipy.special.kv(lamb, root)
+            for k in (1, 2)
+        ]
+        mean_w, var_w = moments[0], moments[1] - moments[0] ** 2
+    else:
+        nu = float(params["nu"])
+        _require(nu > 4.0, f"the fitted ν is {nu!r}; Var(W) needs ν > 4")
+        mean_w = nu / (nu - 2.0)
+        var_w = 2.0 * nu**2 / ((nu - 2.0) ** 2 * (nu - 4.0))
+    model_cov = mean_w * sigma + var_w * np.outer(gamma, gamma)
+    _require_finite(model_cov, "the covariance of the fitted law")
+    library_cov = np.asarray(fitted.stats()["cov"], dtype=float)
+    _require(
+        np.allclose(library_cov, model_cov, rtol=1e-12, atol=0.0),
+        f"{family}: the closed form {model_cov.tolist()} and stats()['cov'] "
+        f"{library_cov.tolist()} differ",
+    )
+    ratio = model_cov / expected
+    np.testing.assert_allclose(
+        model_cov,
+        expected,
+        rtol=1e-8,
+        atol=0.0,
+        err_msg=(
+            f"{family}: covariance of the fitted law against np.cov(ddof=0); its ratio "
+            f"to it lies between {ratio.min():.13f} and {ratio.max():.13f}"
+        ),
+    )
+
+
+@known_defect("N-37")
+def test_n_37_nig_moment_fit_divisor():
+    """The variance of the law fitted by ``nig.fit(method="mom")``.
+
+    N-37: the method-of-moments fit of the NIG law takes the sample variance with
+    divisor n − 1 (``jnp.var(x, ddof=1)``) while the other moments it matches are
+    taken with divisor n. By the project's decision of 10 December 2026 it divides by
+    n. The variance of NIG(α, β, μ, δ) is δα²/(α² − β²)^(3/2), from the returned
+    parameters, tied first to ``scipy.stats.norminvgauss(αδ, βδ, loc=μ, scale=δ)``.
+    The sample, 200 draws of ``scipy.stats.norminvgauss(a=2, b=0.6, loc=0.1,
+    scale=1.3)`` from NumPy's generator seeded 20261210, satisfies the condition under
+    which the moment estimator exists, 3·(excess kurtosis) − 5·skewness² > 0, checked
+    as a precondition. Today the fitted variance is 200/199 times ``np.var(x,
+    ddof=0)``. Relative tolerance 1e-8 with ``atol=0.0``; the ratio is 0.5 % away. A
+    closed-form fit, cheap in cost, so not ``heavy``.
+    """
+    y = scipy.stats.norminvgauss.rvs(
+        a=2.0,
+        b=0.6,
+        loc=0.1,
+        scale=1.3,
+        size=200,
+        random_state=np.random.default_rng(20261210),
+    )
+    skewness = float(scipy.stats.skew(y))
+    excess_kurtosis = float(scipy.stats.kurtosis(y, fisher=True))
+    _require(
+        3.0 * excess_kurtosis - 5.0 * skewness**2 > 0.0,
+        f"3·kurtosis − 5·skewness² is {3.0 * excess_kurtosis - 5.0 * skewness**2!r}",
+    )
+    fitted = jax.block_until_ready(nig.fit(jnp.asarray(y), method="mom"))
+    alpha, beta, mu, delta = (
+        float(fitted.params[k]) for k in ("alpha", "beta", "mu", "delta")
+    )
+    variance = delta * alpha**2 / (alpha**2 - beta**2) ** 1.5
+    law = scipy.stats.norminvgauss(alpha * delta, beta * delta, loc=mu, scale=delta)
+    _require(
+        abs(variance / float(law.var()) - 1.0) < 1e-12,
+        f"the NIG variance {variance!r} and scipy's {float(law.var())!r} differ",
+    )
+    expected = float(np.var(y, ddof=0))
+    assert abs(variance / expected - 1.0) <= 1e-8, (
+        f"variance of the NIG law fitted by the method of moments: {variance!r}; "
+        f"np.var(ddof=0) {expected!r} (ratio {variance / expected:.13f}), "
+        f"np.var(ddof=1) {float(np.var(y, ddof=1))!r}"
     )
