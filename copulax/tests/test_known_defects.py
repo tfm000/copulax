@@ -7238,8 +7238,17 @@ def test_n_8_tgarch_unconditional_variance(case):
     β = 0.88, ω = 0.02 the variance is 0.268256, where the library returns 0.247377;
     the status audit of December 2026 simulated 0.268305 on 4,000 paths. At
     α⁺ = α⁻ = 0.15, β = 0.88, ω = 0.001, E[A²] = 1.0075, so the variance is infinite,
-    where the library returns 9.93. Relative tolerance 1e-8: the closed form is exact
-    and its moments of the normal law are constants.
+    where the library returns 9.93. The library's value is the one rugarch reports as
+    ``uncvariance``, and the suite pins the two together in
+    ``copulax/tests/test_timeseries_variance.py``,
+    ``TestTGARCHFGarchReference.test_uncvariance_matches_rugarch`` (relative 1e-8
+    against the R value and 1e-12 against ``unconditional_sigma ** 2``). That test
+    passes today and fails when this row is repaired; its comparison with rugarch then
+    belongs to the square of ``unconditional_sigma``, which is E[σ] = ω / (1 − E[A])
+    exactly. The row is a defect although the value matches rugarch: by the project's
+    decision of 11 December 2026 the value returned as ``unconditional_variance`` is
+    E[σ²]. Relative tolerance 1e-8: the closed form is exact and its moments of the
+    normal law are constants.
     """
     alpha_pos, alpha_neg, beta, omega = {
         "finite": (0.05, 0.15, 0.88, 0.02),
