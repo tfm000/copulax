@@ -80,7 +80,16 @@ from copulax.preprocessing import DataScaler
 from copulax.special import log_kv, stdtr
 from copulax.tests._isolated import run_isolated
 from copulax.tests._r_reference.arma_garch_reference_data import RUGARCH_REFERENCE
-from copulax.timeseries import ARMA, EGARCH, GARCH, GARCH_M, IGARCH, ArmaGarch
+from copulax.timeseries import (
+    ARMA,
+    EGARCH,
+    GARCH,
+    GARCH_M,
+    GJR_GARCH,
+    IGARCH,
+    TGARCH,
+    ArmaGarch,
+)
 from copulax.univariate import (
     asym_gen_normal,
     exponential,
@@ -423,6 +432,15 @@ KNOWN_DEFECTS: dict[str, str] = {
         "`skewed_t.cdf` at γ=0 and 1<ν≤2: Every parameter derivative is exactly 0, and "
         "the value is off by 5.5e-6 at ν=1.5."
     ),
+    "N-7": (
+        "`GJR_GARCH.stats`, Student-t residuals with ν near 2: κ = E[z²·1{z<0}] falls "
+        "below its exact value ½ (0.4979 at ν=2.5), so the persistence and the "
+        "unconditional variance are wrong."
+    ),
+    "N-8": (
+        "`TGARCH.stats` unconditional variance: Returns the squared mean of σ, "
+        "(ω/(1−E[A]))², which is below E[σ²] and finite where the variance is infinite."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -480,7 +498,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 95
+REGISTER_ROWS = 97
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -7068,4 +7086,98 @@ def test_n_6_cdf_infinite_variance(quantity):
         rtol=0.0,
         atol=1e-8,
         err_msg=f"the skewed-t cdf's {quantity} at x = 0.7, γ = 0, ν = 1.5",
+    )
+
+
+@known_defect("N-7")
+@pytest.mark.parametrize("nu", [2.2, 2.5])
+def test_n_7_gjr_kappa_near_two(nu):
+    """The persistence and unconditional variance of a GJR-GARCH(1, 1) near ν = 2.
+
+    N-7: the expectation κ = E[z² 1{z < 0}] of the standardised residual, which the
+    persistence α + κγ + β and the unconditional variance ω / (1 − α − κγ − β) of a
+    GJR-GARCH(1, 1) use, comes from a fixed quadrature that loses accuracy as ν
+    approaches 2: for the standardised Student-t law it gives 0.4451 at ν = 2.2 and
+    0.4979 at ν = 2.5. The law is symmetric with unit variance, so κ = ½ exactly for
+    every ν > 2, by symmetry. With ω = 0.05, α = 0.05, γ = 0.10 and β = 0.85 the
+    persistence is therefore 0.95 and the unconditional variance 1.0; the library
+    returns 0.94451 and 0.9011 at ν = 2.2, and 0.94979 and 0.9958 at ν = 2.5.
+    Relative tolerance 1e-6: at ν = 3 the same quadrature gives κ within 1e-10 of ½.
+    """
+    model = GJR_GARCH(
+        p=1,
+        q=1,
+        residual_dist=student_t,
+        omega=0.05,
+        alpha=[0.05],
+        gamma=[0.10],
+        beta=[0.85],
+        residual_params={"nu": nu},
+    )
+    stats = model.stats()
+    observed = np.array(
+        [float(stats["persistence"]), float(stats["unconditional_variance"])]
+    )
+    np.testing.assert_allclose(
+        observed,
+        [0.95, 1.0],
+        rtol=1e-6,
+        atol=0.0,
+        err_msg=f"GJR-GARCH persistence and unconditional variance at ν = {nu}",
+    )
+
+
+@known_defect("N-8")
+@pytest.mark.parametrize("case", ["finite", "infinite"])
+def test_n_8_tgarch_unconditional_variance(case):
+    """The unconditional variance of a TGARCH(1, 1) with normal residuals.
+
+    N-8: ``TGARCH.stats()["unconditional_variance"]`` returns (ω / (1 − E[A]))², the
+    square of the mean of σ_t, where σ_t = ω + A_{t−1} σ_{t−1} with
+    A = α⁺ z⁺ + α⁻ z⁻ + β. The unconditional variance of ε_t = σ_t z_t is E[σ²]. From
+    the recursion, with A_{t−1} independent of σ_{t−1}, E[σ] = ω / (1 − E[A]) and
+    E[σ²] = (ω² + 2ω E[A] E[σ]) / (1 − E[A²]) where E[A²] < 1; otherwise E[σ²] is
+    infinite. For normal residuals E[z⁺] = E[z⁻] = 1/√(2π) and
+    E[(z⁺)²] = E[(z⁻)²] = ½, so E[A] = β + (α⁺ + α⁻)/√(2π) and
+    E[A²] = β² + 2β(α⁺ + α⁻)/√(2π) + (α⁺² + α⁻²)/2. At α⁺ = 0.05, α⁻ = 0.15,
+    β = 0.88, ω = 0.02 the variance is 0.268256, where the library returns 0.247377;
+    the status audit of December 2026 simulated 0.268305 on 4,000 paths. At
+    α⁺ = α⁻ = 0.15, β = 0.88, ω = 0.001, E[A²] = 1.0075, so the variance is infinite,
+    where the library returns 9.93. Relative tolerance 1e-8: the closed form is exact
+    and its moments of the normal law are constants.
+    """
+    alpha_pos, alpha_neg, beta, omega = {
+        "finite": (0.05, 0.15, 0.88, 0.02),
+        "infinite": (0.15, 0.15, 0.88, 0.001),
+    }[case]
+    root = 1.0 / np.sqrt(2.0 * np.pi)
+    mean_a = beta + (alpha_pos + alpha_neg) * root
+    mean_a2 = (
+        beta**2
+        + 2.0 * beta * (alpha_pos + alpha_neg) * root
+        + (alpha_pos**2 + alpha_neg**2) / 2.0
+    )
+    mean_sigma = omega / (1.0 - mean_a)
+    expected = (
+        (omega**2 + 2.0 * omega * mean_a * mean_sigma) / (1.0 - mean_a2)
+        if mean_a2 < 1.0
+        else np.inf
+    )
+    model = TGARCH(
+        p=1,
+        q=1,
+        residual_dist=normal,
+        omega=omega,
+        alpha_pos=[alpha_pos],
+        alpha_neg=[alpha_neg],
+        beta=[beta],
+        residual_params={},
+    )
+    observed = float(model.stats()["unconditional_variance"])
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-8,
+        atol=0.0,
+        err_msg=f"TGARCH unconditional variance, the {case} case",
     )
