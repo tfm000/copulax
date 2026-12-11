@@ -5288,7 +5288,9 @@ def test_d_4a_19_joint_fit_location_shift(shift):
     expected = np.array(base[:5])
     _require_finite(maximum, "SciPy's maximum of the log-likelihood")
     _require_finite(expected, "the fit at c = 0")
-    shortfall = maximum - _garch11_loglik(expected[:4], series)
+    at_fit = _garch11_loglik(expected[:4], series)
+    _require_finite(at_fit, "the log-likelihood without the library at the fit")
+    shortfall = maximum - at_fit
     _require(
         shortfall <= 0.01,
         f"the fit at c = 0 is {shortfall:.3g} below SciPy's maximum",
@@ -5443,7 +5445,9 @@ def test_d_4a_22_garch_sample_init_converged(seed):
     _require_finite(maximum, "SciPy's maximum of the log-likelihood")
     _require_finite(estimate, "the default fit")
     _require_finite(reference, "the default fit's log-likelihood")
-    shortfall = maximum - _garch11_loglik(estimate, eps)
+    at_fit = _garch11_loglik(estimate, eps)
+    _require_finite(at_fit, "the log-likelihood without the library at the fit")
+    shortfall = maximum - at_fit
     _require(
         shortfall <= 0.01,
         f"the default fit is {shortfall:.3g} below SciPy's maximum",
@@ -5467,7 +5471,8 @@ def test_d_4a_23_joint_igarch_parameter_count():
     the count is 5 and AIC and BIC are too high. The count 5 is rugarch's for
     this model: on the series of the test suite's rugarch reference
     ``arma11_igarch11_normal`` (2,000 observations), its AIC and BIC imply
-    k = (AIC + 2 LL) / 2 = 5 and k = (BIC + 2 LL) / ln n = 5. The model is built
+    k = (AIC + 2 LL) / 2 = 5 and k = (BIC + 2 LL) / ln n = 5, both to 5e-13,
+    which the test requires to 1e-6. The model is built
     from rugarch's estimates on that series (φ = 0.4736, θ = 0.3364, μ = 0.0332,
     ω = 0.02421, α = 0.12469, β = 0.87531), with no fit, and the library's
     log-likelihood there is LL = −4023.752311. The correct values are
@@ -5626,7 +5631,7 @@ def _return_scale_fit_snippet(*, enable_x64_after_import: bool) -> str:
 
 @known_defect("D-4a-24")
 @pytest.mark.heavy
-def test_d_4a_24_garch_errors_x64_after_import():
+def test_d_4a_24_garch_errors_import_order():
     """GARCH standard errors when 64-bit mode is enabled after ``import copulax``.
 
     D-4a-24: the condition-number threshold above which the standard errors'
@@ -5674,7 +5679,9 @@ def test_d_4a_24_garch_errors_x64_after_import():
     _require_finite(estimate, "the estimates with 64-bit mode enabled first")
     _require_finite(expected, "the standard errors with 64-bit mode enabled first")
     _require_finite(maximum, "SciPy's maximum of the log-likelihood")
-    shortfall = maximum - _garch11_loglik(np.concatenate([[0.0], estimate]), series)
+    at_fit = _garch11_loglik(np.concatenate([[0.0], estimate]), series)
+    _require_finite(at_fit, "the log-likelihood without the library at the fit")
+    shortfall = maximum - at_fit
     _require(
         shortfall <= 0.01,
         f"the fit with 64-bit mode enabled first is {shortfall:.3g} below SciPy's "
@@ -5806,10 +5813,14 @@ def test_d_4b_4_mcleod_li_degrees_freedom():
     bundle has dof 10 and the p-value of χ²_10 at Q. The fit is the audit's:
     ``ARMA(p=2, q=2)`` with
     ``maxiter=300`` on 400 iid standard normals of NumPy seed 5000, which the
-    test reproduces. Q = 11.299257, which the test recomputes from the fit's
-    standardised residuals as n(n + 2) Σ_k r²_k / (n − k) and requires to agree
-    to 1e-10; χ²_10 gives the p-value 0.334683. Today the bundle has dof 6 and
-    p-value 0.079556, that of χ²_6. Relative tolerance 1e-10.
+    test reproduces; the fit reports converged False after its 300 steps, which
+    the test does not depend on. Q = 11.299257, which the test recomputes from
+    the fit's standardised residuals as n(n + 2) Σ_k r²_k / (n − k), with r_k the
+    autocorrelations of the centred squares, and requires to agree to 1e-10;
+    they agree to 2.2e-16, where the Box-Pierce form n Σ_k r²_k gives 11.0806
+    and the autocorrelations of the squares without centring give 464.50.
+    χ²_10 gives the p-value 0.334683. Today the bundle has dof 6 and p-value
+    0.079556, that of χ²_6. Relative tolerance 1e-10.
     """
     y = jnp.asarray(np.random.default_rng(5000).standard_normal(400))
     fitted = jax.block_until_ready(
@@ -5825,6 +5836,7 @@ def test_d_4b_4_mcleod_li_degrees_freedom():
     ) / np.sum(centred**2)
     statistic = size * (size + 2) * np.sum(autocorrelation**2 / (size - lag))
     _require_finite(statistic, "Q of the squared standardised residuals")
+    _require_finite(float(bundle["statistic"]), "the bundle's Q")
     _require(
         bool(np.isclose(float(bundle["statistic"]), statistic, rtol=1e-10, atol=0.0)),
         f"the bundle's Q {float(bundle['statistic'])} against {statistic}",
@@ -5991,7 +6003,8 @@ def test_d_4b_6a_arma_forecast_variance_convention():
     cumulative convention, 4 × 0.0343 from :func:`_simulated_variance_error` on the
     paths, which is wider than four under the per-step one (σ² √(2/N) = 0.0102).
     The analytical value is the reference, and it must equal one of the two
-    closed forms to 1e-10.
+    closed forms to 1e-10: today it equals the per-step one exactly, and lies
+    70% below the cumulative one.
     """
     model = ARMA(
         p=1,
@@ -6078,7 +6091,9 @@ def test_d_4b_6b_joint_forecast_variance_convention():
     variance σ²_{n+1} that a NumPy roll of the model over the series gives: the
     per-step E[σ²_{n+h}] = 1 + 0.95^{h−1} (σ²_{n+1} − 1), which is 1.1155 at
     h = 10, or the cumulative Σ_{j<h} ψ²_j E[σ²_{n+h−j}] with ψ_0 = 1 and
-    ψ_j = 0.8 · 0.5^{j−1}, which is 2.0745 at h = 10.
+    ψ_j = 0.8 · 0.5^{j−1}, which is 2.0745 at h = 10. Today the analytical
+    values equal the per-step closed form to 2.2e-16 at every h from 1 to 10,
+    and at h = 10 lie 46% below the cumulative one.
     """
     series = _joint_forecast_series()
     model = ArmaGarch(
@@ -6174,6 +6189,10 @@ def test_d_4b_7_save_load_convergence_fields(model, tmp_path):
     _require(
         all(value is not None for value in original.values()),
         f"the fit of {model} has a convergence field of None: {original}",
+    )
+    _require_finite(
+        np.array([float(np.asarray(value)) for value in original.values()]),
+        f"the convergence fields of the fit of {model}",
     )
     path = tmp_path / "fitted.cpx"
     fitted.save(str(path))
