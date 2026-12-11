@@ -2872,19 +2872,46 @@ def _skewed_t_copula_sample(
     return np.column_stack(ranks) / (size + 1.0)
 
 
-#: Snippet of D-4a-6a: the default skewed-t copula fit of the test's sample, drawn by
-#: :func:`_skewed_t_copula_sample`, with the fitted correlation in ``result``.
-_SKEWED_T_COPULA_FIT_SNIPPET = """\
+#: Body of the snippet of D-4a-6a: the default skewed-t copula fit of the sample that
+#: ``SAMPLE`` draws with the generating correlation ``RHO``, with the fitted
+#: correlation in ``result``.
+_SKEWED_T_COPULA_FIT_BODY = """\
 import jax.numpy as jnp
 import numpy as np
 
-from copulax.copulas import skewed_t_copula
-from copulax.tests.test_known_defects import _skewed_t_copula_sample
-
-u = _skewed_t_copula_sample(6.0, [0.7, -0.4], 0.5, 1500, 2026)
+u = SAMPLE(6.0, [0.7, -0.4], RHO, 1500, 2026)
 fitted = skewed_t_copula.fit_copula(jnp.asarray(u))["copula"]
 result = {"rho": float(np.asarray(fitted["sigma"])[0, 1])}
 """
+
+
+def _skewed_t_copula_fit_snippet(rho: float) -> str:
+    """Return the source of the snippet of D-4a-6a for ``run_isolated``.
+
+    The snippet draws the test's sample with :func:`_skewed_t_copula_sample` at the
+    generating correlation ``rho``, fits it with ``skewed_t_copula.fit_copula`` and
+    its defaults, and assigns the fitted correlation to ``result``
+    (``_SKEWED_T_COPULA_FIT_BODY``). The helper's module and name are taken from the
+    function object, so that renaming the helper without this reference leaves an
+    undefined name here, and moving it needs no edit.
+
+    Parameters
+    ----------
+    rho : float
+        The correlation the sample is drawn from.
+
+    Returns
+    -------
+    str
+        The source of the snippet, to run with ``x64=True``.
+    """
+    imports = (
+        "from copulax.copulas import skewed_t_copula\n"
+        f"from {_skewed_t_copula_sample.__module__} import "
+        f"{_skewed_t_copula_sample.__name__} as SAMPLE\n"
+        f"RHO = {float(rho)!r}\n"
+    )
+    return _snippet(imports, _SKEWED_T_COPULA_FIT_BODY, enable_x64_after_import=False)
 
 
 @known_defect("D-4a-6a")
@@ -2917,13 +2944,13 @@ def test_d_4a_6a_skewed_t_copula_correlation():
     optimisation starts, can be read at once. In the test process the optimisation
     would then go on behind the tests that follow, since dropping the result does
     not stop it, so the fit runs in an interpreter of its own
-    (``_SKEWED_T_COPULA_FIT_SNIPPET`` through ``run_isolated``), which ends once
+    (:func:`_skewed_t_copula_fit_snippet` through ``run_isolated``), which ends once
     ρ has been read, after about 7 s and at about 4 GB. Its time limit of one hour is
     for a fit that estimates P: such a fit has to finish before P can be read, and
     today's fit, run to its end, takes 20 minutes.
     """
     truth = 0.5
-    result = run_isolated(_SKEWED_T_COPULA_FIT_SNIPPET, x64=True, timeout=3600.0)
+    result = run_isolated(_skewed_t_copula_fit_snippet(truth), x64=True, timeout=3600.0)
     rho = float(result["rho"])
     _require_finite(truth, "the generating ρ")
     _require_finite(rho, "the fitted ρ")
