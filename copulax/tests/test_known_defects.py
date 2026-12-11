@@ -81,12 +81,14 @@ from copulax.special import igammacinv, igammainv, kv, log_kv, stdtr, trigamma
 from copulax.tests._isolated import run_isolated
 from copulax.tests._r_reference.arma_garch_reference_data import RUGARCH_REFERENCE
 from copulax.timeseries import (
+    AR,
     ARMA,
     EGARCH,
     GARCH,
     GARCH_M,
     GJR_GARCH,
     IGARCH,
+    MA,
     TGARCH,
     ArmaGarch,
     adf,
@@ -466,12 +468,11 @@ KNOWN_DEFECTS: dict[str, str] = {
         "`gen_normal.cdf` at x=μ: The automatic derivatives in μ, α and β are NaN."
     ),
     "N-14": (
-        "`gen_normal.logpdf` at x=μ with β<1, float32: The automatic derivative in α "
-        "is NaN."
+        "`gen_normal.logpdf` at x=μ with β<1: The automatic derivative in α is NaN."
     ),
     "N-15": (
-        "`gen_normal.stats` skewness, Archimedean `example_params` θ and ARMA `stats` "
-        "root moduli in 64-bit mode: Their dtype is float32."
+        "`gen_normal.stats` skewness, Archimedean `example_params` θ and the empty "
+        "root moduli of AR and MA `stats` in 64-bit mode: Their dtype is float32."
     ),
     "N-16": "`copulax.special.trigamma` at x=+∞: Returns NaN instead of 0.",
     "N-17": (
@@ -7575,16 +7576,18 @@ def test_n_13_gen_normal_cdf_gradient_centre(variable):
 
 
 @known_defect("N-14")
-@pytest.mark.float32
-def test_n_14_gen_normal_logpdf_alpha_cusp_float32():
+def test_n_14_gen_normal_logpdf_alpha_cusp():
     """The α-derivative of the generalised normal log-density at its centre, β < 1.
 
-    N-14: in float32 the automatic derivative of ``gen_normal.logpdf`` in α at
-    x = μ is NaN when β < 1 (the stored float32 output of the status audit of
-    December 2026 at μ = −1, α = 0.5, β = 0.6). At x = μ the log-density is
-    log β − log 2 − log α − log Γ(1/β), so its derivative in α is −1/α = −2 here.
-    Relative tolerance 1e-5, single precision: at α = 2.5, β = 2 the library's
-    float32 derivative is within 2e-8 of −1/α.
+    N-14: the automatic derivative of ``gen_normal.logpdf`` in α at x = μ is NaN
+    when β < 1, in both precisions (the stored float32 output of the status audit
+    of December 2026 at μ = −1, α = 0.5, β = 0.6, and the same call in 64-bit
+    mode). At x = μ the log-density is log β − log 2 − log α − log Γ(1/β), so its
+    derivative in α is −1/α = −2 here. The derivative in μ is not asserted: for
+    β < 1 the density has a cusp at μ, where the one-sided derivatives are
+    infinite. Relative tolerance 1e-12 with ``atol=0.0``: the closed form is exact,
+    and in 64-bit mode the library's derivative in α at x = μ equals −1/α exactly
+    at β = 2 (α = 1 and α = 2.5).
     """
     params = {
         "mu": jnp.asarray(-1.0),
@@ -7599,23 +7602,23 @@ def test_n_14_gen_normal_logpdf_alpha_cusp_float32():
     np.testing.assert_allclose(
         observed,
         -2.0,
-        rtol=1e-5,
+        rtol=1e-12,
         atol=0.0,
         err_msg="∂/∂α of the generalised normal log-density at x = μ, β = 0.6",
     )
 
 
 @known_defect("N-15")
-@pytest.mark.parametrize("output", ["gen_normal", "clayton_copula", "ARMA"])
+@pytest.mark.parametrize("output", ["gen_normal", "clayton_copula", "AR", "MA"])
 def test_n_15_float32_outputs_64_bit(output):
     """Outputs that stay float32 in 64-bit mode.
 
-    N-15: three outputs have dtype float32 whatever the precision of the session:
+    N-15: these outputs have dtype float32 whatever the precision of the session:
     the skewness of ``gen_normal.stats`` (the literal ``jnp.float32(0.0)``), the θ of
     an Archimedean copula's ``example_params`` (``jnp.float32``), and the empty root
-    moduli of the ``stats`` of an ARMA model without an MA or an AR part. The
-    snapshot tables of the status audit of December 2026 list them as exceptions.
-    Correctly an output has the session's default float dtype,
+    moduli in the ``stats`` of an AR(1) model (its MA moduli) and of an MA(1) model
+    (its AR moduli). The snapshot tables of the status audit of December 2026 list
+    them as exceptions. Correctly an output has the session's default float dtype,
     ``jnp.result_type(float)``, float64 in this module's 64-bit sessions; the values
     themselves are right.
     """
@@ -7627,10 +7630,9 @@ def test_n_15_float32_outputs_64_bit(output):
         ]
     elif output == "clayton_copula":
         value = clayton_copula.example_params(dim=2)["copula"]["theta"]
-    else:
-        model = ARMA(
+    elif output == "AR":
+        model = AR(
             p=1,
-            q=0,
             residual_dist=normal,
             phi=[0.5],
             theta=[],
@@ -7639,6 +7641,17 @@ def test_n_15_float32_outputs_64_bit(output):
             residual_params={},
         )
         value = model.stats()["ma_root_moduli"]
+    else:
+        model = MA(
+            q=1,
+            residual_dist=normal,
+            phi=[],
+            theta=[0.4],
+            mu=0.0,
+            sigma_eps=1.0,
+            residual_params={},
+        )
+        value = model.stats()["ar_root_moduli"]
     observed = jnp.asarray(value).dtype
     assert observed == expected, (
         f"{output}: dtype {observed} in a session whose default float is {expected}"
