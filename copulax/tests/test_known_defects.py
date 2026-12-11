@@ -4850,9 +4850,12 @@ def test_b7_5_skewed_t_nu_derivative():
     B7-5: ``jax.grad`` of the summed ``mvt_skewed_t.logpdf`` with respect to ν, at
     γ = 0 exactly, is −1.693198 on the case of the status audit of December 2026:
     d = 3, ν = 5.5, μ = (0.2, −0.1, 0.5), Σ = [[1, 0.3, −0.2], [0.3, 1.5, 0.4],
-    [−0.2, 0.4, 0.8]] and four points. At γ = 0 the skewed-t law is the
-    multivariate Student-t law for every ν, so the correct derivative is the
-    Student-t score summed over the points,
+    [−0.2, 0.4, 0.8]] and four points. Its root cause is B7-4, the order-derivative
+    of the Bessel function K at small argument, and the test passes when that is
+    corrected: with the derivative of ``log_kv``'s own small-argument formula put in
+    its place in memory, the library's derivative is the Student-t score below to
+    6e-14. At γ = 0 the skewed-t law is the multivariate Student-t law for every ν,
+    so the correct derivative is the Student-t score summed over the points,
 
         Σ [½ψ((ν + d)/2) − ½ψ(ν/2) − d/(2ν) − ½ log(1 + Q/ν)
            + (ν + d)Q/(2ν²(1 + Q/ν))],
