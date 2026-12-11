@@ -4619,17 +4619,178 @@ def test_b1_3_draws_non_symmetric_sigma(dist):
     )
 
 
-def _collinear_columns(duplicate: bool) -> jax.Array:
-    """Return the exactly collinear data of the status audit of December 2026.
+def _exchange_neighbours(column: np.ndarray, positions: list[int]) -> np.ndarray:
+    """Return a copy of a column with pairs of neighbouring values exchanged.
 
-    Two columns of 200 standard normal draws, ``jax.random.normal`` with the key
-    ``PRNGKey(1)``, and a third column that is their sum, as in the audit, or, with
-    ``duplicate``, a copy of the first.
+    For each position k, the values at the places k and k + 1 of the sorted column
+    (counted from 0) change rows, so that the copy has the ranks of the column with
+    those two ranks exchanged.
 
     Parameters
     ----------
-    duplicate : bool
-        Whether the third column copies the first instead of adding the two.
+    column : numpy.ndarray
+        The values, of shape ``(n,)`` and without ties.
+    positions : list of int
+        The places k, no two of them closer than 2, so that no value moves twice.
+
+    Returns
+    -------
+    numpy.ndarray
+        The copy, of shape ``(n,)``.
+    """
+    order = np.argsort(column)
+    exchanged = column.copy()
+    for k in positions:
+        lower, upper = order[k], order[k + 1]
+        exchanged[lower], exchanged[upper] = column[upper], column[lower]
+    return exchanged
+
+
+def _small_eigenvalue_columns(method: str) -> jax.Array:
+    """Return data on which an ``rm_*`` estimator's base matrix nearly loses rank.
+
+    The rows are n draws of three independent standard normal columns z1, z2 and z3,
+    ``jax.random.normal`` with the key ``PRNGKey(1)``, and the data are z1, z2 and a
+    third column that, for the base estimator of ``method``, carries almost nothing
+    that the first two do not:
+
+    * ``rm_pearson``: n = 200, and the third column is z1 + z2 + 1e-4 z3.
+    * ``rm_spearman``: n = 200, and the third column is z1 with its two smallest
+      values exchanged; its Spearman correlation with z1 is 1 − 12/(n(n² − 1)).
+    * ``rm_kendall``: n = 2000, and the third column is built in the same way; its
+      Kendall τ with z1 is 1 − 4/(n(n − 1)).
+    * ``rm_pp_kendall``: n = 200, and the third column is z1 with two pairs of
+      neighbouring values exchanged, the two smallest and the first pair above them
+      that z2 orders the other way. Its Kendall τ with z2 is then that of z1, and
+      its τ with z1 is 1 − 8/(n(n − 1)).
+
+    Parameters
+    ----------
+    method : str
+        One of ``"rm_pearson"``, ``"rm_spearman"``, ``"rm_kendall"`` and
+        ``"rm_pp_kendall"``.
+
+    Returns
+    -------
+    jax.Array
+        The data, of shape ``(n, 3)``.
+
+    Raises
+    ------
+    ValueError
+        If ``method`` is none of the four.
+    """
+    n = 2000 if method == "rm_kendall" else 200
+    z = np.asarray(jax.random.normal(jax.random.PRNGKey(1), (n, 3)), dtype=float)
+    if method == "rm_pearson":
+        third = z[:, 0] + z[:, 1] + 1e-4 * z[:, 2]
+    elif method in ("rm_spearman", "rm_kendall"):
+        third = _exchange_neighbours(z[:, 0], [0])
+    elif method == "rm_pp_kendall":
+        order = np.argsort(z[:, 0])
+        steps = np.sign(np.diff(z[order, 1]))
+        positions = [0, 2 + int(np.flatnonzero(steps[2:] == -steps[0])[0])]
+        third = _exchange_neighbours(z[:, 0], positions)
+    else:
+        raise ValueError(f"no data for the estimator {method!r}")
+    return jnp.asarray(np.column_stack([z[:, 0], z[:, 1], third]))
+
+
+@known_defect("B1-4")
+@pytest.mark.parametrize(
+    "method",
+    [
+        pytest.param("rm_pearson", id="rm-pearson"),
+        pytest.param("rm_spearman", id="rm-spearman"),
+        pytest.param("rm_kendall", id="rm-kendall"),
+        pytest.param("rm_pp_kendall", id="rm-pp-kendall"),
+    ],
+)
+def test_b1_4_repair_eigenvalue_floor(method):
+    """The smallest eigenvalue that the ``rm_*`` estimators return.
+
+    B1-4: the Rousseeuw-Molenberghs repair behind the ``rm_*`` estimators replaces
+    the eigenvalues of the base matrix that fail the test ``> 0`` by its floor
+    δ = 1e-5, the default, and then rescales the matrix to a unit diagonal, so that
+    an eigenvalue that is positive but far below the floor is returned unchanged.
+    The correct smallest eigenvalue of the result is at least δ/(1 + δ). For a base
+    matrix with unit diagonal and no eigenvalue below zero, raising the eigenvalues
+    below δ to δ gives a matrix A whose eigenvalues are at least δ and whose
+    diagonal entries exceed 1 by at most δ, since each row of the orthogonal matrix
+    of eigenvectors has unit length; the rescaled matrix D⁻¹AD⁻¹, with D² the
+    diagonal part of A, then has the smallest eigenvalue at least
+    λ_min(A)/max(diag A) ≥ δ/(1 + δ). That is the bound that flooring at δ and then
+    rescaling guarantee, and so the weakest reading of "at least the floor" that
+    such a repair can meet; no tighter floor is asserted. No slack is added for
+    rounding: with the test changed to ``> δ``, each case clears the bound by
+    5.0e-11 or more (below), over 4e4 times the largest rounding error measured
+    below for an eigenvalue that is zero (1.2e-15).
+
+    Each case's data, built by ``_small_eigenvalue_columns``, give the base matrix a
+    smallest eigenvalue that is positive and far below the floor, and this test
+    requires it to lie in [1e-12, 5e-6] before it looks at the repaired matrix. The
+    lower end is over 800 times that rounding error, so that no rounding error takes
+    the eigenvalue to zero or below and the test ``> 0`` keeps it; the upper end is
+    half the floor, so that the eigenvalue, kept, falls short of the bound by half
+    the floor or more. The four cases cover the four estimators, which share the one
+    repair. For each, the base matrix's smallest eigenvalue, how many times 1e-12 it
+    is and how many times smaller than 5e-6, and today's result, which is that
+    eigenvalue to 4e-16:
+
+    * ``rm_pearson``: 2.0178e-9; 2.0e3 and 2.5e3; 2.0178e-9.
+    * ``rm_spearman``: 1.5000e-6, near 1 − ρ = 1.5000e-6 for the Spearman ρ of the
+      third column with the first; 1.5e6 and 3.3; 1.5000e-6.
+    * ``rm_kendall``: 1.0005e-6, near 1 − τ = 1.0005e-6 for the Kendall τ of the
+      third column with the first; 1.0e6 and 5.0; 1.0005e-6.
+    * ``rm_pp_kendall``: 4.9845e-8, which is 1 − sin(πτ/2) to 5e-16 for the Kendall
+      τ = 1 − 8/(n(n − 1)) of the third column with the first; 5.0e4 and 100;
+      4.9845e-8.
+
+    On 20 copies of the data multiplied by 1 + 1e-13 u, u standard normal, the
+    result of ``rm_pearson`` stays between 2.017841e-9 and 2.017843e-9, and those of
+    the rank estimators do not change at all, since no rank moves.
+
+    What a pass needs, measured by running the library with one change at a time:
+    with the test changed to ``> δ`` and nothing else, the four cases give
+    9.999962e-6, 9.999958e-6, 9.999955e-6 and 9.999950e-6, above the bound by
+    6.2e-11, 5.8e-11, 5.5e-11 and 5.0e-11; with the rescaling left out and nothing
+    else changed, each gives its base matrix's eigenvalue again and fails.
+
+    The exactly collinear data of the status audit of December 2026, those of the
+    test of B1-5, are not a case, because the outcome there hangs on the sign that
+    rounding gives an eigenvalue that is zero. On the data as they are, the
+    eigensolver ``jax.numpy.linalg.eigh`` computes it as +8.9e-17, the test ``> 0``
+    keeps it, and the result is 1.4e-16. On 20 copies multiplied by 1 + 1e-13 u, it
+    is computed between −6.6e-16 and +7.4e-16: 14 copies keep it, with results from
+    −7.2e-16 to 1.2e-15, and 6 have it replaced by δ, with the result 9.999964e-6,
+    which clears the bound.
+    """
+    delta = 1e-5
+    bound = delta / (1.0 + delta)
+    x = _small_eigenvalue_columns(method)
+    base = np.asarray(corr(x, method.removeprefix("rm_")), dtype=float)
+    _require_finite(base, "the base correlation matrix")
+    base_smallest = float(np.linalg.eigvalsh(0.5 * (base + base.T)).min())
+    _require(
+        1e-12 <= base_smallest <= 5e-6,
+        f"the base matrix of {method} has the smallest eigenvalue "
+        f"{base_smallest!r}, outside [1e-12, 5e-6]",
+    )
+    repaired = np.asarray(corr(x, method), dtype=float)
+    _require_finite(repaired, "the repaired correlation matrix")
+    smallest = float(np.linalg.eigvalsh(0.5 * (repaired + repaired.T)).min())
+    assert smallest >= bound, (
+        f"corr(x, {method!r}) where the base matrix has the smallest eigenvalue "
+        f"{base_smallest!r}: smallest eigenvalue {smallest!r}, below "
+        f"δ/(1 + δ) = {bound!r}"
+    )
+
+
+def _collinear_columns() -> jax.Array:
+    """Return the exactly collinear data of the status audit of December 2026.
+
+    Two columns of 200 standard normal draws, ``jax.random.normal`` with the key
+    ``PRNGKey(1)``, and a third column that is their sum.
 
     Returns
     -------
@@ -4637,65 +4798,7 @@ def _collinear_columns(duplicate: bool) -> jax.Array:
         The data, of shape ``(200, 3)``.
     """
     z = jax.random.normal(jax.random.PRNGKey(1), (200, 2))
-    third = z[:, 0] if duplicate else z[:, 0] + z[:, 1]
-    return jnp.column_stack([z[:, 0], z[:, 1], third])
-
-
-@known_defect("B1-4")
-@pytest.mark.parametrize(
-    ("method", "duplicate"),
-    [
-        pytest.param("rm_pearson", False, id="rm-pearson-sum"),
-        pytest.param("rm_pp_kendall", False, id="rm-pp-kendall-sum"),
-        pytest.param("rm_spearman", True, id="rm-spearman-duplicate"),
-        pytest.param("rm_kendall", True, id="rm-kendall-duplicate"),
-    ],
-)
-def test_b1_4_repair_eigenvalue_floor(method, duplicate):
-    """The smallest eigenvalue that the ``rm_*`` estimators return.
-
-    B1-4: the Rousseeuw-Molenberghs repair behind the ``rm_*`` estimators replaces
-    the eigenvalues that fail the test ``> 0`` by its floor δ = 1e-5, so that an
-    eigenvalue that is zero up to rounding but computed as a tiny positive number
-    is kept. The correct smallest eigenvalue of the result is at least the floor,
-    1e-5. Each case has a base matrix that is singular: the data are 200 draws of
-    two independent standard normal columns and a third column that is their sum
-    (the status audit of December 2026) for ``rm_pearson`` and ``rm_pp_kendall``,
-    and a copy of the first column for ``rm_spearman`` and ``rm_kendall``, whose
-    rank correlations of the sum are not singular (smallest eigenvalues 0.039 and
-    0.31). The test checks first that the base matrix has an eigenvalue below
-    1e-12. Today: ``rm_pearson`` 1.36e-16, the eigenvalue that the decomposition
-    computes as +8.9e-17 being kept; ``rm_pp_kendall`` 9.999964e-6, and
-    ``rm_spearman`` and ``rm_kendall`` 9.999950e-6, their eigenvalues being
-    computed below 0 and replaced by δ.
-
-    The cases below the floor by less than 4e-6 in relative terms fail through
-    another step, measured by changing one thing at a time. The repair rescales
-    the matrix to a unit diagonal after it replaces the eigenvalues, and the
-    replacement has raised the diagonal to as much as 1 + 5e-6. With the test
-    changed to ``> δ`` and nothing else, every case gives 9.99995e-6 to
-    9.99996e-6. With the rescaling left out and nothing else changed,
-    ``rm_pearson`` gives −8.6e-17 and the other three 1e-5, with diagonals
-    1 + 5e-6. With both changed, every case gives 1e-5, again with diagonals
-    1 + 5e-6, which is no correlation matrix. A pass needs the test changed and
-    the floor kept through the rescaling. Which of the two a case shows depends
-    on the sign that rounding gives an eigenvalue that is zero, which can differ
-    between platforms; either way the case fails today.
-    """
-    x = _collinear_columns(duplicate)
-    base = np.asarray(corr(x, method.removeprefix("rm_")), dtype=float)
-    _require_finite(base, "the base correlation matrix")
-    _require(
-        np.linalg.eigvalsh(0.5 * (base + base.T)).min() < 1e-12,
-        f"the base matrix of {method} is not singular on these data",
-    )
-    repaired = np.asarray(corr(x, method), dtype=float)
-    _require_finite(repaired, "the repaired correlation matrix")
-    smallest = float(np.linalg.eigvalsh(0.5 * (repaired + repaired.T)).min())
-    assert smallest >= 1e-5, (
-        f"corr(x, {method!r}) on data whose base matrix is singular: smallest "
-        f"eigenvalue {smallest!r}, below the floor 1e-5"
-    )
+    return jnp.column_stack([z[:, 0], z[:, 1], z[:, 0] + z[:, 1]])
 
 
 @known_defect("B1-5")
@@ -4703,18 +4806,18 @@ def test_b1_4_repair_eigenvalue_floor(method, duplicate):
 def test_b1_5_normal_fit_collinear_data():
     """The multivariate normal fit on exactly collinear data.
 
-    B1-5: ``mvt_normal.fit`` with its default ``pearson`` estimator returns, on
-    the exactly collinear data of the test of B1-4 (a third column that is the sum
-    of the first two), a Σ whose smallest eigenvalue is 7.6e-16, and the fitted
-    law gives the first observation the log-density +14.54. Σ is singular to
-    rounding, the law has no density on R³, and the finite value is an artefact of
-    rounding. By the project's decision of 3 December 2026 the correct outcome is
-    one of three: NaN, an error, or a regularised Σ. The test passes when the fit
-    or the log-density raises, and otherwise asserts that the fitted Σ does not
-    both have an eigenvalue below 1e-10 and give a finite log-density; a Σ that
-    is not finite counts as NaN.
+    B1-5: ``mvt_normal.fit`` with its default ``pearson`` estimator returns, on the
+    exactly collinear data of the status audit of December 2026 (two columns of 200
+    standard normal draws and a third column that is their sum), a Σ whose smallest
+    eigenvalue is 7.6e-16, and the fitted law gives the first observation the
+    log-density +14.54. Σ is singular to rounding, the law has no density on R³, and
+    the finite value is an artefact of rounding. By the project's decision of
+    3 December 2026 the correct outcome is one of three: NaN, an error, or a
+    regularised Σ. The test passes when the fit or the log-density raises, and
+    otherwise asserts that the fitted Σ does not both have an eigenvalue below 1e-10
+    and give a finite log-density; a Σ that is not finite counts as NaN.
     """
-    x = _collinear_columns(duplicate=False)
+    x = _collinear_columns()
     outcome: dict = {}
 
     def fit_and_evaluate() -> None:
