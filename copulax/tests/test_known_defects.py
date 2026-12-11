@@ -4723,16 +4723,16 @@ def test_b1_4_repair_eigenvalue_floor(method):
     rescaling guarantee, and so the weakest reading of "at least the floor" that
     such a repair can meet; no tighter floor is asserted. No slack is added for
     rounding: with the test changed to ``> δ``, each case clears the bound by
-    5.0e-11 or more (below), over 4e4 times the largest rounding error measured
-    below for an eigenvalue that is zero (1.2e-15).
+    5.0e-11 or more, over 4e4 times the largest rounding error measured for an
+    eigenvalue that is zero, 1.2e-15 (both figures below).
 
     Each case's data, built by ``_small_eigenvalue_columns``, give the base matrix a
     smallest eigenvalue that is positive and far below the floor, and this test
     requires it to lie in [1e-12, 5e-6] before it looks at the repaired matrix. The
     lower end is over 800 times that rounding error, so that no rounding error takes
     the eigenvalue to zero or below and the test ``> 0`` keeps it; the upper end is
-    half the floor, so that the eigenvalue, kept, falls short of the bound by half
-    the floor or more. The four cases cover the four estimators, which share the one
+    half the floor, so that the eigenvalue, kept, falls short of the bound by at
+    least 4.9999e-6. The four cases cover the four estimators, which share the one
     repair. For each, the base matrix's smallest eigenvalue, how many times 1e-12 it
     is and how many times smaller than 5e-6, and today's result, which is that
     eigenvalue to 4e-16:
