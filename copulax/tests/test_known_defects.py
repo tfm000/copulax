@@ -89,6 +89,8 @@ from copulax.timeseries import (
     IGARCH,
     TGARCH,
     ArmaGarch,
+    plot_acf,
+    plot_pacf,
 )
 from copulax.univariate import (
     asym_gen_normal,
@@ -446,6 +448,10 @@ KNOWN_DEFECTS: dict[str, str] = {
         "D-4a-10a): On data scaled by 0.01 it returns its starting values, with no "
         "warning."
     ),
+    "N-10": (
+        "`plot_acf` and `plot_pacf` for a series of shape (n, 1): The band is drawn "
+        "for a sample of size 1, ±1.96, instead of ±1.96/√n."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -503,7 +509,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 98
+REGISTER_ROWS = 99
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -7297,4 +7303,60 @@ def test_n_9_fit_small_scale_start(family):
     assert gap >= -0.01, (
         f"{family} fit of data scaled by {c}: {observed}, log-likelihood {gap:+.4f} "
         f"against the reference {reference}"
+    )
+
+
+@known_defect("N-10")
+@pytest.mark.parametrize("plot", ["plot_acf", "plot_pacf"])
+def test_n_10_correlogram_band_column(plot):
+    """The confidence band of the ACF and PACF plots for a series of shape (n, 1).
+
+    N-10: ``plot_acf`` and ``plot_pacf`` take the sample size n of their band
+    ±z(α/2)/√n from the last axis of the series, so for a series of shape (n, 1)
+    they draw the band of a sample of size 1, ±1.96, while the correlations they
+    draw are those of the series (``acf`` of the (n, 1) array equals that of the
+    (n,) array). Correctly the band is ±z(0.975)/√400 = ±0.097998 for the 400 values
+    here, that of the same series of shape (n,), or the call raises for a series of
+    that shape; the test accepts either. The band is read as the largest ordinate of
+    the region the plot fills, and the control first reads it for the series of
+    shape (n,). Relative tolerance 1e-9: the band is z(0.975)/√n computed in floating
+    point.
+    """
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.collections
+    import matplotlib.pyplot as plt
+    from matplotlib.axes import Axes
+
+    def band(ax: Axes) -> float:
+        """The largest ordinate of the filled regions of a plot."""
+        return max(
+            float(np.max(path.vertices[:, 1]))
+            for collection in ax.collections
+            if isinstance(collection, matplotlib.collections.PolyCollection)
+            for path in collection.get_paths()
+        )
+
+    function = {"plot_acf": plot_acf, "plot_pacf": plot_pacf}[plot]
+    y = np.random.default_rng(0).standard_normal(400)
+    expected = scipy.stats.norm.ppf(0.975) / np.sqrt(400.0)
+    try:
+        control = band(function(jnp.asarray(y), lags=5))
+        _require(
+            abs(control - expected) <= 1e-9 * expected,
+            f"the band {control} of the series of shape (400,)",
+        )
+        column = jnp.asarray(y[:, None])
+        if raised(lambda: function(column, lags=5), Exception):
+            return
+        observed = band(function(column, lags=5))
+    finally:
+        plt.close("all")
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-9,
+        atol=0.0,
+        err_msg=f"{plot} band for a series of shape (400, 1)",
     )
