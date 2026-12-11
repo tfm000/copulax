@@ -462,7 +462,8 @@ KNOWN_DEFECTS: dict[str, str] = {
     ),
     "N-11": (
         "`ppf(..., brent=True)` inside [1e-5, 1−1e-5]: Quantiles are wrong, negative "
-        "for the gamma law at small q and up to 471σ off for normal(50, 0.2)."
+        "for the gamma law at small q, and up to 471σ off and not monotone for "
+        "normal(50, 0.2)."
     ),
     "N-12": (
         "`pdf` and `logpdf` of gamma, gh, ig, lognormal, nig, skewed_t and wald at the "
@@ -7445,50 +7446,100 @@ def test_n_10_correlogram_band_column(plot):
     )
 
 
+# The probabilities of the recorded input ``univariate.gamma/q15`` of the snapshot
+# store, written out.
+_GAMMA_Q15 = [
+    0.0,
+    1e-8,
+    1e-4,
+    1e-3,
+    0.01,
+    0.05,
+    0.25,
+    0.5,
+    0.75,
+    0.95,
+    0.99,
+    0.999,
+    0.9999,
+    0.99999999,
+    1.0,
+]
+
+
 @known_defect("N-11")
 @pytest.mark.parametrize(
-    ("dist", "params", "reference", "q"),
+    ("dist", "params", "reference", "probabilities"),
     [
         pytest.param(
             gamma,
             {"alpha": 0.3, "beta": 0.5},
             scipy.stats.gamma(0.3, scale=2.0),
-            1e-4,
-            id="gamma0.3-q1e-4",
+            _GAMMA_Q15,
+            id="gamma0.3-q15",
         ),
         pytest.param(
             normal,
             {"mu": 50.0, "sigma": 0.2},
             scipy.stats.norm(50.0, 0.2),
-            0.2006,
-            id="normal50-q0.2006",
+            np.linspace(0.001, 0.999, 41).tolist(),
+            id="normal50-grid41",
         ),
     ],
 )
-def test_n_11_brent_quantile_inside_clamp(dist, params, reference, q):
-    """The Brent quantile at probabilities inside the clamp.
+def test_n_11_brent_quantile_grid(dist, params, reference, probabilities):
+    """The Brent quantile at every probability of a grid.
 
     N-11: ``ppf(..., brent=True)`` returns wrong quantiles at probabilities that the
     clamp of D-4a-14a leaves alone. For the gamma law of shape 0.3 and rate 0.5 it
-    returns −1.152e-6 at q = 1e-4, a negative number outside the support, where the
-    quantile is 6.473e-14 (and −1.165e-6, −1.024e-6 at q = 1e-8, 1e-3; 2.64e-7
-    against 3.00e-7 at q = 0.01). For normal(50, 0.2) it is wrong at 18 of 41
-    probabilities from 0.001 to 0.999, by up to 471σ at q = 0.2006, and not
-    monotone there; normal(50, 1), normal(20, 1), normal(10, 0.5) and normal(0, 1e-3)
-    are wrong at fewer points, while normal(0, 1) and normal(−20, 40) are right.
-    The correct values are SciPy's quantiles (``scipy.stats.gamma.ppf``,
-    ``scipy.stats.norm.ppf``). Relative tolerance 1e-6, the accuracy the project's
-    decision of 3 December 2026 sets for quantiles at q from 1e-8 to 1 − 1e-8.
+    returns −1.152e-6 at q = 1e-4 and −1.024e-6 at q = 1e-3, negative numbers
+    outside the support, where the quantiles are 6.473e-14 and 1.395e-10, and
+    2.638e-7 against 3.004e-7 at q = 0.01. For normal(50, 0.2) it is off by more
+    than a relative 1e-6 at 15 of the 41 probabilities from 0.001 to 0.999, by up to
+    471σ at q = 0.2006 (143.97 against 49.83), and it decreases at 6 of the 40 steps;
+    by the measure of 1e-6σ, normal(50, 0.2) is wrong at 18 of the 41,
+    normal(50, 1), normal(20, 1), normal(10, 0.5) and normal(0, 1e-3) at fewer, and
+    normal(0, 1) and normal(−20, 40) at none. The correct values are SciPy's
+    quantiles, ``scipy.stats.gamma(0.3, scale=2).ppf`` (the scale being the
+    reciprocal of the rate) and ``scipy.stats.norm(50, 0.2).ppf``. The gamma grid is
+    the recorded one, written out in ``_GAMMA_Q15``. Its ends, 0 and +∞ at q = 0
+    and 1, are right today and must stay exact. Its points 1e-8 and 1 − 1e-8 lie
+    beyond the clamp, where the Brent path returns the quantile at 1e-5 or
+    1 − 1e-5 (−1.165e-6 and 17.646, against 3.004e-27 and 30.740), so the gamma
+    case passes when D-4a-14a is corrected as well as this row. Relative tolerance
+    1e-6 at every point: the project's decision of 3 December 2026 sets a relative
+    error of at most 1e-6 for q from 1e-8 to 1 − 1e-8 for the default quantile
+    (B2-1), and the Brent path, the more exact of the two, is held to no less; from
+    q = 0.05 to 0.9999 the gamma quantiles are within a relative 3e-13 today. Since
+    neighbouring true quantiles of each grid differ by at least a relative 2.5e-4,
+    that accuracy at every point also makes the quantiles increase along the grid.
     """
-    expected = float(reference.ppf(q))
-    _require_finite(expected, "SciPy's quantile")
-    observed = _brent_quantile(dist, q, params)
+    q = np.asarray(probabilities, dtype=float)
+    expected = reference.ppf(q)
+    inner = (q > 0.0) & (q < 1.0)
+    _require_finite(expected[inner], "SciPy's quantiles inside (0, 1)")
+    observed = np.ravel(
+        np.asarray(dist.ppf(jnp.asarray(q), params=params, brent=True), dtype=float)
+    )
+    _require(observed.shape == q.shape, f"ppf gave {observed.shape} for {q.shape}")
+    with np.errstate(divide="ignore", invalid="ignore"):
+        relative = np.abs(observed - expected) / np.abs(expected)
+    relative = np.where(
+        observed == expected, 0.0, np.where(np.isnan(relative), np.inf, relative)
+    )
+    scale = float(reference.std())
+    worst = "; ".join(
+        f"q = {q[i]:.6g}: {observed[i]:.7g} against {expected[i]:.7g}, relative "
+        f"error {relative[i]:.3g}, {abs(observed[i] - expected[i]) / scale:.4g} "
+        "standard deviations"
+        for i in np.argsort(-relative)[:2]
+    )
     np.testing.assert_allclose(
         observed,
         expected,
         rtol=1e-6,
         atol=0.0,
-        err_msg=f"Brent quantile of {dist.name} {params} at q = {q}",
+        err_msg=f"Brent quantiles of {dist.name} {params}; the two worst: {worst}",
     )
 
 
