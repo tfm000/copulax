@@ -2076,6 +2076,18 @@ def test_b2_7_gen_normal_median_gradient(brent, variable):
     1e-6 for the derivatives in q and μ, absolute 1e-9 for those in α and β, whose
     exact value is 0. The three other derivatives, in μ and α on the default path
     and in q on the Brent path, are correct today.
+
+    The three Brent-path cases have their cause in row N-13: the backward rule of the
+    Brent quantile (``_ift_ppf_bwd`` in ``copulax/_src/univariate/_ppf.py``) takes the
+    parameter derivatives from those of the cdf at the solution, and at q = ½ the
+    solution is μ, where the cdf's derivatives are NaN. With the cdf given finite
+    derivatives at x = μ in memory, and nothing else changed (the library's value
+    away from μ, and at μ the first-order form ½ + f(μ)(x − μ), whose derivatives
+    there are −f(μ), 0 and 0), the three Brent-path cases pass, as do the three cases
+    of N-13's test, and the two default-path cases still fail by assertion; without
+    the change all eight fail. So these three pass when N-13 is corrected and the two
+    default-path cases do not, and whoever corrects N-13 leaves this row with passing
+    and failing cases under one mark.
     """
     point = {"q": 0.5, "mu": 0.0, "alpha": 1.0, "beta": 2.0}
 
@@ -7393,10 +7405,12 @@ def test_n_8_tgarch_unconditional_moments(case, key):
     2026 the value returned as ``unconditional_variance`` is E[σ²]. The method's
     documentation (``TGARCH.stats`` in
     ``copulax/_src/timeseries/_variance/tgarch.py``) says that "The unconditional
-    **standard deviation** of ``ε``" is "surfaced as ``unconditional_sigma``", and
-    that ``unconditional_variance`` is "equal to ``unconditional_sigma**2``"; the
-    standard deviation of ε is √E[σ²], so the expected sigma is the root of the
-    expected variance, from the same closed form.
+    **standard deviation** of ``ε``" is ω / (1 − persistence), "surfaced as
+    ``unconditional_sigma``", which gives under that description E[σ], and that
+    ``unconditional_variance`` is exposed "assuming" σ_t "is approximately constant
+    (i.e. equal to ``unconditional_sigma**2``)"; the standard deviation of ε is
+    √E[σ²], so the expected sigma is the root of the expected variance, from the same
+    closed form.
 
     At α⁺ = 0.05, α⁻ = 0.15, β = 0.88, ω = 0.02 the variance is 0.268256 and the
     standard deviation 0.517934, where the library returns 0.247377 and 0.497370;
@@ -7853,7 +7867,10 @@ def test_n_13_gen_normal_cdf_gradient_centre(variable):
     α and β, so its derivatives in α and β are 0, and its derivative in μ is minus
     the density there, −β / (2αΓ(1/β)) (the density of ``scipy.stats.gennorm``):
     −1/√π = −0.5641896 at μ = 0, α = 1, β = 2. Absolute tolerance 1e-10: the cdf is
-    smooth at its centre for β = 2, and the closed forms are exact.
+    smooth at its centre for β = 2, and the closed forms are exact. The Brent-path
+    cases of row B2-7 (the derivatives of the quantile at the median) rest on this
+    row: the backward rule of that quantile takes its parameter derivatives from
+    these, at x = μ.
     """
     params = {
         "mu": jnp.asarray(0.0),
