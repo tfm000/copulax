@@ -2182,6 +2182,11 @@ _EVERY_COPULA = [
         {"nu": 4.0, "mu": [[0.0], [0.0]], "sigma": _RHO_HALF},
         id="student-t",
     ),
+    # The GH and skewed-t copulas reach their margins through cdfs that are
+    # integrated numerically, so every case that evaluates the density of either or
+    # draws from it is heavy: here, and on these two copulas in D-4a-7a, B7-6 and
+    # B7-8. The ten such cases take about 55 s and 4.6 GB in one process, more than
+    # the rest of the module's light tests together.
     pytest.param(
         gh_copula,
         {
@@ -2193,6 +2198,7 @@ _EVERY_COPULA = [
             "sigma": _RHO_HALF,
         },
         id="gh",
+        marks=pytest.mark.heavy,
     ),
     pytest.param(
         skewed_t_copula,
@@ -2203,6 +2209,7 @@ _EVERY_COPULA = [
             "sigma": _RHO_HALF,
         },
         id="skewed-t",
+        marks=pytest.mark.heavy,
     ),
     pytest.param(clayton_copula, {"theta": 2.0}, id="clayton"),
     pytest.param(frank_copula, {"theta": 2.0}, id="frank"),
@@ -3037,8 +3044,8 @@ def _tail_clip_setting(name: str) -> tuple:
     [
         pytest.param("gaussian", (1e-6, 0.5), id="gaussian"),
         pytest.param("student-t", (2e-5, 2e-5), id="student-t"),
-        pytest.param("gh", (2e-5, 0.5), id="gh"),
-        pytest.param("skewed-t", (2e-5, 0.5), id="skewed-t"),
+        pytest.param("gh", (2e-5, 0.5), id="gh", marks=pytest.mark.heavy),
+        pytest.param("skewed-t", (2e-5, 0.5), id="skewed-t", marks=pytest.mark.heavy),
     ],
 )
 def test_d_4a_7a_copula_tail_density(name, point, function):
@@ -3740,6 +3747,7 @@ def _skewed_t_copula_loglik(
 
 
 @known_defect("B7-6")
+@pytest.mark.heavy
 def test_b7_6_skewed_t_copula_nu_gradient():
     """The ν-gradient of the skewed-t copula's log-likelihood at γ = 0.
 
@@ -3831,6 +3839,7 @@ def test_b7_7_skewed_t_copula_default_fit():
 
 
 @known_defect("B7-8")
+@pytest.mark.heavy
 def test_b7_8_gh_copula_identified():
     """The identification of the GH copula's parameters.
 
