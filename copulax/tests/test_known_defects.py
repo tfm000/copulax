@@ -6426,20 +6426,37 @@ def test_d_4a_15_unkeyed_draws_fori_loop(under_jit):
     the mean of ``normal.rvs(size=(1000,), params=normal.example_params())``. The
     project's decision of 3 December 2026 is that a call with no key inside a JAX
     transformation raises; a loop's body is traced, so the loop must raise. The
-    cases run the loop as it is and under ``jax.jit``. Today neither raises, and
-    each returns one sample mean five times; the mean changes from run to run,
-    since the default key's seed comes from the operating system (the audit's
-    run gave 0.1127373 five times).
+    cases run the loop as it is and under ``jax.jit``. Each case first runs the same
+    loop the same way with a key in its body that differs by iteration,
+    ``jax.random.fold_in(PRNGKey(0), i)``, and requires five finite means that are
+    not all equal, so that a loop that no longer runs cannot pass for the defect.
+    Today neither case raises, and each returns one sample mean five times; the mean
+    changes from run to run, since the default key's seed comes from the operating
+    system (the audit's run gave 0.1127373 five times).
     """
     params = normal.example_params()
+    key = jax.random.PRNGKey(0)
+
+    def keyed_body(i: jax.Array, means: jax.Array) -> jax.Array:
+        draws = normal.rvs(size=(1000,), params=params, key=jax.random.fold_in(key, i))
+        return means.at[i].set(jnp.mean(draws))
 
     def body(i: jax.Array, means: jax.Array) -> jax.Array:
         return means.at[i].set(jnp.mean(normal.rvs(size=(1000,), params=params)))
 
-    def loop() -> jax.Array:
-        return jax.lax.fori_loop(0, 5, body, jnp.zeros(5))
+    def loop(step: Callable) -> Callable[[], jax.Array]:
+        def run() -> jax.Array:
+            return jax.lax.fori_loop(0, 5, step, jnp.zeros(5))
 
-    run = jax.jit(loop) if under_jit else loop
+        return jax.jit(run) if under_jit else run
+
+    control = np.asarray(jax.block_until_ready(loop(keyed_body)()))
+    _require_finite(control, "the means of the loop with a key in its body")
+    _require(
+        control.shape == (5,) and len(set(control.tolist())) > 1,
+        f"the loop with a key in its body returned the means {control.tolist()}",
+    )
+    run = loop(body)
     assert raised(lambda: jax.block_until_ready(run()), Exception), (
         "normal.rvs(key=None) inside lax.fori_loop returned the sample means "
         f"{np.round(np.asarray(run()), 7).tolist()}"
@@ -6551,10 +6568,14 @@ def test_d_5_1_extra_parameter_keys(kind, family):
     unknown key raises. The cases are every family of the library: the 14
     univariate families, the 4 multivariate ones and the 10 copulas. Each
     evaluates its log-density on a few points with its ``example_params`` and a
-    key ``"unknown"`` added (for a copula, to its copula parameters); for
-    ``normal`` the parameters are those of ``student_t.example_params()``, the
-    case of the status audit of December 2026. Today every case returns finite
-    values; the GH and skewed-t copula cases cost seconds and are ``heavy``.
+    key ``"unknown"`` added (for a copula, to its copula parameters); for ``normal``
+    the parameters are those of ``student_t.example_params()``, the case of the
+    status audit of December 2026. Each case first makes the same call with its
+    family's parameters unchanged (for ``normal``, ``normal.example_params()``),
+    which must return finite values, so that a call that no longer works cannot pass
+    for the defect. Today every case returns finite values both with its parameters
+    unchanged and with the key added; the GH and skewed-t copula cases cost seconds
+    and are ``heavy``.
     """
     if kind == "univariate":
         params = family.example_params()
@@ -6564,27 +6585,31 @@ def test_d_5_1_extra_parameter_keys(kind, family):
         else:
             bad = {**params, "unknown": 1.0}
 
-        def call() -> object:
-            return jax.block_until_ready(family.logpdf(x, params=bad))
+        def call(given: dict) -> object:
+            return jax.block_until_ready(family.logpdf(x, params=given))
 
     elif kind == "multivariate":
         params = family.example_params(dim=2)
         x = jnp.asarray(np.random.default_rng(0).standard_normal((3, 2)))
         bad = {**params, "unknown": 1.0}
 
-        def call() -> object:
-            return jax.block_until_ready(family.logpdf(x, params=bad))
+        def call(given: dict) -> object:
+            return jax.block_until_ready(family.logpdf(x, params=given))
 
     else:
         params = family.example_params(dim=2)
         u = jnp.asarray(np.random.default_rng(1).uniform(0.1, 0.9, (3, 2)))
         bad = {**params, "copula": {**params["copula"], "unknown": 1.0}}
 
-        def call() -> object:
-            return jax.block_until_ready(family.copula_logpdf(u, params=bad))
+        def call(given: dict) -> object:
+            return jax.block_until_ready(family.copula_logpdf(u, params=given))
 
+    _require_finite(
+        np.asarray(call(params), dtype=float),
+        f"{family.name} with its example parameters",
+    )
     keys = sorted(bad["copula"]) if kind == "copula" else sorted(bad)
-    assert raised(call, Exception), (
+    assert raised(lambda: call(bad), Exception), (
         f"{family.name} with the parameter keys {keys} returned "
-        f"{np.asarray(call()).ravel().tolist()}"
+        f"{np.asarray(call(bad)).ravel().tolist()}"
     )
