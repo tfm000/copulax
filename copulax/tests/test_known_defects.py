@@ -6221,39 +6221,54 @@ def test_d_4b_8_residual_shape_feasible(model):
     law exists and report a finite, huge log-likelihood. The standardised
     skewed-t is m + γW + s√W Z with Z standard normal and W inverse gamma
     (ν/2, ν/2), so that E[W] = ν / (ν − 2) and, for ν > 4,
-    Var[W] = 2ν² / ((ν − 2)² (ν − 4)); its variance s² E[W] + γ² Var[W] is 1
-    with s² > 0 only if ν > 4 and γ² < 1 / Var[W] = (ν − 2)² (ν − 4) / (2ν²),
-    the bounds that ``SkewedT._standardise_params`` states. The correct fit
-    lies in that set and has a finite log-likelihood. The data are those of the
-    status audit of December 2026: 3,000 draws z of Student's t with 2.2 degrees
-    of freedom from NumPy's generator with seed 5, which the test reproduces,
-    and y = 0.3 + z. The cases, one model of each kind with
-    ``residual_dist=skewed_t``:
+    Var[W] = 2ν² / ((ν − 2)² (ν − 4)); its variance is s² E[W] + γ² Var[W]. For
+    γ ≠ 0 that variance is finite only if ν > 4, and it is 1 with s² > 0 only if
+    also γ² < 1 / Var[W] = (ν − 2)² (ν − 4) / (2ν²). The set the test checks is
+    the one ``SkewedT._standardise_params`` states for its free parameters: ν > 4
+    and that bound on γ. The correct fit lies in that set and has a finite
+    log-likelihood. The data are those of the status audit of December 2026:
+    3,000 draws z of Student's t with 2.2 degrees of freedom from NumPy's
+    generator with seed 5, which the test reproduces, and y = 0.3 + z. The
+    cases, one model of each kind with ``residual_dist=skewed_t``, each fitted
+    with ``maxiter=1000`` from the closed-form start (``init="analytical"``, the
+    default of the first two):
 
-    * ``ARMA(p=0, q=0)`` on y with ``maxiter=1000``, the audit's fit: today
-      ν = 1.4537, γ = −0.1500, log-likelihood 1.2616e10, converged False.
+    * ``ARMA(p=0, q=0)`` on y, the audit's fit: today ν = 1.4537, γ = −0.1500,
+      log-likelihood 1.2616e10, converged False.
     * ``GARCH(p=1, q=1)`` on z, the same draws without the mean that the model
-      does not have, with ``maxiter=1000``: today ν = 0.8987, γ = −0.1580,
-      log-likelihood 9.3069e9, converged False.
-    * ``ArmaGarch((0, 0), GARCH, (1, 1))`` on y with its defaults: today
-      ν = 1.5145, γ = −0.0501, log-likelihood 1.3041e9, converged False.
+      does not have: today ν = 0.8987, γ = −0.1580, log-likelihood 9.3069e9,
+      converged False.
+    * ``ArmaGarch((0, 0), GARCH, (1, 1))`` on y: today ν = 1.5404,
+      γ = −0.0833, log-likelihood 2.9818e9, converged False.
 
-    With the default ``maxiter`` the first two end inside the set today (ν 4.70
-    and 4.69), which is why they run with 1,000 steps.
+    A fit returns the best iterate of its Adam path. Each path starts at ν = 8,
+    γ = 0, comes down to ν = 4 and leaves the set at step 226, 225 and 225.
+    Between ν = 4 and ν = 2 the floors in ``_standardise_params`` make the
+    log-likelihood hugely negative; below ν = 2 it swings in sign, and within a
+    few steps an iterate with a log-likelihood of order +1e9 to +1e10 becomes
+    the best, after which the best iterate stays outside the set: a fit of at
+    least 244, 243 and 247 steps ends outside it. On four, three and four copies
+    of the data multiplied by 1 + 1e-13 u, u standard normal, every path leaves
+    the set at the same step, and a fit of at least 249, 246 and 245 steps ends
+    outside it. With the default 200 steps the first two fits end inside the set
+    (ν 4.70 and 4.69). The joint model's default start, its two-stage fit, puts
+    the path near ν = 4 with γ small, where it can stay for hundreds of steps:
+    from there, with 1,000 steps, the path leaves the set at step 937 on y and
+    not at all on one of four copies, which is why the joint case starts from
+    the closed-form point.
     """
     z = np.random.default_rng(5).standard_t(2.2, 3000)
     cases = {
-        "ARMA": (ARMA(p=0, q=0, residual_dist=skewed_t), 0.3 + z, {"maxiter": 1000}),
-        "GARCH": (GARCH(p=1, q=1, residual_dist=skewed_t), z, {"maxiter": 1000}),
+        "ARMA": (ARMA(p=0, q=0, residual_dist=skewed_t), 0.3 + z),
+        "GARCH": (GARCH(p=1, q=1, residual_dist=skewed_t), z),
         "ArmaGarch": (
             ArmaGarch((0, 0), GARCH, (1, 1), residual_dist=skewed_t),
             0.3 + z,
-            {},
         ),
     }
-    unfitted, data, options = cases[model]
+    unfitted, data = cases[model]
     y = jnp.asarray(data)
-    fitted = jax.block_until_ready(unfitted.fit(y, **options))
+    fitted = jax.block_until_ready(unfitted.fit(y, init="analytical", maxiter=1000))
     shape = fitted.params["residual"]
     nu = float(np.asarray(shape["nu"]))
     gamma_hat = float(np.asarray(shape["gamma"]))
