@@ -419,6 +419,10 @@ KNOWN_DEFECTS: dict[str, str] = {
         "`clayton_copula.copula_cdf` at θ<0: Where u^−θ + v^−θ < 1 it returns a finite "
         "value that is neither the copula's nor NaN, −0.8 at θ=−1."
     ),
+    "N-6": (
+        "`skewed_t.cdf` at γ=0 and 1<ν≤2: Every parameter derivative is exactly 0, and "
+        "the value is off by 5.5e-6 at ν=1.5."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -476,7 +480,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 94
+REGISTER_ROWS = 95
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -7024,4 +7028,44 @@ def test_n_5_clayton_cdf_negative_theta(theta):
     assert np.isnan(value) or abs(value) <= 1e-12, (
         f"Clayton cdf at (0.1, 0.1), θ = {theta}: {value:.6f}, where the extended "
         "family's value is 0"
+    )
+
+
+@known_defect("N-6")
+@pytest.mark.parametrize("quantity", ["value", "mu-derivative"])
+def test_n_6_cdf_infinite_variance(quantity):
+    """The skewed-t cdf at γ = 0 and ν = 1.5, and its derivative in μ.
+
+    N-6: at γ = 0 and 1 < ν ≤ 2 the mean that ``skewed_t.stats`` gives is
+    μ + γ·E[W] = 0·∞, NaN, although the law's mean, μ, exists for ν > 1. The cdf
+    places its quadrature breakpoints around that mean, so every breakpoint is NaN:
+    the value loses accuracy below ν = 2, and the derivatives in every parameter are
+    NaN, which the backward rule of the cdf replaces by exactly 0 (the ppf's
+    derivatives, taken through the cdf's, are 0 as well). At γ = 0 the law is the
+    Student-t law with location μ and scale σ, so at x = 0.7, μ = 0, σ = 1, ν = 1.5
+    the cdf is ``scipy.stats.t.cdf(0.7, 1.5)`` = 0.71178088, where the library
+    returns 0.71178633, and its derivative in μ is −``scipy.stats.t.pdf(0.7, 1.5)``
+    = −0.23931199, where the library returns 0. Absolute tolerance 1e-8 for both: at
+    ν = 2.2, away from the defect, the library's value is within 5e-13 of SciPy's
+    and its derivative in μ within 1e-9 of −f(x).
+    """
+    nu, x = 1.5, 0.7
+
+    def cdf(mu: jax.Array) -> jax.Array:
+        params = {"nu": nu, "mu": mu, "sigma": 1.0, "gamma": 0.0}
+        return jnp.sum(skewed_t.cdf(jnp.asarray([x]), params=params))
+
+    if quantity == "value":
+        expected = float(scipy.stats.t.cdf(x, nu))
+        observed = float(cdf(jnp.asarray(0.0)))
+    else:
+        expected = -float(scipy.stats.t.pdf(x, nu))
+        observed = float(jax.grad(cdf)(jnp.asarray(0.0)))
+    _require_finite(expected, "SciPy's reference")
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=0.0,
+        atol=1e-8,
+        err_msg=f"the skewed-t cdf's {quantity} at x = 0.7, γ = 0, ν = 1.5",
     )
