@@ -452,6 +452,26 @@ KNOWN_DEFECTS: dict[str, str] = {
         "`plot_acf` and `plot_pacf` for a series of shape (n, 1): The band is drawn "
         "for a sample of size 1, ±1.96, instead of ±1.96/√n."
     ),
+    "N-11": (
+        "`ppf(..., brent=True)` inside [1e-5, 1−1e-5]: Quantiles are wrong, negative "
+        "for the gamma law at small q and up to 471σ off for normal(50, 0.2)."
+    ),
+    "N-12": (
+        "`pdf` and `logpdf` of gamma, gh, ig, lognormal, nig, skewed_t and wald at the "
+        "ends of the support, and lognormal `logcdf` below it: Return NaN instead of "
+        "the limit."
+    ),
+    "N-13": (
+        "`gen_normal.cdf` at x=μ: The automatic derivatives in μ, α and β are NaN."
+    ),
+    "N-14": (
+        "`gen_normal.logpdf` at x=μ with β<1, float32: The automatic derivative in α "
+        "is NaN."
+    ),
+    "N-15": (
+        "`gen_normal.stats` skewness, Archimedean `example_params` θ and ARMA `stats` "
+        "root moduli in 64-bit mode: Their dtype is float32."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -509,7 +529,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 99
+REGISTER_ROWS = 104
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -7359,4 +7379,241 @@ def test_n_10_correlogram_band_column(plot):
         rtol=1e-9,
         atol=0.0,
         err_msg=f"{plot} band for a series of shape (400, 1)",
+    )
+
+
+@known_defect("N-11")
+@pytest.mark.parametrize(
+    ("dist", "params", "reference", "q"),
+    [
+        pytest.param(
+            gamma,
+            {"alpha": 0.3, "beta": 0.5},
+            scipy.stats.gamma(0.3, scale=2.0),
+            1e-4,
+            id="gamma0.3-q1e-4",
+        ),
+        pytest.param(
+            normal,
+            {"mu": 50.0, "sigma": 0.2},
+            scipy.stats.norm(50.0, 0.2),
+            0.2006,
+            id="normal50-q0.2006",
+        ),
+    ],
+)
+def test_n_11_brent_quantile_inside_clamp(dist, params, reference, q):
+    """The Brent quantile at probabilities inside the clamp.
+
+    N-11: ``ppf(..., brent=True)`` returns wrong quantiles at probabilities that the
+    clamp of D-4a-14a leaves alone. For the gamma law of shape 0.3 and rate 0.5 it
+    returns −1.152e-6 at q = 1e-4, a negative number outside the support, where the
+    quantile is 6.473e-14 (and −1.165e-6, −1.024e-6 at q = 1e-8, 1e-3; 2.64e-7
+    against 3.00e-7 at q = 0.01). For normal(50, 0.2) it is wrong at 18 of 41
+    probabilities from 0.001 to 0.999, by up to 471σ at q = 0.2006, and not
+    monotone there; normal(50, 1), normal(20, 1), normal(10, 0.5) and normal(0, 1e-3)
+    are wrong at fewer points, while normal(0, 1) and normal(−20, 40) are right.
+    The correct values are SciPy's quantiles (``scipy.stats.gamma.ppf``,
+    ``scipy.stats.norm.ppf``). Relative tolerance 1e-6, the accuracy the project's
+    decision of 3 December 2026 sets for quantiles at q from 1e-8 to 1 − 1e-8.
+    """
+    expected = float(reference.ppf(q))
+    _require_finite(expected, "SciPy's quantile")
+    observed = _brent_quantile(dist, q, params)
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-6,
+        atol=0.0,
+        err_msg=f"Brent quantile of {dist.name} {params} at q = {q}",
+    )
+
+
+@known_defect("N-12")
+@pytest.mark.parametrize(
+    ("dist", "params", "function", "x", "expected"),
+    [
+        pytest.param(gamma, {"alpha": 1.0, "beta": 1.0}, "pdf", 0.0, 1.0, id="gamma-0"),
+        pytest.param(
+            gamma, {"alpha": 1.0, "beta": 1.0}, "logpdf", 0.0, 0.0, id="gamma-log-0"
+        ),
+        pytest.param(
+            gamma, {"alpha": 1.0, "beta": 1.0}, "pdf", np.inf, 0.0, id="gamma-inf"
+        ),
+        pytest.param(
+            gh,
+            {
+                "lamb": 0.0,
+                "chi": 1.0,
+                "psi": 1.0,
+                "mu": 0.0,
+                "sigma": 1.0,
+                "gamma": 0.0,
+            },
+            "pdf",
+            np.inf,
+            0.0,
+            id="gh-inf",
+        ),
+        pytest.param(ig, {"alpha": 1.0, "beta": 1.0}, "pdf", 0.0, 0.0, id="ig-0"),
+        pytest.param(
+            lognormal, {"mu": 0.0, "sigma": 1.0}, "pdf", 0.0, 0.0, id="lognormal-0"
+        ),
+        pytest.param(
+            lognormal,
+            {"mu": 0.0, "sigma": 1.0},
+            "logcdf",
+            -1.0,
+            -np.inf,
+            id="lognormal-logcdf",
+        ),
+        pytest.param(
+            nig,
+            {"alpha": 2.5, "beta": 1.5, "delta": 1.0, "mu": 0.0},
+            "pdf",
+            np.inf,
+            0.0,
+            id="nig-inf",
+        ),
+        pytest.param(
+            skewed_t,
+            {"nu": 4.5, "mu": 0.0, "sigma": 1.0, "gamma": 1.0},
+            "pdf",
+            -np.inf,
+            0.0,
+            id="skewed_t-minus-inf",
+        ),
+        pytest.param(wald, {"mu": 1.0, "lamb": 1.0}, "pdf", 0.0, 0.0, id="wald-0"),
+    ],
+)
+def test_n_12_density_at_support_ends(dist, params, function, x, expected):
+    """Densities at the ends of the support, and a log-cdf below it.
+
+    N-12: ``pdf`` and ``logpdf`` return NaN at the ends of the support of seven
+    families (the stored outputs of the status audit of December 2026 hold NaN for
+    gamma with α = 1 at 0 and at +∞, gh, nig and skewed_t at ±∞, ig and lognormal
+    at 0, wald at 0 and +∞), and lognormal ``logcdf`` returns NaN at −1, below the
+    support. Correctly each returns its limit, as B2-10 asks of the copula
+    densities at the edge: the density of the gamma law with α = 1 and rate β at 0
+    is β (here 1, with logarithm 0); every other density here tends to 0, and the
+    log-cdf below the support is −∞. Relative tolerance 1e-12 on the finite limits,
+    which are exact; an infinite limit must be matched exactly.
+    """
+    observed = float(
+        jnp.ravel(getattr(dist, function)(jnp.asarray([x]), params=params))[0]
+    )
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-12,
+        atol=0.0,
+        err_msg=f"{dist.name}.{function} at x = {x} with {params}",
+    )
+
+
+@known_defect("N-13")
+@pytest.mark.parametrize("variable", ["mu", "alpha", "beta"])
+def test_n_13_gen_normal_cdf_gradient_centre(variable):
+    """The derivatives of the generalised normal cdf at its centre.
+
+    N-13: the automatic derivatives of ``gen_normal.cdf`` at x = μ are NaN, in μ, α
+    and β, in both precisions (the stored outputs of the status audit of December
+    2026 hold NaN at the parameter sets with β = 2). At x = μ the cdf is ½ for every
+    α and β, so its derivatives in α and β are 0, and its derivative in μ is minus
+    the density there, −β / (2αΓ(1/β)) (the density of ``scipy.stats.gennorm``):
+    −1/√π = −0.5641896 at μ = 0, α = 1, β = 2. Absolute tolerance 1e-10: the cdf is
+    smooth at its centre for β = 2, and the closed forms are exact.
+    """
+    params = {
+        "mu": jnp.asarray(0.0),
+        "alpha": jnp.asarray(1.0),
+        "beta": jnp.asarray(2.0),
+    }
+    expected = {
+        "mu": -2.0 / (2.0 * scipy.special.gamma(0.5)),
+        "alpha": 0.0,
+        "beta": 0.0,
+    }[variable]
+
+    def cdf(p: dict) -> jax.Array:
+        return jnp.sum(gen_normal.cdf(jnp.asarray([0.0]), params=p))
+
+    observed = float(jax.grad(cdf)(params)[variable])
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=0.0,
+        atol=1e-10,
+        err_msg=f"∂/∂{variable} of the generalised normal cdf at x = μ",
+    )
+
+
+@known_defect("N-14")
+@pytest.mark.float32
+def test_n_14_gen_normal_logpdf_alpha_cusp_float32():
+    """The α-derivative of the generalised normal log-density at its centre, β < 1.
+
+    N-14: in float32 the automatic derivative of ``gen_normal.logpdf`` in α at
+    x = μ is NaN when β < 1 (the stored float32 output of the status audit of
+    December 2026 at μ = −1, α = 0.5, β = 0.6). At x = μ the log-density is
+    log β − log 2 − log α − log Γ(1/β), so its derivative in α is −1/α = −2 here.
+    Relative tolerance 1e-5, single precision: at α = 2.5, β = 2 the library's
+    float32 derivative is within 2e-8 of −1/α.
+    """
+    params = {
+        "mu": jnp.asarray(-1.0),
+        "alpha": jnp.asarray(0.5),
+        "beta": jnp.asarray(0.6),
+    }
+
+    def logpdf(p: dict) -> jax.Array:
+        return jnp.sum(gen_normal.logpdf(jnp.asarray([-1.0]), params=p))
+
+    observed = float(jax.grad(logpdf)(params)["alpha"])
+    np.testing.assert_allclose(
+        observed,
+        -2.0,
+        rtol=1e-5,
+        atol=0.0,
+        err_msg="∂/∂α of the generalised normal log-density at x = μ, β = 0.6",
+    )
+
+
+@known_defect("N-15")
+@pytest.mark.parametrize("output", ["gen_normal", "clayton_copula", "ARMA"])
+def test_n_15_float32_outputs_64_bit(output):
+    """Outputs that stay float32 in 64-bit mode.
+
+    N-15: three outputs have dtype float32 whatever the precision of the session:
+    the skewness of ``gen_normal.stats`` (the literal ``jnp.float32(0.0)``), the θ of
+    an Archimedean copula's ``example_params`` (``jnp.float32``), and the empty root
+    moduli of the ``stats`` of an ARMA model without an MA or an AR part. The
+    snapshot tables of the status audit of December 2026 list them as exceptions.
+    Correctly an output has the session's default float dtype,
+    ``jnp.result_type(float)``, float64 in this module's 64-bit sessions; the values
+    themselves are right.
+    """
+    expected = jnp.result_type(float)
+    _require(expected == jnp.float64, f"the session's default float {expected}")
+    if output == "gen_normal":
+        value = gen_normal.stats(params={"mu": 0.0, "alpha": 1.0, "beta": 2.0})[
+            "skewness"
+        ]
+    elif output == "clayton_copula":
+        value = clayton_copula.example_params(dim=2)["copula"]["theta"]
+    else:
+        model = ARMA(
+            p=1,
+            q=0,
+            residual_dist=normal,
+            phi=[0.5],
+            theta=[],
+            mu=0.0,
+            sigma_eps=1.0,
+            residual_params={},
+        )
+        value = model.stats()["ma_root_moduli"]
+    observed = jnp.asarray(value).dtype
+    assert observed == expected, (
+        f"{output}: dtype {observed} in a session whose default float is {expected}"
     )
