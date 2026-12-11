@@ -30,7 +30,10 @@ The convention:
 import importlib
 import importlib.util
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
 import textwrap
 import uuid
@@ -499,6 +502,11 @@ KNOWN_DEFECTS: dict[str, str] = {
         "`mvt_student_t.stats` at 2<ν≤3: The skewness is 0, although the third moment "
         "does not exist."
     ),
+    "N-23": (
+        "`import copulax` from an unpacked source archive, whose `copulax.egg-info` "
+        "holds `SOURCES.txt` only: `__version__` is None, and from Python 3.12 the "
+        "version lookup warns, which ends the import under `-W error`."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -556,7 +564,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 111
+REGISTER_ROWS = 112
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -7847,4 +7855,123 @@ def test_n_22_mvt_student_t_skewness(dim):
     observed = np.asarray(mvt_student_t.stats(params=params)["skewness"], dtype=float)
     assert np.all(np.isnan(observed)), (
         f"skewness at ν = 2.5, d = {dim}: {observed.ravel().tolist()}, correctly NaN"
+    )
+
+
+# The one warning that the child interpreters of N-23 turn into an error: the option's
+# message field is matched against the start of the warning's text.
+_IMPLICIT_NONE_IS_AN_ERROR = "error:Implicit None on return values:DeprecationWarning"
+
+
+def _import_copulax_in(folder: Path) -> subprocess.CompletedProcess[str]:
+    """Import ``copulax`` in a fresh interpreter started in ``folder``.
+
+    The child runs ``import copulax`` and prints the type name of
+    ``copulax.__version__``. It has one warning filter of its own:
+    ``-W error:Implicit None on return values:DeprecationWarning`` turns the warning
+    that ``importlib.metadata`` gives for a missing ``Version`` field into an error,
+    and ``PYTHONWARNINGS`` is removed from its environment, so that no warning of a
+    dependency can end it. ``PYTHONSAFEPATH`` is removed as well: with ``-c`` the
+    child's ``sys.path`` then begins with ``folder``, so a package and a
+    ``copulax.egg-info`` there are found before any installed one.
+
+    Parameters
+    ----------
+    folder : pathlib.Path
+        The working folder of the child.
+
+    Returns
+    -------
+    subprocess.CompletedProcess of str
+        The child's exit status, and its stdout and stderr as text.
+    """
+    environment = {
+        name: value
+        for name, value in os.environ.items()
+        if name not in ("PYTHONWARNINGS", "PYTHONSAFEPATH")
+    }
+    return subprocess.run(
+        [
+            sys.executable,
+            "-W",
+            _IMPLICIT_NONE_IS_AN_ERROR,
+            "-c",
+            "import copulax; print(type(copulax.__version__).__name__)",
+        ],
+        cwd=folder,
+        env=environment,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=300,
+        check=False,
+    )
+
+
+@known_defect("N-23")
+def test_n_23_version_from_unpacked_source_archive(tmp_path):
+    """``import copulax`` from an unpacked source archive that is not installed.
+
+    N-23: ``copulax/__init__.py``, lines 11 to 14, takes ``__version__`` from
+    ``importlib.metadata.version("copulax")`` and catches ``PackageNotFoundError``
+    only. ``MANIFEST.in`` prunes ``copulax.egg-info`` (its line 33) and setuptools
+    still writes ``SOURCES.txt`` into that folder, so the source archive holds a
+    ``copulax.egg-info`` with that one file; the manifest's own comment says that
+    packagers run the suite from the unpacked archive. There the lookup finds that
+    folder before any installed copy, and no ``Version`` in it: Python 3.11 returns
+    None, and Python 3.12 and 3.13 return None with the DeprecationWarning
+    "Implicit None on return values is deprecated and will raise KeyErrors.", so a
+    run under ``-W error`` stops at this import, as a run of the suite from an
+    archive built during the status audit of December 2026 did while loading its
+    conftest. Correctly the import raises no warning and ``__version__`` is a
+    string, as ``importlib.metadata.version`` returns and as the library's own
+    fallback, ``"0.0.0+unknown"``, is.
+
+    The test builds that state in a temporary folder: a copy of the package
+    without its tests and bytecode, beside a ``copulax.egg-info`` that holds
+    ``SOURCES.txt`` only. A child interpreter started there, in which only the
+    warning of this defect is an error, imports the copy and prints the type of
+    ``__version__``; the test asserts exit status 0 and ``str``, discrete values
+    compared exactly. Observed for this test under Python 3.13.14: the child ends
+    on the warning, and without the filter it prints ``NoneType``. Observed for the
+    version call alone in such a folder: 3.11.15 returns None, 3.12.11 and 3.14.7
+    end on the warning, and the pre-release 3.15.0rc1 raises
+    ``importlib.metadata.MetadataNotFound``, a ``FileNotFoundError`` that the
+    ``except`` does not catch. The whole import under 3.11 and 3.12 is reasoned
+    from that call, which is its line 12. Each of these fails the assertion, which
+    does not depend on the warning existing. The control is the same command from
+    an empty folder, where the installed package must import and print ``str``.
+    The folder is the archive as the manifest makes it today: a repair in the
+    manifest rather than in ``copulax/__init__.py`` changes the archive, and this
+    construction with it.
+    """
+    package = Path(str(importlib.import_module("copulax").__file__)).parent
+    _require((package / "__init__.py").is_file(), f"no package at {package}")
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    archive = tmp_path / "archive"
+    shutil.copytree(
+        package,
+        archive / "copulax",
+        ignore=shutil.ignore_patterns("tests", "__pycache__"),
+    )
+    (archive / "copulax.egg-info").mkdir()
+    (archive / "copulax.egg-info" / "SOURCES.txt").write_text(
+        "copulax/__init__.py\n", encoding="utf-8"
+    )
+    control = _import_copulax_in(empty)
+    _require(
+        control.returncode == 0 and control.stdout.strip() == "str",
+        "the installed package imported from an empty folder: exit status "
+        f"{control.returncode}, printed {control.stdout.strip()!r}, stderr "
+        f"{control.stderr.strip()[-500:]!r}",
+    )
+    child = _import_copulax_in(archive)
+    last_line = child.stderr.strip().splitlines()[-1:]
+    assert child.returncode == 0 and child.stdout.strip() == "str", (
+        f"import copulax from the unpacked archive: exit status {child.returncode}, "
+        f"printed {child.stdout.strip()!r}, correctly 0 and 'str'; the last line of "
+        f"its stderr is {last_line}"
     )
