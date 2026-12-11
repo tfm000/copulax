@@ -549,6 +549,21 @@ KNOWN_DEFECTS: dict[str, str] = {
         "correlation matrix is Kendall's τ itself, not sin(πτ/2), 0.319 where the "
         "correlation is 0.5."
     ),
+    "N-31": (
+        '`skewed_t.fit(method="mle")`: The default budget (`lr=0.1`, `maxiter=100`) '
+        "stops far below the maximum, 33.8 below it and 32.5 below the law's own "
+        "parameters on a sample of 500 of the law."
+    ),
+    "N-32": (
+        '`mvt_gh.fit` (default method "em"): The default budget ends below the '
+        "`ldmle` fit of the same data, so short of the maximum: by 0.604 on a sample "
+        "of 500 in two dimensions."
+    ),
+    "N-33": (
+        '`nig.fit` (default method "em"): Stops short of the maximum, by 0.220 and '
+        "0.799 on two samples of 500 of the law; on the second, 1,000 iterations "
+        "still end 0.787 below."
+    ),
     "N-34": (
         '`asym_gen_normal.fit` (default method "mle"): It stops 0.7 and 1.07 '
         "log-likelihood units below the maximum on two samples of the family's own "
@@ -615,7 +630,15 @@ KNOWN_DEFECTS: dict[str, str] = {
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
 # behaviour is a project decision still to be taken, so no test can assert it yet.
-UNDECIDED: dict[str, str] = {}
+UNDECIDED: dict[str, str] = {
+    "N-29": (
+        '`mvt_gh.fit` and `mvt_skewed_t.fit` with `method="em"`, the default: The '
+        "`cov_method` argument, documented as used for the start of both methods, has "
+        "no effect under `em`, which starts from Pearson's covariance whatever is "
+        "passed. Should the EM start follow `cov_method`, should `em` refuse the "
+        "argument, or should the documentation say that `em` does not use it?"
+    ),
+}
 
 # The reason shared by the defects of the copula fit methods that 4.0.0 replaces.
 _REPLACED_FIT_METHODS = (
@@ -668,7 +691,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 131
+REGISTER_ROWS = 135
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -9579,4 +9602,280 @@ def test_n_30_copula_fit_kendall(family):
     assert abs(observed - expected) <= 1e-10, (
         f'{family}.fit_copula(u, corr_method="kendall"): correlation {observed!r}, '
         f"where sin(πτ̂/2) = {expected!r} (τ̂ = {tau!r})"
+    )
+
+
+@known_defect("N-31")
+@pytest.mark.heavy
+def test_n_31_skewed_t_mle_fit_maximum():
+    """The ``mle`` fit of the skewed-t law against the maximum.
+
+    N-31: ``skewed_t.fit(method="mle")``, documented as "projected-gradient maximum
+    likelihood", stops far below the maximum of the likelihood at its default budget
+    (``lr=0.1``, ``maxiter=100``), with no warning. The correct fit is the maximum
+    likelihood estimate: its log-likelihood within 0.01 of the maximum. The maximum is
+    found without the library, by Nelder-Mead (SciPy, ``xatol`` and ``fatol`` 1e-10)
+    on :func:`_skewed_t_logpdf`, started at the parameters the sample was drawn from
+    and at the default (``em``) fit, and must be at least as high as both. The
+    library's log-density is tied to :func:`_skewed_t_logpdf` at the truth first
+    (relative 1e-8; they agree to 1.3e-9). At the ``mle`` fit the two differ by up to
+    2.4e-5 per point, all of it the error of ``log_kv``'s large-argument series at
+    order 5.87 and argument 90 to 520 (row N-39), so every log-likelihood compared
+    here is computed with :func:`_skewed_t_logpdf`.
+
+    The sample: 500 draws of the law at ν = 4.5, μ = 3, σ = 2.5, γ = 2.5, as
+    μ + γW + σ√W·Z with W = 1/G, G gamma with shape and rate ν/2, from NumPy's
+    generator seeded 1 (the 500 values of G first, then Z). Today the fit is ν 10.74,
+    μ −4.94, σ 1.074, γ 10.82, 33.81 below the maximum (−1435.152116) and 32.53 below
+    the parameters the sample was drawn from; with ``maxiter=1000`` it ends 3.2e-5
+    below the maximum. On eight such samples (seeds 0 to 7) it ended between 0.25 and
+    254.5 below the maximum, and below the law's own parameters on five; the status
+    audit of December 2026 recorded 6.03 below the ``em`` fit on its own sample of
+    500. Row D-4b-9b is the same failure, a default budget that stalls, in the default
+    method ``em``. Tolerance 0.01: the fit run to convergence comes within 3.2e-5 of
+    the maximum, and today's ends 3,381 times further away.
+    """
+    truth = [4.5, 3.0, 2.5, 2.5]
+    rng = np.random.default_rng(1)
+    w = 1.0 / rng.gamma(0.5 * truth[0], 2.0 / truth[0], 500)
+    x = truth[1] + truth[3] * w + truth[2] * np.sqrt(w) * rng.standard_normal(500)
+
+    def loglik(p: np.ndarray) -> float:
+        if p[0] <= 0.0 or p[2] <= 0.0:
+            return -np.inf
+        value = float(np.sum(_skewed_t_logpdf(x, *p)))
+        return value if np.isfinite(value) else -np.inf
+
+    law = dict(zip(("nu", "mu", "sigma", "gamma"), truth, strict=True))
+    library = np.asarray(skewed_t.logpdf(jnp.asarray(x), params=law), dtype=float)
+    _require(
+        bool(
+            np.allclose(
+                library.ravel(), _skewed_t_logpdf(x, *truth), rtol=1e-8, atol=0.0
+            )
+        ),
+        "the library's log-density against _skewed_t_logpdf at the truth",
+    )
+    fitted = skewed_t.fit(jnp.asarray(x), method="mle").params
+    estimate = [float(fitted[k]) for k in ("nu", "mu", "sigma", "gamma")]
+    default = skewed_t.fit(jnp.asarray(x)).params
+    em_point = [float(default[k]) for k in ("nu", "mu", "sigma", "gamma")]
+    bounds = [loglik(np.asarray(truth)), loglik(np.asarray(em_point))]
+    maximum = -np.inf
+    for start in (truth, em_point):
+        result = scipy.optimize.minimize(
+            lambda p: -loglik(p),
+            x0=start,
+            method="Nelder-Mead",
+            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
+        )
+        _require(bool(result.success), f"the outside maximisation: {result.message}")
+        maximum = max(maximum, -float(result.fun))
+    _require(
+        bool(np.all(np.isfinite(bounds))) and maximum >= max(bounds),
+        f"the outside maximum {maximum!r} is below the truth's or the em fit's "
+        f"log-likelihood {bounds}",
+    )
+    observed = loglik(np.asarray(estimate))
+    assert observed >= maximum - 0.01, (
+        f'skewed_t.fit(method="mle"): {estimate}, log-likelihood {observed!r}, '
+        f"{observed - maximum:+.6f} from the maximum {maximum!r}"
+    )
+
+
+def _mvt_gh_logpdf(
+    x: np.ndarray,
+    lamb: float,
+    chi: float,
+    psi: float,
+    mu: np.ndarray,
+    gamma: np.ndarray,
+    sigma: np.ndarray,
+) -> np.ndarray:
+    """Return the multivariate GH log-density, computed with NumPy and scipy.
+
+    The law is the normal mean-variance mixture X = μ + Wγ + √W·AZ with AAᵀ = Σ and W
+    generalised inverse Gaussian with density
+    χ^(−λ)(χψ)^(λ/2) / (2K_λ(√(χψ))) · w^(λ−1) exp(−(χ/w + ψw)/2), the parametrisation
+    of McNeil, Frey and Embrechts (2005). Integrating the normal density over W with
+    ∫ w^(ν−1) exp(−(a/w + bw)/2) dw = 2(a/b)^(ν/2) K_ν(√(ab)) gives, with
+    Q = (x − μ)ᵀΣ⁻¹(x − μ), a = χ + Q, b = ψ + γᵀΣ⁻¹γ and ν = λ − d/2,
+
+        log f(x) = −(d/2) log 2π − ½ log|Σ| + (λ/2)(log ψ − log χ) − log K_λ(√(χψ))
+                   + (x − μ)ᵀΣ⁻¹γ + (ν/2)(log a − log b) + log K_ν(√(ab)),
+
+    with log K from ``scipy.special.kve``. Valid for χ > 0 and ψ > 0.
+
+    Parameters
+    ----------
+    x : numpy.ndarray
+        The points, of shape (n, d).
+    lamb, chi, psi : float
+        The mixing law's parameters, as the library names them.
+    mu, gamma : numpy.ndarray
+        The location and skewness vectors, of d values each in any shape.
+    sigma : numpy.ndarray
+        The dispersion matrix, of shape (d, d).
+
+    Returns
+    -------
+    numpy.ndarray
+        The log-density at each point, of shape (n,).
+    """
+    points = np.atleast_2d(np.asarray(x, dtype=float))
+    d = points.shape[1]
+    location = np.ravel(np.asarray(mu, dtype=float))
+    skewness = np.ravel(np.asarray(gamma, dtype=float))
+    inverse = np.linalg.inv(np.asarray(sigma, dtype=float))
+    _, log_det = np.linalg.slogdet(np.asarray(sigma, dtype=float))
+    centred = points - location
+    a = chi + np.einsum("ij,jk,ik->i", centred, inverse, centred)
+    b = psi + skewness @ inverse @ skewness
+    order = lamb - 0.5 * d
+    root = np.sqrt(a * b)
+    root0 = np.sqrt(chi * psi)
+    return (
+        -0.5 * d * np.log(2.0 * np.pi)
+        - 0.5 * log_det
+        + 0.5 * lamb * (np.log(psi) - np.log(chi))
+        - (np.log(scipy.special.kve(lamb, root0)) - root0)
+        + centred @ inverse @ skewness
+        + 0.5 * order * (np.log(a) - np.log(b))
+        + np.log(scipy.special.kve(order, root))
+        - root
+    )
+
+
+@known_defect("N-32")
+@pytest.mark.heavy
+def test_n_32_mvt_gh_em_fit_below_ldmle():
+    """The default fit of the multivariate GH law against the ``ldmle`` fit.
+
+    N-32: ``mvt_gh.fit`` documents its default method ``em`` as the ECME algorithm
+    (McNeil, Frey and Embrechts 2005, Section 3.4.2), a maximum likelihood method,
+    "generally more robust and faster-converging than LDMLE", and ``ldmle`` as a
+    maximum likelihood fit that takes μ and Σ from sample moments. On the sample below
+    the ``em`` fit ends below the ``ldmle`` fit of the same data. Every member of the
+    family is a lower bound for the maximum of the likelihood, so the ``em`` fit has
+    not reached it. The correct fit has a log-likelihood at least that of the
+    ``ldmle`` fit, less 0.01. Both log-likelihoods are computed without the library,
+    with :func:`_mvt_gh_logpdf`, which is tied first to the library's log-density at
+    both fits (relative 1e-12; they agree to 2e-14).
+
+    The sample: 500 draws in two dimensions of the law at λ = −1/2, χ = ψ = 1,
+    μ = γ = 0, Σ = I, as √W·Z with W inverse Gaussian of mean 1 and shape 1 (NumPy's
+    ``wald``, which is the GIG law at λ = −1/2, χ = ψ = 1) and Z standard normal, from
+    NumPy's generator seeded 5 (the 500 values of W first). Today ``em`` ends at
+    −1311.2033 and ``ldmle`` at −1310.5992, 0.604 above; ``em`` with ``maxiter=300``
+    ends 0.398 below ``ldmle`` and with ``maxiter=1000`` 0.017 above, so its default
+    budget stalls, as rows D-4b-9a to D-4b-9c record for univariate fits. On eight such
+    samples (seeds 0 to 7) ``em`` ended below ``ldmle`` on six, by 0.02 to 0.60; the
+    status audit of December 2026 recorded 2.31 below on its own sample of 500 in two
+    dimensions (and 6.11 above in five).
+    """
+    rng = np.random.default_rng(5)
+    w = rng.wald(1.0, 1.0, 500)
+    x = np.sqrt(w)[:, None] * rng.standard_normal((500, 2))
+    logliks = {}
+    for method in ("em", "ldmle"):
+        fitted = mvt_gh.fit(jnp.asarray(x), method=method)
+        p = {k: np.asarray(v, dtype=float) for k, v in fitted.params.items()}
+        outside = _mvt_gh_logpdf(
+            x,
+            float(p["lamb"]),
+            float(p["chi"]),
+            float(p["psi"]),
+            p["mu"],
+            p["gamma"],
+            p["sigma"],
+        )
+        library = np.asarray(
+            mvt_gh.logpdf(jnp.asarray(x), params=fitted.params), dtype=float
+        ).ravel()
+        _require(
+            bool(np.allclose(library, outside, rtol=1e-12, atol=0.0)),
+            f"the library's log-density against _mvt_gh_logpdf at the {method} fit",
+        )
+        logliks[method] = float(np.sum(outside))
+    _require_finite(np.array(list(logliks.values())), "the log-likelihoods")
+    assert logliks["em"] >= logliks["ldmle"] - 0.01, (
+        f"mvt_gh.fit (em): log-likelihood {logliks['em']!r}, "
+        f"{logliks['em'] - logliks['ldmle']:+.6f} from the ldmle fit's "
+        f"{logliks['ldmle']!r}"
+    )
+
+
+@known_defect("N-33")
+@pytest.mark.parametrize("seed", [6, 7])
+def test_n_33_nig_fit_maximum(seed):
+    """The default fit of the NIG law against the maximum.
+
+    N-33: ``nig.fit`` (default method ``em``, documented as "iterated Karlis (2002) EM
+    step", ``maxiter=100``) stops short of the maximum of the likelihood, with no
+    warning. The correct fit is the maximum likelihood estimate: its log-likelihood
+    within 0.01 of the maximum, found without the library by Nelder-Mead (SciPy,
+    ``xatol`` and ``fatol`` 1e-10) on ``scipy.stats.norminvgauss`` (a = αδ, b = βδ,
+    loc μ, scale δ), started at the parameters the sample was drawn from and at the
+    fit, and at least as high as the former. The library's log-density is tied to
+    SciPy's at the truth first (relative 1e-8). At the fit on the second sample the
+    two differ by up to 5.3e-8 per point, all of it the error of ``log_kv``'s
+    large-argument series at order 1 (row N-39), so every log-likelihood compared here
+    is computed with SciPy.
+
+    The samples: 500 draws of the law at α = 1, β = 0.6, δ = 2.5, μ = 3, as
+    μ + βW + √W·Z with W inverse Gaussian of mean δ/√(α² − β²) and shape δ² (NumPy's
+    ``wald``) and Z standard normal, from NumPy's generator seeded 6 and 7 (the 500
+    values of W first). Today the fit ends 0.220 and 0.799 below the maximums
+    (−1055.992318 and −1084.134613). With ``maxiter=1000`` it reaches the first and
+    still ends 0.787 below the second, which ``method="mle"`` with ``maxiter=1000``
+    reaches. On eight such samples (seeds 0 to 7) the default fit ended between 0.001
+    and 0.799 below the maximum; the status audit of December 2026 recorded 0.162 below
+    the ``mle`` fit on its own sample of 500. Rows D-4b-9a to D-4b-9c record default
+    budgets that stall in the gh, skewed-t and GIG fits; on the second sample a larger
+    budget is not enough. Tolerance 0.01: ``mle`` with ``maxiter=1000`` reaches both
+    maximums to 1e-6, and today's fit ends 22 and 80 times further away.
+    """
+    alpha, beta, delta, mu = 1.0, 0.6, 2.5, 3.0
+    rng = np.random.default_rng(seed)
+    w = rng.wald(delta / np.sqrt(alpha**2 - beta**2), delta**2, 500)
+    x = mu + beta * w + np.sqrt(w) * rng.standard_normal(500)
+
+    def loglik(p: np.ndarray) -> float:
+        a, b, d, m = p
+        if d <= 0.0 or a <= abs(b):
+            return -np.inf
+        return float(
+            np.sum(scipy.stats.norminvgauss.logpdf(x, a * d, b * d, loc=m, scale=d))
+        )
+
+    law = {"alpha": alpha, "beta": beta, "delta": delta, "mu": mu}
+    library = np.asarray(nig.logpdf(jnp.asarray(x), params=law), dtype=float).ravel()
+    outside = scipy.stats.norminvgauss.logpdf(
+        x, alpha * delta, beta * delta, loc=mu, scale=delta
+    )
+    _require(
+        bool(np.allclose(library, outside, rtol=1e-8, atol=0.0)),
+        "the library's log-density against scipy.stats.norminvgauss at the truth",
+    )
+    fitted = nig.fit(jnp.asarray(x)).params
+    estimate = [float(fitted[k]) for k in ("alpha", "beta", "delta", "mu")]
+    truth = loglik(np.array([alpha, beta, delta, mu]))
+    maximum = -np.inf
+    for start in ([alpha, beta, delta, mu], estimate):
+        result = scipy.optimize.minimize(
+            lambda p: -loglik(p),
+            x0=start,
+            method="Nelder-Mead",
+            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
+        )
+        _require(bool(result.success), f"the outside maximisation: {result.message}")
+        maximum = max(maximum, -float(result.fun))
+    _require(
+        np.isfinite(truth) and maximum >= truth,
+        f"the outside maximum {maximum!r} is below the truth's {truth!r}",
+    )
+    observed = loglik(np.asarray(estimate))
+    assert observed >= maximum - 0.01, (
+        f"nig.fit on the sample of seed {seed}: {estimate}, log-likelihood "
+        f"{observed!r}, {observed - maximum:+.6f} from the maximum {maximum!r}"
     )
