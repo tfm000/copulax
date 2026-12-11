@@ -2669,8 +2669,12 @@ def _t_copula_fit_and_profile(
     The sample is :func:`_t_copula_pseudo_observations`. The profile is taken at the
     correlation matrix the fit returns, and that matrix is first tied to the Kendall
     inversion of the sample computed with SciPy (:func:`_kendall_correlation`): the
-    two must agree to 0.05, which holds for the Kendall inversion the fit uses today
-    (to 1e-15) and for a joint maximum likelihood estimate of P at these sizes.
+    two must agree to 0.05. The Kendall inversion the fit uses today is within
+    1e-15 of it, and the joint maximum likelihood estimate of P within 0.0004 and
+    0.0030 on the two samples of D-4a-5b and 0.0104 on that of D-4a-5c: the largest
+    absolute difference of an entry, with the joint maximum of
+    :func:`_t_copula_loglik` over ν and the correlations found by Nelder-Mead
+    (SciPy).
 
     Parameters
     ----------
