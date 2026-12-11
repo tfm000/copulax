@@ -3866,6 +3866,7 @@ def test_b7_8_gh_copula_identified():
                 np.ravel(np.asarray(gh_copula.copula_logpdf(u, params=params)))
             )
         _require_finite(values[0], "the GH copula's log-density")
+        _require_finite(values[1], "the GH copula's log-density after the scaling")
         change = float(np.max(np.abs(values[1] - values[0])))
     assert not free_pair or change > 1e-3, (
         f"GH copula parameters {sorted(names)} include both chi and psi, and the "
