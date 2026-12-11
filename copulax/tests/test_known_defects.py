@@ -7317,27 +7317,44 @@ def _agn_logpdf(x: np.ndarray, zeta: float, alpha: float, kappa: float) -> np.nd
 @pytest.mark.heavy
 @pytest.mark.parametrize("family", ["student_t", "ig", "asym_gen_normal"])
 def test_n_9_fit_small_scale_start(family):
-    """Three maximum likelihood fits on data scaled by 0.01.
+    """Three default fits on data scaled by 0.01, against the fits of the data.
 
     N-9: the fits of ``student_t`` with ``method="mle"``, ``ig`` and
-    ``asym_gen_normal`` return their starting values when the data are scaled by
-    0.01. Their optimiser starts from a moment estimate, keeps the best iterate and
-    steps about 0.1 in the raw parameters, so once a scale parameter is below about
-    0.1 every step is worse than the start; the cause is that of D-4a-10a and
-    D-4a-10b (gamma and GIG). Correctly the fit maximises the likelihood. The
-    maximum likelihood estimate maps exactly under x → c·x (location and scale times
-    c, shapes unchanged), so the reference is an outside estimate for the unscaled
-    sample mapped to c = 0.01: ``scipy.stats.t.fit`` for 5,000 draws of t(3);
+    ``asym_gen_normal`` return their starting values, in every digit, when the data
+    are scaled by 0.01. Their optimiser starts from a moment estimate, steps about
+    0.1 in the raw parameters and keeps the best iterate, and at this scale no step
+    improves on the start; with 1,000 steps instead of 100 the three return the
+    same starting values. The cause is that of D-4a-10a and D-4a-10b (gamma and
+    GIG). With one correction of it made in memory, each fit run on the data
+    divided by their standard deviation and its parameters mapped back by the map
+    below, the three cases pass, with gaps −6.4e-5, −2.1e-5 and 0, and so do the
+    tests of D-4a-10a and D-4a-10b.
+
+    Correctly the fit of the scaled sample is the fit of the sample itself mapped by
+    the exact map of x → c·x: location and scale times c, shapes unchanged. The two
+    are compared on the outside log-likelihood of the scaled sample, where the
+    library's fit must be at least the reference's minus 0.01; today the three fall
+    short by 57.80, 3.005 and 10.26. For the Student-t and inverse gamma laws the
+    reference is an outside maximum likelihood estimate of the unscaled sample,
+    mapped to c = 0.01: ``scipy.stats.t.fit`` for 5,000 draws of t(3), and
     ``scipy.stats.invgamma.fit`` with the location fixed at 0 for 3,000 draws of the
-    inverse gamma law of shape 4 and scale 3; and a Nelder-Mead maximisation of
-    :func:`_agn_logpdf` for 3,000 draws of the law with ζ = 0, α = 1, κ = −0.5
-    (whose log-density the library's matches to 3e-14, checked first). The two
-    fits are compared on the outside log-likelihood of the scaled sample, and the
-    library's must be within 0.01 of the reference's. At unit scale the Student-t
-    and inverse gamma fits are within 1.3e-4 and 9e-6 of their references, while
-    the asymmetric generalised normal fit is 1.07 short there as well; at c = 0.01
-    the three fall short by 57.8, 3.01 and 11.33, the last at exactly its starting
-    values.
+    law of shape 4 and scale 3; at unit scale the library's fits are within 1.3e-4
+    and 9e-6 of them.
+
+    For the asymmetric generalised normal law, 3,000 draws at ζ = 0, α = 1,
+    κ = −0.5, the reference is the library's own default fit of the unscaled
+    sample, mapped, as in the test of D-4a-10b: that fit ends 1.07 below the maximum
+    of the likelihood at unit scale as well, though 1.20 above the likelihood of the
+    parameters the sample was drawn from, and this row does not concern that. The
+    reference is tied to a value from outside the library: its log-likelihood on
+    the unscaled sample, by :func:`_agn_logpdf`, must be at least that of a
+    Nelder-Mead maximisation of :func:`_agn_logpdf` minus 5. Today it is 1.07
+    below, and the starting values, which the fit returns at c = 0.01, are 11.33
+    below, so a reference that has itself collapsed to its starting values ends the
+    test as a real failure; with the correction above it is 2.79 below. Before
+    that, the library's log-density is checked against :func:`_agn_logpdf` at the
+    parameters the sample was drawn from, to an absolute 1e-10; the largest
+    difference measured is 3.0e-14.
     """
     c = 0.01
     if family == "student_t":
@@ -7383,8 +7400,23 @@ def test_n_9_fit_small_scale_start(family):
             options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
         )
         _require(bool(result.success), f"the outside maximisation: {result.message}")
-        zeta, alpha, kappa = result.x
-        reference = {"zeta": c * zeta, "alpha": c * alpha, "kappa": kappa}
+        base = {
+            key: float(value)
+            for key, value in asym_gen_normal.fit(jnp.asarray(x)).params.items()
+        }
+        loglik_base = float(
+            np.sum(_agn_logpdf(x, base["zeta"], base["alpha"], base["kappa"]))
+        )
+        _require(
+            loglik_base >= -float(result.fun) - 5.0,
+            f"the reference fit {base} has log-likelihood {loglik_base!r}, more than 5 "
+            f"below {-float(result.fun)!r}, that of the outside maximisation",
+        )
+        reference = {
+            "zeta": c * base["zeta"],
+            "alpha": c * base["alpha"],
+            "kappa": base["kappa"],
+        }
 
         def loglik(p: dict) -> float:
             return float(np.sum(_agn_logpdf(c * x, p["zeta"], p["alpha"], p["kappa"])))
