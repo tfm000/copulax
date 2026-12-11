@@ -28,9 +28,12 @@ The convention:
 """
 
 import importlib
+import importlib.util
 import json
 import re
+import sys
 import textwrap
+import uuid
 import warnings
 import zipfile
 from collections.abc import Callable
@@ -6463,29 +6466,29 @@ def test_d_4a_15_unkeyed_draws_fori_loop(under_jit):
     )
 
 
-@known_defect("D-4b-15")
-def test_d_4b_15_load_named_callable(tmp_path, capsys):
-    """Loading a file that names an arbitrary callable.
+def _scaler_copy(saved: Path, copy: Path, changes: dict) -> Path:
+    """Write a copy of a saved ``DataScaler`` file with its metadata changed.
 
-    D-4b-15: ``copulax.load`` imports any module that a file names and binds any
-    callable it names, with no allow-list: a ``DataScaler`` file whose
-    ``pre_fns`` names ``builtins.print`` loads, and the loaded scaler then calls
-    ``print`` on the data it transforms: it prints them, then fails on the None
-    that ``print`` returns (the status audit of December 2026 showed the same
-    with a file of its own). The correct load refuses a file that names
-    anything outside an allow-list, with no side effect. The test saves a fitted
-    ``DataScaler("zscore")`` to pytest's temporary directory, checks that it
-    loads, and writes a copy whose metadata names ``builtins.print`` as the
-    forward pre-transform, a payload that does nothing but name it. Loading the
-    copy must raise and print nothing. Today it returns a ``DataScaler`` whose
-    ``pre_fns`` is ``(print, None)``, and prints nothing.
+    Every entry of the file is copied as it is except ``metadata.json``, which is read
+    and written again with the entries of ``changes`` in place of its own. With no
+    changes, the copy differs from the file only in how its metadata is written, so
+    the copies made here differ from one another only in ``changes``.
+
+    Parameters
+    ----------
+    saved : pathlib.Path
+        The saved file.
+    copy : pathlib.Path
+        Where the copy is written.
+    changes : dict
+        The metadata entries to replace; each must be a key the metadata has.
+
+    Returns
+    -------
+    pathlib.Path
+        ``copy``.
     """
-    scaler = DataScaler("zscore").fit(jnp.asarray([[1.0, 2.0], [3.0, 5.0], [4.0, 9.0]]))
-    saved = tmp_path / "scaler.cpx"
-    scaler.save(str(saved))
-    load(str(saved))
-    named = tmp_path / "named.cpx"
-    with zipfile.ZipFile(saved) as source, zipfile.ZipFile(named, "w") as target:
+    with zipfile.ZipFile(saved) as source, zipfile.ZipFile(copy, "w") as target:
         _require(
             "metadata.json" in source.namelist(),
             f"the saved scaler holds {source.namelist()}",
@@ -6495,23 +6498,89 @@ def test_d_4b_15_load_named_callable(tmp_path, capsys):
             if entry == "metadata.json":
                 metadata = json.loads(data)
                 _require(
-                    "pre_fns" in metadata, f"the metadata holds {sorted(metadata)}"
+                    set(changes) <= set(metadata),
+                    f"the metadata holds {sorted(metadata)}",
                 )
-                metadata["pre_fns"] = [
-                    {"module": "builtins", "qualname": "print"},
-                    None,
-                ]
-                data = json.dumps(metadata).encode()
+                data = json.dumps({**metadata, **changes}).encode()
             target.writestr(entry, data)
-    capsys.readouterr()
-    refused = raised(lambda: load(str(named)), Exception)
-    printed = capsys.readouterr().out
-    # The message loads the file again only if the first load did not raise.
-    assert refused and printed == "", (
-        f"load of a file naming builtins.print: raised {refused}, printed "
-        f"{printed!r}"
-        + ("" if refused else f"; it returns pre_fns {load(str(named)).pre_fns}")
+    return copy
+
+
+@known_defect("D-4b-15")
+@pytest.mark.parametrize("payload", ["builtins-print", "unimported-module"])
+def test_d_4b_15_load_named_callable(payload, tmp_path, capsys, monkeypatch):
+    """Loading a file that names an arbitrary callable.
+
+    D-4b-15: ``copulax.load`` imports any module that a file names and binds any
+    callable it names, with no allow-list. The correct load refuses a file that
+    names anything outside an allow-list, with no side effect. The test saves a
+    fitted ``DataScaler("zscore")`` to pytest's temporary directory and writes each
+    copy of it with :func:`_scaler_copy`: first a copy with its metadata unchanged,
+    which must load, and then the case's copy, which differs from it only in the
+    forward pre-transform that ``pre_fns`` names. The cases:
+
+    * ``builtins-print``: the copy names ``builtins.print``, a payload that does
+      nothing but name it. Loading it must raise and print nothing. Today it
+      returns a ``DataScaler`` whose ``pre_fns`` is ``(print, None)``, and prints
+      nothing; the loaded scaler then calls ``print`` on the data it transforms:
+      it prints them, then fails on the None that ``print`` returns (the status
+      audit of December 2026 showed the same with a file of its own).
+    * ``unimported-module``: the copy names ``identity`` in a module that the test
+      writes to the temporary directory under a name of its own, which nothing has
+      imported, with the directory put first on ``sys.path`` for the test only; the
+      module holds one function, which returns its argument, and does nothing
+      when imported. Before the load the test requires that the name is not in
+      ``sys.modules`` and that ``importlib.util.find_spec`` finds the module, so
+      that a load that raises cannot be raising only because the module is
+      missing. Loading the copy must raise without importing the module, so that
+      the name is still not in ``sys.modules``. Today the load imports the module
+      and returns a ``DataScaler``. Either way the test takes the name out of
+      ``sys.modules`` again.
+    """
+    scaler = DataScaler("zscore").fit(jnp.asarray([[1.0, 2.0], [3.0, 5.0], [4.0, 9.0]]))
+    saved = tmp_path / "scaler.cpx"
+    scaler.save(str(saved))
+    unchanged = _scaler_copy(saved, tmp_path / "unchanged.cpx", {})
+    _require(
+        isinstance(load(str(unchanged)), DataScaler),
+        "the copy of the saved scaler with its metadata unchanged does not load",
     )
+    if payload == "builtins-print":
+        module, qualname = "builtins", "print"
+    else:
+        module, qualname = f"d_4b_15_payload_{uuid.uuid4().hex}", "identity"
+        (tmp_path / f"{module}.py").write_text("def identity(x):\n    return x\n")
+        monkeypatch.syspath_prepend(str(tmp_path))
+        _require(module not in sys.modules, f"{module} is imported before the load")
+        _require(
+            importlib.util.find_spec(module) is not None,
+            f"{module} is not found on sys.path",
+        )
+    named = _scaler_copy(
+        saved,
+        tmp_path / "named.cpx",
+        {"pre_fns": [{"module": module, "qualname": qualname}, None]},
+    )
+    loaded: dict = {}
+
+    def load_named() -> None:
+        loaded["scaler"] = load(str(named))
+
+    capsys.readouterr()
+    try:
+        refused = raised(load_named, Exception)
+    finally:
+        imported = module in sys.modules
+        if payload == "unimported-module":
+            sys.modules.pop(module, None)
+    printed = capsys.readouterr().out
+    message = f"load of a file naming {module}.{qualname}: raised {refused}"
+    if not refused:
+        message += f", returned pre_fns {loaded['scaler'].pre_fns}"
+    if payload == "builtins-print":
+        assert refused and printed == "", f"{message}, printed {printed!r}"
+    else:
+        assert refused and not imported, f"{message}, imported the module {imported}"
 
 
 # Every family of the library, for D-5-1. The GH and skewed-t copulas evaluate
