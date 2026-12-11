@@ -8525,9 +8525,10 @@ def test_n_35_mvt_normal_fit_divisor():
     divide by n, as ``normal.fit`` already does. On the 50 draws of
     :func:`_divisor_sample` every entry of today's covariance is 50/49 = 1.0204 times
     ``np.cov(x, rowvar=False, ddof=0)``. Relative tolerance 1e-10 with ``atol=0.0``:
-    the ratio 50/49 is 2 % away. The other half of the decision, that the docstring of
-    each normal fit states its divisor, is not asserted: no test can read what a
-    docstring means. A closed-form fit, cheap in cost, so not ``heavy``.
+    the ratio 50/49 is 2 % away. The project's decision of 10 December 2026 also asks
+    that the docstring of each normal fit state its divisor; that is not asserted: no
+    test can read what a docstring means. A closed-form fit, cheap in cost, so not
+    ``heavy``.
     """
     x = _divisor_sample()
     expected = np.cov(x, rowvar=False, ddof=0)
@@ -8988,7 +8989,7 @@ def test_n_41_gen_normal_lower_tail_cdf(x):
     Today: 3.6637e-15 against 3.6789e-15 at x = −5.5, and 0 against 1.076e-17 at
     x = −6 and 5.612e-30 at x = −8. The form the status audit of December 2026
     suggests, 0.5·Q(1/β, |z|^β) for z < 0 with Q the upper function, equal in exact
-    arithmetic, is a change of formula that needs the project's approval.
+    arithmetic, is one way to reach it; the test holds the value, not the form.
 
     Relative tolerance 1e-10: at x = −1 and −2, before the cancellation shows, the
     library agrees with SciPy to 2.5e-14 and 4.9e-15 relative.
