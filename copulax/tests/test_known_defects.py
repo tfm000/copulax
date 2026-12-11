@@ -7543,75 +7543,80 @@ def test_n_11_brent_quantile_grid(dist, params, reference, probabilities):
     )
 
 
+# The points of N-12: for each family a recorded parameter set of the snapshot store,
+# an end of the support at which its recorded density and log-density are NaN, a
+# label for the end, and the limits of the density and of its logarithm there. The
+# NIG law has two sets, skewed to the right and to the left.
+_N12_GH = {"lamb": 0.0, "chi": 1.0, "psi": 1.0, "mu": 0.0, "sigma": 1.0, "gamma": 0.0}
+_N12_SKEWED_T = {"nu": 4.5, "mu": 0.0, "sigma": 1.0, "gamma": 1.0}
+_N12_DENSITY_ENDS = [
+    (gamma, {"alpha": 1.0, "beta": 0.4}, 0.0, "0", 0.4, float(np.log(0.4))),
+    (gamma, {"alpha": 1.0, "beta": 0.4}, np.inf, "inf", 0.0, -np.inf),
+    (gh, _N12_GH, -np.inf, "minus-inf", 0.0, -np.inf),
+    (gh, _N12_GH, np.inf, "inf", 0.0, -np.inf),
+    (ig, {"alpha": 1.0, "beta": 1.0}, 0.0, "0", 0.0, -np.inf),
+    (lognormal, {"mu": 0.0, "sigma": 1.0}, 0.0, "0", 0.0, -np.inf),
+    (
+        nig,
+        {"alpha": 2.5, "beta": 1.5, "delta": 1.0, "mu": 0.0},
+        np.inf,
+        "inf",
+        0.0,
+        -np.inf,
+    ),
+    (
+        nig,
+        {"alpha": 1.2, "beta": -0.9, "delta": 0.6, "mu": -1.0},
+        -np.inf,
+        "minus-inf",
+        0.0,
+        -np.inf,
+    ),
+    (skewed_t, _N12_SKEWED_T, -np.inf, "minus-inf", 0.0, -np.inf),
+    (skewed_t, _N12_SKEWED_T, np.inf, "inf", 0.0, -np.inf),
+    (wald, {"mu": 1.0, "lamb": 1.0}, 0.0, "0", 0.0, -np.inf),
+    (wald, {"mu": 1.0, "lamb": 1.0}, np.inf, "inf", 0.0, -np.inf),
+]
+
+
 @known_defect("N-12")
 @pytest.mark.parametrize(
     ("dist", "params", "function", "x", "expected"),
     [
-        pytest.param(gamma, {"alpha": 1.0, "beta": 1.0}, "pdf", 0.0, 1.0, id="gamma-0"),
         pytest.param(
-            gamma, {"alpha": 1.0, "beta": 1.0}, "logpdf", 0.0, 0.0, id="gamma-log-0"
-        ),
-        pytest.param(
-            gamma, {"alpha": 1.0, "beta": 1.0}, "pdf", np.inf, 0.0, id="gamma-inf"
-        ),
-        pytest.param(
-            gh,
-            {
-                "lamb": 0.0,
-                "chi": 1.0,
-                "psi": 1.0,
-                "mu": 0.0,
-                "sigma": 1.0,
-                "gamma": 0.0,
-            },
-            "pdf",
-            np.inf,
-            0.0,
-            id="gh-inf",
-        ),
-        pytest.param(ig, {"alpha": 1.0, "beta": 1.0}, "pdf", 0.0, 0.0, id="ig-0"),
-        pytest.param(
-            lognormal, {"mu": 0.0, "sigma": 1.0}, "pdf", 0.0, 0.0, id="lognormal-0"
-        ),
+            dist, params, function, x, limit, id=f"{dist.name}-{function}-{end}"
+        )
+        for dist, params, x, end, pdf_limit, logpdf_limit in _N12_DENSITY_ENDS
+        for function, limit in (("pdf", pdf_limit), ("logpdf", logpdf_limit))
+    ]
+    + [
         pytest.param(
             lognormal,
             {"mu": 0.0, "sigma": 1.0},
             "logcdf",
             -1.0,
             -np.inf,
-            id="lognormal-logcdf",
-        ),
-        pytest.param(
-            nig,
-            {"alpha": 2.5, "beta": 1.5, "delta": 1.0, "mu": 0.0},
-            "pdf",
-            np.inf,
-            0.0,
-            id="nig-inf",
-        ),
-        pytest.param(
-            skewed_t,
-            {"nu": 4.5, "mu": 0.0, "sigma": 1.0, "gamma": 1.0},
-            "pdf",
-            -np.inf,
-            0.0,
-            id="skewed_t-minus-inf",
-        ),
-        pytest.param(wald, {"mu": 1.0, "lamb": 1.0}, "pdf", 0.0, 0.0, id="wald-0"),
+            id="LogNormal-logcdf-minus-1",
+        )
     ],
 )
 def test_n_12_density_at_support_ends(dist, params, function, x, expected):
     """Densities at the ends of the support, and a log-cdf below it.
 
-    N-12: ``pdf`` and ``logpdf`` return NaN at the ends of the support of seven
-    families (the stored outputs of the status audit of December 2026 hold NaN for
-    gamma with α = 1 at 0 and at +∞, gh, nig and skewed_t at ±∞, ig and lognormal
-    at 0, wald at 0 and +∞), and lognormal ``logcdf`` returns NaN at −1, below the
-    support. Correctly each returns its limit, as B2-10 asks of the copula
-    densities at the edge: the density of the gamma law with α = 1 and rate β at 0
-    is β (here 1, with logarithm 0); every other density here tends to 0, and the
-    log-cdf below the support is −∞. Relative tolerance 1e-12 on the finite limits,
-    which are exact; an infinite limit must be matched exactly.
+    N-12: ``pdf`` and ``logpdf`` return NaN at ends of the support of seven
+    families, and lognormal ``logcdf`` returns NaN at −1, below the support. The
+    cases are every point at which the recorded outputs of the status audit of
+    December 2026 hold NaN, each function at each end, on one recorded parameter
+    set per family: the gamma law with α = 1 at 0 and at +∞; gh with γ = 0 and
+    skewed_t with γ = 1 at −∞ and at +∞; ig and lognormal at 0; wald at 0 and at
+    +∞; and nig at the end its skewness points to, +∞ for β = 1.5 and −∞ for
+    β = −0.9, its other end being right today (0 and −∞). Correctly each returns
+    its limit, as B2-10 asks of the copula densities at the edge: the density of
+    the gamma law with α = 1 and rate β at 0 is β, here 0.4 with logarithm
+    log 0.4 = −0.916291 (``scipy.stats.gamma(1, scale=2.5)`` gives both); every
+    other density here tends to 0 and its logarithm to −∞, and the log-cdf below
+    the support is −∞. Relative tolerance 1e-12 on the finite limits, which are
+    exact; a limit of 0 or −∞ must be matched exactly.
     """
     observed = float(
         jnp.ravel(getattr(dist, function)(jnp.asarray([x]), params=params))[0]
