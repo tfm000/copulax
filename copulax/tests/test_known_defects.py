@@ -44,6 +44,8 @@ import scipy.special
 import scipy.stats
 
 from copulax._src._distributions import Univariate
+from copulax._src.timeseries._joint import ArmaGarchTerminalState
+from copulax._src.timeseries._variance import EGARCHTerminalState
 from copulax.copulas import (
     amh_copula,
     clayton_copula,
@@ -66,6 +68,7 @@ from copulax.multivariate import (
 )
 from copulax.special import log_kv, stdtr
 from copulax.tests._isolated import run_isolated
+from copulax.timeseries import EGARCH, ArmaGarch
 from copulax.univariate import (
     asym_gen_normal,
     gamma,
@@ -4793,4 +4796,279 @@ def test_b7_5_skewed_t_nu_derivative():
         score,
         rtol=1e-6,
         err_msg="the ν-derivative of the summed mvt_skewed_t.logpdf at γ = 0",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Time series
+# ---------------------------------------------------------------------------
+
+# The EGARCH(1, 1) case of the status audit of December 2026: the parameters, the
+# terminal state (z_n, log σ²_n) at the end of its series, and eight uniforms.
+_EGARCH = {"omega": -0.02, "alpha": -0.10, "gamma": 0.20, "beta": 0.95}
+_EGARCH_LAST = (-0.6133441464907154, 0.4203418666962491)
+_EGARCH_UNIFORMS = [0.02, 0.5, 0.97, 0.10, 0.80, 0.30, 0.995, 0.01]
+# The mean part of the joint model, chosen here: φ, μ and the last value y_n.
+_JOINT_MEAN = (0.3, 0.1, 0.25)
+
+
+def _egarch_documented(z: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Roll the documented EGARCH(1, 1) recursion, in NumPy.
+
+    The recursion that ``copulax.timeseries`` documents, with α the leverage and γ
+    the size coefficient, is
+
+        log σ²_t = ω + α z_{t−1} + γ(|z_{t−1}| − E|z|) + β log σ²_{t−1},
+        ε_t = σ_t z_t,
+
+    with E|z| = √(2/π) for normal innovations. It starts from ``_EGARCH_LAST``
+    with the parameters ``_EGARCH``.
+
+    Parameters
+    ----------
+    z : numpy.ndarray
+        The standardised innovations z_1, …, z_h.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        The innovations ε_1, …, ε_h and the variances σ²_1, …, σ²_h.
+    """
+    p = _EGARCH
+    z_last, log_var_last = _EGARCH_LAST
+    eps, variances = [], []
+    for z_t in np.asarray(z, dtype=float):
+        log_var = (
+            p["omega"]
+            + p["alpha"] * z_last
+            + p["gamma"] * (abs(z_last) - np.sqrt(2.0 / np.pi))
+            + p["beta"] * log_var_last
+        )
+        eps.append(np.exp(0.5 * log_var) * z_t)
+        variances.append(np.exp(log_var))
+        z_last, log_var_last = z_t, log_var
+    return np.array(eps), np.array(variances)
+
+
+def _egarch_model() -> EGARCH:
+    """Return the EGARCH(1, 1) model of ``_EGARCH``, built from its parameters.
+
+    The residual law is ``normal``, and the terminal state is ``_EGARCH_LAST``, so
+    that ``forecast`` and ``rvs`` need no fit.
+
+    Returns
+    -------
+    EGARCH
+        The model.
+    """
+    return EGARCH(
+        p=1,
+        q=1,
+        residual_dist=normal,
+        omega=_EGARCH["omega"],
+        alpha=[_EGARCH["alpha"]],
+        gamma=[_EGARCH["gamma"]],
+        beta=[_EGARCH["beta"]],
+        residual_params={},
+        terminal_state=EGARCHTerminalState(
+            z_lags=jnp.asarray([_EGARCH_LAST[0]]),
+            log_var_lags=jnp.asarray([_EGARCH_LAST[1]]),
+        ),
+    )
+
+
+def _joint_egarch_model() -> ArmaGarch:
+    """Return the AR(1)-EGARCH(1, 1) model, built from its parameters.
+
+    The mean is y_t = μ + φ(y_{t−1} − μ) + ε_t with (φ, μ, y_n) = ``_JOINT_MEAN``,
+    and the variance part is that of ``_egarch_model``, with its terminal state.
+
+    Returns
+    -------
+    ArmaGarch
+        The model.
+    """
+    phi, mu, y_last = _JOINT_MEAN
+    return ArmaGarch(
+        (1, 0),
+        EGARCH,
+        (1, 1),
+        residual_dist=normal,
+        phi=[phi],
+        theta=[],
+        mu=mu,
+        var_params={
+            "omega": _EGARCH["omega"],
+            "alpha": [_EGARCH["alpha"]],
+            "gamma": [_EGARCH["gamma"]],
+            "beta": [_EGARCH["beta"]],
+        },
+        residual_params={},
+        terminal_state=ArmaGarchTerminalState(
+            y_lags=jnp.asarray([y_last]),
+            eps_lags=jnp.zeros((0,)),
+            var_state=(jnp.asarray([_EGARCH_LAST[0]]), jnp.asarray([_EGARCH_LAST[1]])),
+        ),
+    )
+
+
+@known_defect("D-4a-18a")
+def test_d_4a_18a_egarch_analytical_forecast():
+    """The one-step analytical forecast of the EGARCH model.
+
+    D-4a-18a: ``EGARCH.forecast(1, method="analytical")`` exchanges α and γ: it
+    multiplies |z_n| − E|z| by α and z_n by γ. The correct forecast is the next
+    variance of the documented recursion (``_egarch_documented``), which the fit's
+    likelihood follows (the status audit of December 2026 found the conditional
+    variances of the fit's recursion equal to a NumPy roll of the documented one
+    to 1e-14). The model is built from the audit's parameters, ω = −0.02,
+    α = −0.10, γ = 0.20, β = 0.95 with normal innovations, and from the terminal
+    state at the end of its series, z_n = −0.613344, log σ²_n = 0.420342. The
+    correct value is exp(ω + α z_n + γ(|z_n| − √(2/π)) + β log σ²_n) =
+    1.4974311977; today it is 1.3166754821, the value with α and γ exchanged.
+    Relative tolerance 1e-12.
+    """
+    _, variances = _egarch_documented(np.zeros(1))
+    expected = float(variances[0])
+    _require_finite(expected, "the documented one-step variance")
+    observed = float(
+        np.asarray(_egarch_model().forecast(1, method="analytical")["variance"])[0]
+    )
+    _require_finite(observed, "the forecast")
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-12,
+        err_msg="EGARCH.forecast(1, method='analytical')['variance']",
+    )
+
+
+@known_defect("D-4a-18b")
+@pytest.mark.parametrize(
+    "path",
+    ["rvs", "forecast", pytest.param("refit", marks=pytest.mark.heavy)],
+)
+def test_d_4a_18b_egarch_simulation_paths(path):
+    """The paths that the EGARCH model simulates.
+
+    D-4a-18b: ``EGARCH.rvs`` and ``EGARCH.forecast(method="simulation")`` roll the
+    recursion with α and γ exchanged. The model is the one of the test of
+    D-4a-18a. The correct paths are those of the documented recursion
+    (``_egarch_documented``), and a fit to them recovers α and γ in their places.
+    The cases:
+
+    * ``rvs``: ``rvs(u=U)`` with the audit's eight uniforms U, whose innovations
+      are Φ⁻¹(U). The correct path is the documented roll, from −2.513164 to
+      −3.167436; today the largest difference from it is 1.1146, and the path
+      equals the roll with α and γ exchanged to 4e-15. Absolute and relative
+      tolerance 1e-12.
+    * ``forecast``: the paths of ``forecast(8, method="simulation", u=U)``, which
+      are those of ``rvs(u=U)`` today; as for ``rvs``.
+    * ``refit``: a fit of EGARCH(1, 1) with normal innovations and
+      ``maxiter=600`` to 6,000 draws of ``rvs`` with the key ``PRNGKey(3)``, the
+      audit's seed. The fit must return α and γ unexchanged, asserted as
+      α̂ < 0.05 < γ̂, the midpoint of the true α = −0.10 and γ = 0.20. Today it
+      returns α̂ = 0.2042 and γ̂ = −0.0883, with converged False. With the
+      simulation corrected in memory (α and γ put in their documented places in
+      the roll) and nothing else changed, it returns α̂ = −0.1187 and γ̂ = 0.1953
+      with standard errors 0.0093 and 0.0155 (the fit's own) and converged True,
+      so that the midpoint lies 18 and 9 standard errors from the two estimates.
+    """
+    model = _egarch_model()
+    if path == "refit":
+        draws = np.ravel(
+            np.asarray(model.rvs(size=(1, 6000), key=jax.random.PRNGKey(3)))
+        )
+        _require_finite(draws, "the draws")
+        fitted = jax.block_until_ready(
+            EGARCH(p=1, q=1, residual_dist=normal).fit(jnp.asarray(draws), maxiter=600)
+        )
+        alpha = float(np.asarray(fitted.params["alpha"])[0])
+        gamma_hat = float(np.asarray(fitted.params["gamma"])[0])
+        _require_finite(np.array([alpha, gamma_hat]), "the fitted α and γ")
+        midpoint = 0.5 * (_EGARCH["alpha"] + _EGARCH["gamma"])
+        assert alpha < midpoint < gamma_hat, (
+            f"EGARCH fit to 6,000 draws of rvs: α {alpha:.4f} and γ {gamma_hat:.4f}, "
+            f"for the true α {_EGARCH['alpha']} and γ {_EGARCH['gamma']}"
+        )
+        return
+    u = jnp.asarray(_EGARCH_UNIFORMS)
+    expected, _ = _egarch_documented(scipy.stats.norm.ppf(_EGARCH_UNIFORMS))
+    _require_finite(expected, "the documented path")
+    if path == "rvs":
+        observed = np.asarray(model.rvs(u=u))
+    else:
+        result = model.forecast(len(_EGARCH_UNIFORMS), method="simulation", u=u)
+        observed = np.ravel(np.asarray(result["paths"]))
+    _require_finite(observed, "the simulated path")
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-12,
+        atol=1e-12,
+        err_msg=f"EGARCH path through {path}, against the documented recursion",
+    )
+
+
+@known_defect("D-4a-18c")
+def test_d_4a_18c_joint_egarch_forecast():
+    """The one-step analytical forecast of the joint model with EGARCH variance.
+
+    D-4a-18c: ``ArmaGarch(var_model=EGARCH).forecast(1, method="analytical")``
+    exchanges α and γ in the variance, as the standalone model of D-4a-18a does.
+    The model is the AR(1) mean φ = 0.3, μ = 0.1 with last value 0.25 (chosen
+    here; the variance does not depend on it) and the EGARCH(1, 1) part of the
+    test of D-4a-18a, with its terminal state. The correct variance is that of the
+    documented recursion, 1.4974311977; today it is 1.3166754821. Relative
+    tolerance 1e-12.
+    """
+    _, variances = _egarch_documented(np.zeros(1))
+    expected = float(variances[0])
+    _require_finite(expected, "the documented one-step variance")
+    result = _joint_egarch_model().forecast(1, method="analytical")
+    observed = float(np.asarray(result["variance"])[0])
+    _require_finite(observed, "the forecast")
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-12,
+        err_msg="ArmaGarch(var_model=EGARCH).forecast(1)['variance']",
+    )
+
+
+@known_defect("D-4a-18d")
+@pytest.mark.parametrize("path", ["rvs", "forecast"])
+def test_d_4a_18d_joint_egarch_simulation(path):
+    """The paths that the joint model with EGARCH variance simulates.
+
+    D-4a-18d: ``ArmaGarch(var_model=EGARCH).rvs`` rolls the variance with α and γ
+    exchanged, and ``forecast(method="simulation", u=U)`` returns the paths of
+    ``rvs(u=U)``. The model is that of the test of D-4a-18c. The correct path
+    is the documented recursion (``_egarch_documented``) under the mean
+    y_t = μ + φ(y_{t−1} − μ) + ε_t, with the innovations Φ⁻¹(U) of the audit's
+    eight uniforms U. The cases are ``rvs(u=U)`` and the paths of
+    ``forecast(8, method="simulation", u=U)``; today each differs from the correct
+    path by up to 1.0882. Absolute and relative tolerance 1e-12.
+    """
+    phi, mu, y_last = _JOINT_MEAN
+    eps, _ = _egarch_documented(scipy.stats.norm.ppf(_EGARCH_UNIFORMS))
+    expected = []
+    for eps_t in eps:
+        y_last = mu + phi * (y_last - mu) + eps_t
+        expected.append(y_last)
+    _require_finite(np.array(expected), "the documented path")
+    model = _joint_egarch_model()
+    u = jnp.asarray(_EGARCH_UNIFORMS)
+    if path == "rvs":
+        observed = np.asarray(model.rvs(u=u))
+    else:
+        result = model.forecast(len(_EGARCH_UNIFORMS), method="simulation", u=u)
+        observed = np.ravel(np.asarray(result["paths"]))
+    _require_finite(observed, "the simulated path")
+    np.testing.assert_allclose(
+        observed,
+        np.array(expected),
+        rtol=1e-12,
+        atol=1e-12,
+        err_msg=f"ArmaGarch(var_model=EGARCH) path through {path}",
     )
