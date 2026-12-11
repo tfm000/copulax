@@ -2436,11 +2436,13 @@ def test_d_4a_3b_frank_fit_negative_dependence(theta):
 def _kendall_se_bound(tau: float, n: int) -> float:
     """Return an upper bound on the standard error of the sample Kendall's τ.
 
-    The sample τ-a of continuous data is a U-statistic of degree 2 whose kernel,
+    The sample τ-a of continuous data is a U-statistic of degree m = 2 whose kernel,
     the sign of (X₁ − X₂)(Y₁ − Y₂), has variance ζ₂ = 1 − τ². Its variance is
-    [4(n − 2)ζ₁ + 2ζ₂]/(n(n − 1)), where ζ₁ ≤ ζ₂ is the variance of the kernel's
-    conditional mean given one observation (Hoeffding 1948), so it is below
-    4(1 − τ²)/n whatever the law.
+    [4(n − 2)ζ₁ + 2ζ₂]/(n(n − 1)), where ζ₁ is the variance of the kernel's
+    conditional mean given one observation, and ζ₁ ≤ ζ₂/2 (Hoeffding 1948), so the
+    variance is at most 2ζ₂/n = 2(1 − τ²)/n whatever the law: the bound
+    Var(Uₙ) ≤ (m/n)·ζ_m of a U-statistic of degree m (Serfling 1980, section
+    5.2.1).
 
     Parameters
     ----------
@@ -2452,16 +2454,20 @@ def _kendall_se_bound(tau: float, n: int) -> float:
     Returns
     -------
     float
-        2·√((1 − τ²)/n).
+        √(2(1 − τ²)/n).
     """
-    return float(2.0 * np.sqrt((1.0 - tau**2) / n))
+    return float(np.sqrt(2.0 * (1.0 - tau**2) / n))
 
 
-def _frank_draws_tau(theta: float) -> tuple[float, float, float]:
-    """Return the sample Kendall's τ of 5,000 Frank draws, τ(θ) and the tolerance.
+def _frank_draws_statistics(
+    theta: float,
+) -> tuple[float, float, float, list[float], list[float]]:
+    """Return what D-4a-4a and D-4a-4b test of 5,000 draws of the Frank copula.
 
-    The draws are ``frank_copula.copula_rvs`` with key 0; the tolerance is four times
-    :func:`_kendall_se_bound` at τ(θ).
+    The draws are ``frank_copula.copula_rvs`` with key 0. Their sample Kendall's τ
+    comes from ``scipy.stats.kendalltau`` and τ(θ) from :func:`_frank_tau`; the
+    tolerance on τ is four times :func:`_kendall_se_bound` at τ(θ); and each margin
+    is tested against the uniform law by ``scipy.stats.kstest``.
 
     Parameters
     ----------
@@ -2470,8 +2476,9 @@ def _frank_draws_tau(theta: float) -> tuple[float, float, float]:
 
     Returns
     -------
-    tuple of float
-        The sample τ of the draws, τ(θ) and the tolerance.
+    tuple
+        The sample τ, τ(θ), the tolerance, the Kolmogorov-Smirnov D of the two
+        margins (to four digits) and their two p-values.
     """
     u = frank_copula.copula_rvs(
         size=5000,
@@ -2484,50 +2491,80 @@ def _frank_draws_tau(theta: float) -> tuple[float, float, float]:
     expected = _frank_tau(theta)
     _require_finite(expected, "Kendall's τ of the Frank copula")
     observed = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
-    return observed, expected, 4.0 * _kendall_se_bound(expected, 5000)
+    tolerance = 4.0 * _kendall_se_bound(expected, u.shape[0])
+    tests = [scipy.stats.kstest(u[:, j], "uniform") for j in range(2)]
+    statistics = [round(float(t.statistic), 4) for t in tests]
+    pvalues = [float(t.pvalue) for t in tests]
+    return observed, expected, tolerance, statistics, pvalues
 
 
 @known_defect("D-4a-4a")
 @pytest.mark.parametrize("theta", [10.0, 40.0], ids=["theta10", "theta40"])
 def test_d_4a_4a_frank_draws_large_theta(theta):
-    """The dependence of Frank draws at large θ, by Kendall's τ.
+    """The draws of the Frank copula at large θ: their Kendall's τ and margins.
 
-    D-4a-4a: ``frank_copula.copula_rvs`` (the Marshall-Olkin algorithm) draws its
-    frailty from a logarithmic law cut after 500 terms, and at large θ the draws
-    are less dependent than the copula. The correct value is the copula's Kendall's
-    τ, τ(θ) = 1 − (4/θ)(1 − D₁(θ)) (Genest 1987) with D₁ from its closed form:
-    0.665777 at θ = 10 and 0.904112 at θ = 40. Each case draws 5,000 pairs with key
-    0, and their sample τ comes from ``scipy.stats.kendalltau``: today 0.5290 at
-    θ = 10 and 0.5292 at θ = 40. The tolerance is four times the bound on the
-    standard error of :func:`_kendall_se_bound`, 0.084 at θ = 10 and 0.048 at
-    θ = 40; the bound holds for every law and is several times the actual
-    standard error (0.0044 at θ = 10).
+    D-4a-4a: ``frank_copula.copula_rvs`` (the Marshall-Olkin algorithm) sets each
+    coordinate to ψ(E/V), with ψ the inverse of the generator φ, E standard
+    exponential and V the frailty, which it draws from the logarithmic law with
+    p = 1 − e^{−θ}, cut after 500 terms and renormalised. A coordinate then has the
+    cdf E[exp(−φ(u)V)], which is u only when V has the uncut law: at θ = 10 and 40
+    the cut leaves out 32% and 83% of that law's mass, and the cdf comes as far as
+    0.265 and 0.776 from u. The draws are also less dependent than the copula. The
+    correct draws are those of the Frank copula: uniform margins and Kendall's τ
+    equal to τ(θ) = 1 − (4/θ)(1 − D₁(θ)) (Genest 1987), with D₁ from its closed
+    form, 0.665777 at θ = 10 and 0.904112 at θ = 40. Each case draws 5,000 pairs
+    with key 0 (:func:`_frank_draws_statistics`) and asks for both: the sample τ
+    within four times the bound on its standard error of :func:`_kendall_se_bound`,
+    0.0597 at θ = 10 and 0.0342 at θ = 40, of τ(θ), and each margin uniform by
+    ``scipy.stats.kstest`` at the level 2Φ(−4) = 6.3e-5. The tolerance on τ is 15
+    and 31 times the actual standard error at this size, 0.0041 and 0.0011: the
+    standard deviation of the sample τ over 300 samples of the conditional
+    inversion below. Today the sample τ is 0.5290 at θ = 10 and 0.5292 at θ = 40,
+    0.137 and 0.375 from τ(θ), and the Kolmogorov-Smirnov D of the two margins is
+    0.258 and 0.259 at θ = 10 and 0.775 and 0.774 at θ = 40, where no draw is above
+    0.33, every p-value below 1e-290. Draws of the Frank copula taken by inverting
+    its conditional cdf in NumPy, seed 0, pass at both θ: sample τ 0.6642 and
+    0.9038, p-values of 0.72 or more. They use the formula of :func:`_frank_sample`
+    in log-sum-exp form, which keeps its digits at θ = 40, where the direct form
+    returns 368 values that are not finite.
     """
-    observed, expected, tolerance = _frank_draws_tau(theta)
-    assert abs(observed - expected) <= tolerance, (
-        f"Frank draws at θ = {theta}: sample τ {observed:.4f}, τ(θ) {expected:.6f}, "
-        f"tolerance {tolerance:.4f}"
+    tau, expected, tolerance, statistics, pvalues = _frank_draws_statistics(theta)
+    assert abs(tau - expected) <= tolerance and min(pvalues) >= _KS_LEVEL, (
+        f"Frank draws at θ = {theta}: sample τ {tau:.4f}, τ(θ) {expected:.6f}, "
+        f"tolerance {tolerance:.4f}; uniform margins: Kolmogorov-Smirnov D "
+        f"{statistics}, p-values {pvalues}, level {_KS_LEVEL:.2e}"
     )
 
 
 @known_defect("D-4a-4b")
 @pytest.mark.parametrize("theta", [-1.0, -5.0], ids=["theta-1", "theta-5"])
 def test_d_4a_4b_frank_draws_negative_theta(theta):
-    """The dependence of Frank draws at negative θ, by Kendall's τ.
+    """The draws of the Frank copula at negative θ: their Kendall's τ and margins.
 
-    D-4a-4b: ``frank_copula.copula_rvs`` builds its frailty from |θ|, so a negative
-    θ produces positive dependence. The correct value is the copula's Kendall's τ,
-    which is negative for θ < 0: τ(θ) = −τ(|θ|), −0.110019 at θ = −1 and −0.456701
-    at θ = −5 (see :func:`_frank_tau`). Each case draws 5,000 pairs with key 0, and
-    their sample τ comes from ``scipy.stats.kendalltau``: today +0.1044 at θ = −1
-    and +0.4645 at θ = −5. The tolerance is four times the bound on the standard
-    error of :func:`_kendall_se_bound`, 0.1125 at θ = −1 and 0.1006 at θ = −5; the
-    actual standard errors are 0.0093 and 0.0070.
+    D-4a-4b: ``frank_copula.copula_rvs`` sets each coordinate to ψ(E/V), with ψ the
+    inverse of the generator φ at θ and E standard exponential, but builds the
+    frailty V from |θ|: it draws V from the logarithmic law with p = 1 − e^{−|θ|}.
+    A coordinate then has the cdf E[exp(−φ(u)V)], which comes as far as 0.240 and
+    0.725 from u at θ = −1 and −5, and a negative θ produces positive dependence.
+    The correct draws are those of the Frank copula: uniform margins and Kendall's
+    τ equal to τ(θ), which is negative for θ < 0: τ(θ) = −τ(|θ|), −0.110019 at
+    θ = −1 and −0.456701 at θ = −5 (see :func:`_frank_tau`). Each case draws 5,000
+    pairs with key 0 (:func:`_frank_draws_statistics`) and asks for both, as in
+    D-4a-4a. The tolerance on τ is 0.0795 at θ = −1 and 0.0712 at θ = −5, 8.8 and
+    10.3 times the actual standard error at this size, 0.0091 and 0.0069: the
+    standard deviation of the sample τ over 300 samples of :func:`_frank_sample`.
+    At θ = −1 the tolerance is below |τ(θ)|, so independent draws fail as well.
+    Today the sample τ is +0.1044 at θ = −1 and +0.4645 at θ = −5, 0.214 and 0.921
+    from τ(θ), and the Kolmogorov-Smirnov D of the two margins is 0.241 and 0.239 at
+    θ = −1 and 0.725 and 0.729 at θ = −5, every p-value below 1e-250. Draws of
+    :func:`_frank_sample` with seed 0 pass at both θ: sample τ −0.1212 and −0.4659,
+    p-values of 0.55 or more.
     """
-    observed, expected, tolerance = _frank_draws_tau(theta)
-    assert abs(observed - expected) <= tolerance, (
-        f"Frank draws at θ = {theta}: sample τ {observed:.4f}, τ(θ) {expected:.6f}, "
-        f"tolerance {tolerance:.4f}"
+    tau, expected, tolerance, statistics, pvalues = _frank_draws_statistics(theta)
+    assert abs(tau - expected) <= tolerance and min(pvalues) >= _KS_LEVEL, (
+        f"Frank draws at θ = {theta}: sample τ {tau:.4f}, τ(θ) {expected:.6f}, "
+        f"tolerance {tolerance:.4f}; uniform margins: Kolmogorov-Smirnov D "
+        f"{statistics}, p-values {pvalues}, level {_KS_LEVEL:.2e}"
     )
 
 
@@ -3295,7 +3332,7 @@ def test_d_4b_1_amh_draws_negative_theta():
     −0.134035 at θ = −0.7 (the integral by quadrature agrees to 2e-14). The test
     draws 5,000 pairs with key 0 and asks for both: the sample τ
     (``scipy.stats.kendalltau``) within four times the bound on its standard error of
-    :func:`_kendall_se_bound`, 0.1121, of τ(θ), and each margin uniform by
+    :func:`_kendall_se_bound`, 0.0793, of τ(θ), and each margin uniform by
     ``scipy.stats.kstest`` at the level 2Φ(−4) = 6.3e-5. Today the sample τ is
     −0.0019, 0.1321 from τ(θ), and the Kolmogorov-Smirnov D is 0.136 and 0.137 for
     the two margins, with p-values below 1e-80. Draws of the AMH copula at
