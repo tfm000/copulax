@@ -3482,7 +3482,7 @@ def test_a3_2_t_copula_nu_gradient():
 @known_defect("B2-8")
 @pytest.mark.heavy
 @pytest.mark.parametrize("data", ["t-copula", "clayton"])
-def test_b2_8_amh_fit_out_of_range(data):
+def test_b2_8_amh_fit_outside_range(data):
     """The AMH copula's fit on data beyond its range of dependence.
 
     B2-8: ``amh_copula.fit_copula`` inverts Kendall's τ by Brent's method, on
