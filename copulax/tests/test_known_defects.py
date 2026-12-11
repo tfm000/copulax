@@ -46,6 +46,7 @@ import scipy.signal
 import scipy.special
 import scipy.stats
 
+from copulax import load
 from copulax._src._distributions import Univariate
 from copulax._src.timeseries._joint import ArmaGarchTerminalState
 from copulax._src.timeseries._variance import EGARCHTerminalState
@@ -5085,25 +5086,34 @@ _GARCH_TRUTH = (0.05, 0.10, 0.85)
 _GARCH_SIZE = 2000
 
 
-def _garch11_path(z: np.ndarray) -> np.ndarray:
-    """Roll the GARCH(1, 1) recursion of ``_GARCH_TRUTH`` over given innovations.
+def _garch11_path(
+    z: np.ndarray,
+    law: tuple[float, float, float] = _GARCH_TRUTH,
+    first_variance: float | None = None,
+) -> np.ndarray:
+    """Roll a GARCH(1, 1) recursion over given innovations.
 
-    The recursion is σ²_t = ω + α ε²_{t−1} + β σ²_{t−1} and ε_t = σ_t z_t, started
-    at the unconditional variance σ²_1 = ω / (1 − α − β), as the probes of the
-    status audit of December 2026 simulate it.
+    The recursion is σ²_t = ω + α ε²_{t−1} + β σ²_{t−1} and ε_t = σ_t z_t, as the
+    probes of the status audit of December 2026 simulate it.
 
     Parameters
     ----------
     z : numpy.ndarray
         The standard normal innovations z_1, …, z_n.
+    law : tuple of float
+        (ω, α, β); by default ``_GARCH_TRUTH``.
+    first_variance : float, optional
+        σ²_1; by default the unconditional variance ω / (1 − α − β).
 
     Returns
     -------
     numpy.ndarray
         The series ε_1, …, ε_n.
     """
-    omega, alpha, beta = _GARCH_TRUTH
-    variance = omega / (1.0 - alpha - beta)
+    omega, alpha, beta = law
+    variance = (
+        omega / (1.0 - alpha - beta) if first_variance is None else first_variance
+    )
     eps = np.empty(len(z))
     for t, z_t in enumerate(np.asarray(z, dtype=float)):
         if t > 0:
@@ -5762,3 +5772,449 @@ def test_d_4a_25_fit_warning_scaler_path(model):
         if not paths or not all(_importable(path) for path in paths)
     }
     assert not wrong, f"{model} fit warnings name no importable DataScaler: {wrong}"
+
+
+@known_defect("D-4b-4")
+@pytest.mark.heavy
+def test_d_4b_4_mcleod_li_degrees_freedom():
+    """The squared-residual Ljung-Box test (McLeod-Li) in the ARMA diagnostics.
+
+    D-4b-4: ``residual_diagnostics_["ljung_box_sq"]`` of a fitted ARMA(p, q) refers
+    the Ljung-Box statistic Q of the squared standardised residuals at m = 10
+    lags to χ² with m − p − q degrees of freedom. McLeod and Li (1983) show that
+    this statistic is asymptotically χ² with m degrees of freedom, with no
+    reduction for the estimated ARMA parameters; with m − p − q the test rejects
+    23.5% of the time at a nominal 5% (the audit's 4,000 samples of 1,000 iid
+    normals, against 5.0% with m). The correct bundle has dof 10 and the p-value
+    of χ²_10 at Q. The fit is the audit's: ``ARMA(p=2, q=2)`` with
+    ``maxiter=300`` on 400 iid standard normals of NumPy seed 5000, which the
+    test reproduces. Q = 11.299257, which the test recomputes from the fit's
+    standardised residuals as n(n + 2) Σ_k r²_k / (n − k) and requires to agree
+    to 1e-10; χ²_10 gives the p-value 0.334683. Today the bundle has dof 6 and
+    p-value 0.079556, that of χ²_6. Relative tolerance 1e-10.
+    """
+    y = jnp.asarray(np.random.default_rng(5000).standard_normal(400))
+    fitted = jax.block_until_ready(
+        ARMA(p=2, q=2, residual_dist=normal).fit(y, maxiter=300)
+    )
+    bundle = fitted.residual_diagnostics_["ljung_box_sq"]
+    squares = np.asarray(fitted.standardised_residuals(y)) ** 2
+    centred = squares - np.mean(squares)
+    size, lags = len(squares), 10
+    lag = np.arange(1, lags + 1)
+    autocorrelation = np.array(
+        [np.sum(centred[k:] * centred[:-k]) for k in lag]
+    ) / np.sum(centred**2)
+    statistic = size * (size + 2) * np.sum(autocorrelation**2 / (size - lag))
+    _require_finite(statistic, "Q of the squared standardised residuals")
+    _require(
+        bool(np.isclose(float(bundle["statistic"]), statistic, rtol=1e-10, atol=0.0)),
+        f"the bundle's Q {float(bundle['statistic'])} against {statistic}",
+    )
+    expected = np.array([lags, scipy.stats.chi2.sf(statistic, lags)])
+    observed = np.array([float(bundle["dof"]), float(bundle["p_value"])])
+    _require_finite(expected, "the degrees of freedom and p-value of χ²_10")
+    _require_finite(observed, "the bundle's degrees of freedom and p-value")
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-10,
+        err_msg="dof and p_value of residual_diagnostics_['ljung_box_sq']",
+    )
+
+
+def _variance_probe_series(law: tuple[float, float, float]) -> np.ndarray:
+    """Return a series of the audit's probes of the variance models.
+
+    Those probes rolled :func:`_garch11_path` with σ²_1 = 1 over 4,500 standard
+    normals of NumPy's generator with seed 1, and dropped the first 500.
+
+    Parameters
+    ----------
+    law : tuple of float
+        (ω, α, β).
+
+    Returns
+    -------
+    numpy.ndarray
+        The 4,000 observations.
+    """
+    z = np.random.default_rng(1).standard_normal(4500)
+    return _garch11_path(z, law, first_variance=1.0)[500:]
+
+
+@known_defect("D-4b-5")
+@pytest.mark.heavy
+def test_d_4b_5_igarch_constrained_standard_errors():
+    """The standard errors of an IGARCH(1, 1) fit.
+
+    D-4b-5: ``IGARCH`` imposes α + β = 1, but its standard errors invert the
+    Hessian of the log-likelihood in (ω, α, β) as if β were free. The correct
+    standard errors are those of the constrained model, whose free parameters
+    are (ω, α): the inverse of the negative Hessian, in (ω, α), of the library's
+    own log-likelihood with β = 1 − α, at the fit; β's standard error is α's,
+    since β̂ = 1 − α̂. The test computes that Hessian with ``jax.hessian`` of
+    ``IGARCH(...).loglikelihood`` built from (ω, α) and requires its standard
+    errors to agree with the audit's, ω 0.00548 and α 0.00837, to the five
+    decimals the audit gives. The series is the audit's (:func:`_variance_probe_series`
+    with ω = 0.02, α = 0.10, β = 0.90, whose seed the test reproduces), fitted by
+    ``IGARCH(p=1, q=1, residual_dist=normal)`` with ``maxiter=1000``: ω̂ = 0.021054,
+    α̂ = 0.097082, converged True. The constrained standard errors are 0.0054797
+    for ω and 0.0083722 for α and β; today the fit returns 0.0064863, 0.0089352
+    and 0.0083737, 18% too large on ω and 7% on α. The library's log-likelihood
+    built from the fitted parameters equals the fit's to the last digit, and the
+    Hessian of the same function in (ω, α, β) reproduces today's standard errors
+    to 1e-14, so the reference differs from today's value only by the constraint.
+    Relative tolerance 1e-6.
+    """
+    y = jnp.asarray(_variance_probe_series((0.02, 0.10, 0.90)))
+    fitted = jax.block_until_ready(
+        IGARCH(p=1, q=1, residual_dist=normal).fit(y, maxiter=1000)
+    )
+    estimate = jnp.asarray(
+        [
+            float(np.ravel(np.asarray(fitted.params["omega"]))[0]),
+            float(np.ravel(np.asarray(fitted.params["alpha"]))[0]),
+        ]
+    )
+
+    def loglik(free: jax.Array) -> jax.Array:
+        model = IGARCH(
+            p=1,
+            q=1,
+            residual_dist=normal,
+            omega=free[0],
+            alpha=free[1:2],
+            beta=1.0 - free[1:2],
+            residual_params={},
+        )
+        return model.loglikelihood(y)
+
+    hessian = np.asarray(jax.hessian(loglik)(estimate))
+    _require_finite(hessian, "the Hessian in (ω, α)")
+    constrained = np.sqrt(np.diag(np.linalg.inv(-hessian)))
+    _require_finite(constrained, "the constrained standard errors")
+    _require(
+        bool(np.allclose(constrained, [0.00548, 0.00837], rtol=0.0, atol=5e-6)),
+        f"the constrained standard errors {constrained.tolist()} against the "
+        "audit's 0.00548 and 0.00837",
+    )
+    expected = np.array([constrained[0], constrained[1], constrained[1]])
+    errors = fitted.standard_errors_
+    observed = np.array(
+        [float(np.ravel(np.asarray(errors[k]))[0]) for k in ("omega", "alpha", "beta")]
+    )
+    _require_finite(observed, "the fit's standard errors")
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-6,
+        err_msg="IGARCH standard errors of (ω, α, β) against the constrained ones",
+    )
+
+
+def _arma11_forecast_series() -> np.ndarray:
+    """Return the series of the audit's forecast probe of the ARMA model.
+
+    It is an ARMA(1, 1) with φ = 0.7, θ = 0.4, μ = −0.3 and σ = 1.2: the 1,500
+    observations after a burn-in of 1,000 of NumPy's generator with seed 42.
+
+    Returns
+    -------
+    numpy.ndarray
+        The series.
+    """
+    e = np.random.default_rng(42).standard_normal(2500) * 1.2
+    x = np.zeros(2500)
+    for t in range(1, 2500):
+        x[t] = 0.7 * x[t - 1] + e[t] + 0.4 * e[t - 1]
+    return x[1000:] - 0.3
+
+
+def _simulated_variance_error(paths: np.ndarray) -> float:
+    """Return the standard error of the sample variance of simulated values.
+
+    It is √(Var[(y − ȳ)²] / N) over the N values, the delta-method standard error
+    of the sample variance.
+
+    Parameters
+    ----------
+    paths : numpy.ndarray
+        The N simulated values.
+
+    Returns
+    -------
+    float
+        The standard error.
+    """
+    squares = (paths - np.mean(paths)) ** 2
+    return float(np.sqrt(np.var(squares) / len(paths)))
+
+
+@known_defect("D-4b-6a")
+def test_d_4b_6a_arma_forecast_variance_convention():
+    """The ``"variance"`` of the ARMA forecast, analytical and simulated.
+
+    D-4b-6a: ``ARMA.forecast`` reports under ``"variance"`` the per-step
+    innovation variance σ² with ``method="analytical"`` and the variance of the
+    simulated values y_{n+h}, the cumulative σ² Σ_{j<h} ψ²_j, with
+    ``method="simulation"``. One key must mean one quantity, whichever is chosen,
+    so the two methods agree at h = 10 within the Monte Carlo error. The model is
+    the audit's, ARMA(1, 1) with φ = 0.7, θ = 0.4, μ = −0.3, σ = 1.2, built from
+    its parameters, with the terminal state of the audit's series
+    (:func:`_arma11_forecast_series`, whose seed the test reproduces); the
+    simulation draws 40,000 paths with ``PRNGKey(0)``. Today the analytical
+    value is 1.44 = σ² and the simulated one 4.8622, against the cumulative
+    closed form 4.8509 with ψ_0 = 1 and ψ_j = (φ + θ) φ^{j−1} (statsmodels 4.851).
+    The tolerance is four standard errors of the simulated variance under the
+    cumulative convention, 4 × 0.0343 from :func:`_simulated_variance_error` on the
+    paths, which is wider than four under the per-step one (σ² √(2/N) = 0.0102).
+    The analytical value is the reference, and it must equal one of the two
+    closed forms to 1e-10.
+    """
+    model = ARMA(
+        p=1,
+        q=1,
+        residual_dist=normal,
+        phi=[0.7],
+        theta=[0.4],
+        mu=-0.3,
+        sigma_eps=1.2,
+        residual_params={},
+    )
+    state = model.terminal_state_from(jnp.asarray(_arma11_forecast_series()))
+    analytical = jax.block_until_ready(model.forecast(10, last_state=state))
+    simulated = jax.block_until_ready(
+        model.forecast(
+            10,
+            method="simulation",
+            n_paths=40000,
+            key=jax.random.PRNGKey(0),
+            last_state=state,
+        )
+    )
+    psi = np.concatenate([[1.0], (0.7 + 0.4) * 0.7 ** np.arange(9)])
+    closed = (1.44, 1.44 * np.sum(psi**2))
+    reference = float(np.asarray(analytical["variance"])[9])
+    _require_finite(reference, "the analytical variance at h = 10")
+    _require(
+        any(bool(np.isclose(reference, value, rtol=1e-10)) for value in closed),
+        f"the analytical variance {reference} is neither of {closed}",
+    )
+    paths = np.asarray(simulated["paths"])[:, 9]
+    observed = float(np.asarray(simulated["variance"])[9])
+    _require_finite(paths, "the simulated values at h = 10")
+    _require_finite(observed, "the simulated variance at h = 10")
+    error = _simulated_variance_error(paths)
+    assert abs(observed - reference) <= 4.0 * error, (
+        f'ARMA forecast "variance" at h = 10: analytical {reference:.4f}, '
+        f"simulation {observed:.4f}, four standard errors {4.0 * error:.4f}"
+    )
+
+
+def _joint_forecast_series() -> np.ndarray:
+    """Return the series of the audit's forecast probe of the joint model.
+
+    It is the ARMA(1, 1) recursion y_t = 0.5 y_{t−1} + ε_t + 0.3 ε_{t−1} from
+    y_0 = ε_0 = 0, driven by the GARCH(1, 1) series ε of
+    :func:`_variance_probe_series` with ω = 0.05, α = 0.08, β = 0.87.
+
+    Returns
+    -------
+    numpy.ndarray
+        The 4,000 observations.
+    """
+    eps = _variance_probe_series((0.05, 0.08, 0.87))
+    y = np.empty_like(eps)
+    level, shock = 0.0, 0.0
+    for t, eps_t in enumerate(eps):
+        level = 0.5 * level + 0.3 * shock + eps_t
+        shock = eps_t
+        y[t] = level
+    return y
+
+
+@known_defect("D-4b-6b")
+def test_d_4b_6b_joint_forecast_variance_convention():
+    """The ``"variance"`` of the joint model's forecast, analytical and simulated.
+
+    D-4b-6b: ``ArmaGarch.forecast`` splits as ``ARMA.forecast`` does (D-4b-6a):
+    the analytical ``"variance"`` is the per-step E[σ²_{n+h}], the simulated one
+    the variance of y_{n+h}, which accumulates the ψ-weighted variances of the
+    earlier steps. The two methods must agree at h = 10 within the Monte Carlo
+    error. The model is the audit's, ARMA(1, 1) with φ = 0.5, θ = 0.3, μ = 0 and
+    GARCH(1, 1) with ω = 0.05, α = 0.08, β = 0.87, built from its parameters,
+    with the terminal state of the audit's series (:func:`_joint_forecast_series`,
+    whose seed the test reproduces); the simulation draws 100,000 paths with
+    ``PRNGKey(1)``. Today the analytical values at h = 1, 2, 5 and 10 are
+    1.1833, 1.1742, 1.1493 and 1.1155, and the simulated ones 1.1833, 1.9389,
+    2.1282 and 2.0643. The tolerance is four standard errors of the simulated
+    variance at h = 10 under the cumulative convention, 4 × 0.0103 from
+    :func:`_simulated_variance_error` on the paths. The analytical value is the
+    reference, and it must equal, to 1e-8, one of two closed forms computed
+    without the library from the one-step variance σ²_{n+1} that a NumPy roll of
+    the model over the series gives: the per-step 1 + 0.95⁹ (σ²_{n+1} − 1),
+    which is 1.1155, or the cumulative Σ_{j<10} ψ²_j E[σ²_{n+10−j}] with
+    ψ_0 = 1 and ψ_j = 0.8 · 0.5^{j−1}, which is 2.0745.
+    """
+    series = _joint_forecast_series()
+    model = ArmaGarch(
+        (1, 1),
+        GARCH,
+        (1, 1),
+        residual_dist=normal,
+        phi=[0.5],
+        theta=[0.3],
+        mu=0.0,
+        var_params={"omega": 0.05, "alpha": [0.08], "beta": [0.87]},
+        residual_params={},
+    )
+    state = model.terminal_state_from(jnp.asarray(series))
+    analytical = jax.block_until_ready(
+        model.forecast(10, method="analytical", last_state=state)
+    )
+    simulated = jax.block_until_ready(
+        model.forecast(
+            10,
+            method="simulation",
+            n_paths=100000,
+            key=jax.random.PRNGKey(1),
+            last_state=state,
+        )
+    )
+    shock, variance = series[0], float(np.var(series))
+    for t in range(1, len(series)):
+        variance = 0.05 + 0.08 * shock**2 + 0.87 * variance
+        shock = series[t] - 0.5 * series[t - 1] - 0.3 * shock
+    next_variance = 0.05 + 0.08 * shock**2 + 0.87 * variance
+    per_step = 1.0 + 0.95 ** np.arange(10) * (next_variance - 1.0)
+    psi = np.concatenate([[1.0], 0.8 * 0.5 ** np.arange(9)])
+    closed = (per_step[9], float(np.sum(psi**2 * per_step[::-1])))
+    reference = float(np.asarray(analytical["variance"])[9])
+    _require_finite(np.array(closed), "the closed forms at h = 10")
+    _require_finite(reference, "the analytical variance at h = 10")
+    _require(
+        any(bool(np.isclose(reference, value, rtol=1e-8)) for value in closed),
+        f"the analytical variance {reference} is neither of {closed}",
+    )
+    paths = np.asarray(simulated["paths"])[:, 9]
+    observed = float(np.asarray(simulated["variance"])[9])
+    _require_finite(paths, "the simulated values at h = 10")
+    _require_finite(observed, "the simulated variance at h = 10")
+    error = _simulated_variance_error(paths)
+    assert abs(observed - reference) <= 4.0 * error, (
+        f'ArmaGarch forecast "variance" at h = 10: analytical {reference:.4f}, '
+        f"simulation {observed:.4f}, four standard errors {4.0 * error:.4f}"
+    )
+
+
+# The fields of a fitted time-series model that describe its fit's convergence.
+_CONVERGENCE_FIELDS = (
+    "converged",
+    "grad_norm",
+    "n_iterations",
+    "nan_encountered",
+    "n_finite_candidates",
+    "best_candidate",
+)
+
+
+@known_defect("D-4b-7")
+@pytest.mark.heavy
+@pytest.mark.parametrize("model", ["ARMA", "GARCH", "ArmaGarch"])
+def test_d_4b_7_save_load_convergence_fields(model, tmp_path):
+    """The convergence fields of a fitted time-series model after save and load.
+
+    D-4b-7: ``save`` writes a fitted model without its convergence fields
+    (``converged``, ``grad_norm``, ``n_iterations``, ``nan_encountered``,
+    ``n_finite_candidates``, ``best_candidate``), and the model ``load`` returns
+    has None in each. The correct round trip returns each equal to the
+    original. The cases are one model of each kind, with normal residuals:
+    ``ARMA(p=1, q=0)``, ``GARCH(p=1, q=1)`` and ``ArmaGarch((1, 0), GARCH,
+    (1, 1))``, fitted with ``maxiter=3`` to the series of the audit's probe of
+    this defect (:func:`_variance_probe_series` with ω = 0.05, α = 0.08,
+    β = 0.87, whose seed the test reproduces). Three steps leave the GARCH and
+    joint fits with converged False, the value the audit saw lost, and the ARMA
+    fit converges in them (gradient norm 2.0e-6). Today every field of every
+    case is None after loading. The file is written to pytest's temporary
+    directory.
+    """
+    y = jnp.asarray(_variance_probe_series((0.05, 0.08, 0.87)))
+    models = {
+        "ARMA": lambda: ARMA(p=1, q=0, residual_dist=normal),
+        "GARCH": lambda: GARCH(p=1, q=1, residual_dist=normal),
+        "ArmaGarch": lambda: ArmaGarch((1, 0), GARCH, (1, 1), residual_dist=normal),
+    }
+    fitted = jax.block_until_ready(models[model]().fit(y, maxiter=3))
+    original = {name: getattr(fitted, name) for name in _CONVERGENCE_FIELDS}
+    _require(
+        all(value is not None for value in original.values()),
+        f"the fit of {model} has a convergence field of None: {original}",
+    )
+    path = tmp_path / "fitted.cpx"
+    fitted.save(str(path))
+    loaded = load(str(path))
+    after = {name: getattr(loaded, name) for name in _CONVERGENCE_FIELDS}
+    lost = [
+        name
+        for name in _CONVERGENCE_FIELDS
+        if after[name] is None
+        or not np.array_equal(np.asarray(after[name]), np.asarray(original[name]))
+    ]
+    assert not lost, (
+        f"{model} after save and load: {lost} differ; before "
+        f"{ {k: np.asarray(v).tolist() for k, v in original.items()} }, after {after}"
+    )
+
+
+@known_defect("D-4b-8")
+@pytest.mark.heavy
+@pytest.mark.parametrize("model", ["ARMA", "GARCH", "ArmaGarch"])
+def test_d_4b_8_residual_shape_feasible(model):
+    """The fitted shape of a skewed-t residual law on heavy-tailed data.
+
+    D-4b-8: the time-series fits optimise the residual law's shape parameters
+    without constraint, so a fit can end outside the set where the standardised
+    law exists and report a finite, huge log-likelihood. The standardised
+    skewed-t has zero mean and unit variance, which requires ν > 4 and
+    γ² < 1 / Var[W] = (ν − 2)² (ν − 4) / (2ν²) (McNeil, Frey and Embrechts 2005,
+    §3.4, and the library's ``SkewedT._standardise_params``). The correct fit
+    lies in that set and has a finite log-likelihood. The data are the audit's:
+    3,000 draws z of Student's t with 2.2 degrees of freedom from NumPy's
+    generator with seed 5, which the test reproduces, and y = 0.3 + z. The cases,
+    one model of each kind with ``residual_dist=skewed_t``:
+
+    * ``ARMA(p=0, q=0)`` on y with ``maxiter=1000``, the audit's fit: today
+      ν = 1.4537, γ = −0.1500, log-likelihood 1.2616e10, converged False.
+    * ``GARCH(p=1, q=1)`` on z, the same draws without the mean that the model
+      does not have, with ``maxiter=1000``: today ν = 0.8987, γ = −0.1580,
+      log-likelihood 9.3069e9, converged False.
+    * ``ArmaGarch((0, 0), GARCH, (1, 1))`` on y with its defaults: today
+      ν = 1.5145, γ = −0.0501, log-likelihood 1.3041e9, converged False.
+
+    With the default ``maxiter`` the first two end inside the set today (ν 4.70
+    and 4.69), which is why they run with 1,000 steps.
+    """
+    z = np.random.default_rng(5).standard_t(2.2, 3000)
+    cases = {
+        "ARMA": (ARMA(p=0, q=0, residual_dist=skewed_t), 0.3 + z, {"maxiter": 1000}),
+        "GARCH": (GARCH(p=1, q=1, residual_dist=skewed_t), z, {"maxiter": 1000}),
+        "ArmaGarch": (
+            ArmaGarch((0, 0), GARCH, (1, 1), residual_dist=skewed_t),
+            0.3 + z,
+            {},
+        ),
+    }
+    unfitted, data, options = cases[model]
+    y = jnp.asarray(data)
+    fitted = jax.block_until_ready(unfitted.fit(y, **options))
+    shape = fitted.params["residual"]
+    nu = float(np.asarray(shape["nu"]))
+    gamma_hat = float(np.asarray(shape["gamma"]))
+    loglik = float(fitted.loglikelihood(y))
+    # Written so that a non-finite ν, γ or log-likelihood fails.
+    feasible = nu > 4.0 and gamma_hat**2 < (nu - 2.0) ** 2 * (nu - 4.0) / (2.0 * nu**2)
+    assert feasible and np.isfinite(loglik), (
+        f"{model} fit with skewed-t residuals: ν {nu:.4f}, γ {gamma_hat:.4f}, "
+        f"log-likelihood {loglik:.5g}, converged {bool(np.asarray(fitted.converged))}"
+    )
