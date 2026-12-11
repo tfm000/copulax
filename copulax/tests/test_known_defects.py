@@ -145,8 +145,9 @@ KNOWN_DEFECTS: dict[str, str] = {
         "exactly 0."
     ),
     "D-4a-14a": (
-        "`ppf(..., brent=True)` of every family (also default `ppf` for size<3): "
-        "A q outside [1e-5, 1−1e-5] silently returns the 1e-5 or 1−1e-5 quantile."
+        "`ppf(..., brent=True)` of every family (also default `ppf` for size<3 in the "
+        "families without a closed-form quantile): A q outside [1e-5, 1−1e-5] "
+        "silently returns the 1e-5 or 1−1e-5 quantile."
     ),
     "D-4a-14b": (
         "default `ppf` (interpolation) of the numerical families: The clamp of "
@@ -168,8 +169,10 @@ KNOWN_DEFECTS: dict[str, str] = {
         "tails are inaccurate even at standard parameters."
     ),
     "B2-2": (
-        "`_T_EPS = 1e-6` bracket of `ppf`: Real-line quantiles stop near ±6.4e5; this "
-        "shows only once the `_EPS` clamp is removed."
+        "The root-finding path of `ppf` once the `_EPS` clamp is removed: Far-tail "
+        "quantiles come back as wrong finite numbers: beyond ±6.4e5 they lie outside "
+        "the `_T_EPS = 1e-6` bracket, and inside it the solver's sign test loses the "
+        "root when a product of residuals underflows."
     ),
     "B2-3": (
         "`skewed_t.cdf`, upper tail: The cdf is high by a constant 5.23e-11 for "
@@ -1392,9 +1395,10 @@ def _brent_quantile(dist: Univariate, q: float, params: dict) -> float:
 def test_d_4a_14a_brent_quantile_beyond_clamp(dist, params, reference, q):
     """Quantiles beyond 1e-5 on the Brent path.
 
-    D-4a-14a: ``ppf(..., brent=True)`` clamps q to [1e-5, 1 − 1e-5], so a
-    probability further out silently returns the quantile at 1e-5 (the default
-    path does the same when it is asked for fewer than three probabilities). The
+    D-4a-14a: ``ppf(..., brent=True)`` (which the default ``ppf`` of a family
+    without a closed-form quantile also takes for fewer than three probabilities)
+    clamps q to [1e-5, 1 − 1e-5], so a probability further out silently returns
+    the quantile at 1e-5. The
     correct values are scipy's quantiles: −1389.2276 at q = 1e-8 and −220.1734 at
     q = 1e-6 for the Student-t law with ν = 2.5, where the library returns
     −87.643 (the quantile at 1e-5) for both, and −5.6120 at q = 1e-8 for the
@@ -1879,8 +1883,9 @@ def test_b2_2_quantile_beyond_solver_reach(dist, params, reference, q):
 
     B2-2: by the project's decision of 3 December 2026, where the solver cannot
     reach, ``ppf`` returns NaN or the true value, never a wrong finite number.
-    Asserted on the Brent path (``brent=True``, which the default ``ppf`` also
-    takes for fewer than three probabilities) as: NaN, or within 1e-6 relative of
+    Asserted on the Brent path (``brent=True``, which the default ``ppf`` of a
+    family without a closed-form quantile also takes for fewer than three
+    probabilities) as: NaN, or within 1e-6 relative of
     scipy's quantile, −8.76544e7 for the Student-t law with ν = 2.5 at q = 1e-20,
     −37.0471 for the standard normal law and −26.1963 for the generalised normal
     law with β = 2 (μ = 0, α = 1) at q = 1e-300.
