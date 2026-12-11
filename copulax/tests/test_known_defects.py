@@ -2811,11 +2811,11 @@ def test_d_4a_5c_t_copula_nu_box():
     the gradient: at the start the library's ν-gradient has the right sign, and
     with a central difference in its place the fit still returns its start. With
     the box widened to [−10, 30], the library's gradient, whose sign is wrong
-    beyond ν = 11.505 (A3-2), stops the fit there, 0.5547 below; with the box
-    widened and the gradient corrected, the fit's default 200 steps of rate 0.01
-    end at ν = 12.561, 0.2085 below, and 2,000 steps reach the maximum. The test
-    therefore passes only once the box and the gradient are both corrected and
-    the fit takes the steps it needs. Tolerance 0.01: the profile is flat at its
+    between ν = 11.505 and the maximum (A3-2), stops the fit there, 0.5547 below;
+    with the box widened and the gradient corrected, the fit's default 200 steps of
+    rate 0.01 end at ν = 12.561, 0.2085 below, and 2,000 steps reach the maximum.
+    The test therefore passes only once the box and the gradient are both corrected
+    and the fit takes the steps it needs. Tolerance 0.01: the profile is flat at its
     maximum, and the library's own log-likelihood, with its interpolated quantile,
     peaks at ν = 14.679, whose SciPy log-likelihood is within 1e-4 of the maximum.
     """
