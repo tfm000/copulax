@@ -520,6 +520,11 @@ KNOWN_DEFECTS: dict[str, str] = {
         "float32: The derivative of a root is 0, because its slope is a central "
         "difference of step 1e-8, below the spacing of float32 numbers."
     ),
+    "N-34": (
+        '`asym_gen_normal.fit` (default method "mle"): It stops 0.7 and 1.07 '
+        "log-likelihood units below the maximum on two samples of the family's own "
+        "law, with no warning."
+    ),
     "N-35": (
         '`mvt_normal.fit` (method "mle"): The covariance is the sample covariance with '
         "divisor n−1, n/(n−1) times the maximum likelihood estimate."
@@ -532,6 +537,12 @@ KNOWN_DEFECTS: dict[str, str] = {
     "N-37": (
         '`nig.fit(method="mom")`: The variance of the fitted law equals the sample '
         "variance with divisor n−1, where the fit's other moments use divisor n."
+    ),
+    "N-38": (
+        "`fit_copula` of the elliptical and normal-mixture copulas, default "
+        '`corr_method="rm_pp_kendall"`, with few observations per variable: The fitted '
+        "matrix keeps eigenvalues near 1e-5, and the copula gives its own sample a "
+        "log-density far below that of the independence copula, with no signal."
     ),
 }
 
@@ -590,7 +601,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 116
+REGISTER_ROWS = 118
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -8261,6 +8272,102 @@ def test_n_26_brent_root_derivative_float32(under_jit):
     )
 
 
+# The 500 draws of the asymmetric generalised normal law at ζ = 0, α = 1, κ = −0.5
+# with key 7 in float32: their first and last values, smallest and largest.
+_AGN_SAVED_DRAWS = (
+    0.506192684173584,
+    3.3643054962158203,
+    -1.6321899890899658,
+    6.756300926208496,
+)
+
+
+@known_defect("N-34")
+@pytest.mark.heavy
+@pytest.mark.parametrize("sample", ["key7-n500", "rng8-n3000"])
+def test_n_34_asym_gen_normal_fit_maximum(sample):
+    """The default fit of the asymmetric generalised normal law against the maximum.
+
+    N-34: ``asym_gen_normal.fit`` (default method ``mle``, ``lr=0.1``,
+    ``maxiter=100``) stops below the maximum of the likelihood on samples of the
+    family's own law, with no warning, while above the likelihood of the parameters
+    the samples were drawn from, so a criterion against the truth does not see it. The
+    correct fit reaches the maximum, found here by Nelder-Mead (SciPy, ``xatol`` and
+    ``fatol`` 1e-10) on :func:`_agn_logpdf`, started at the truth and at the fit; the
+    library's log-density is tied to :func:`_agn_logpdf` at the truth first. The two
+    samples, both drawn at ζ = 0, α = 1, κ = −0.5:
+
+    * 500 draws of ``asym_gen_normal.rvs`` with key 7 in float32, drawn again in a
+      child interpreter with 64-bit mode off and cast; their first, last, smallest and
+      largest values are checked against ``_AGN_SAVED_DRAWS``. The truth's
+      log-likelihood is −720.887466 and the maximum −719.475578; the fit ends
+      0.695198 below it. With ``lr=0.01`` it ends 3e-6 below, with ``lr=0.02`` 1e-6,
+      with ``maxiter=1000`` at the maximum.
+    * the 3,000 values −2 + 2·exp(Z/2) of row N-9, Z from NumPy's generator seeded
+      8: truth −4304.671623, maximum −4302.404568; the fit ends 1.071533 below (and
+      1.195521 above the truth); with ``lr=0.01`` 1.1e-5 below, with
+      ``maxiter=1000`` 1.7e-5 below, and the method of moments 11.33 below.
+
+    The tolerance is 0.01 below the maximum: a fit run to convergence comes within
+    2e-5 of it on both samples, and today's ends 70 and 107 times further away. Row N-9
+    (the fit of data scaled by 0.01) shares the optimiser; with the data divided by
+    their standard deviation in memory, a correction of N-9's cause, the second sample
+    ends 2.785 below the maximum, so this test holds the fit at scale 1 whatever that
+    repair does.
+    """
+    if sample == "key7-n500":
+        code = (
+            "import jax\nfrom copulax.univariate import asym_gen_normal\n"
+            "draws = asym_gen_normal.rvs(size=500, params={'zeta': 0.0, 'alpha': 1.0, "
+            "'kappa': -0.5}, key=jax.random.PRNGKey(7))\n"
+            "result = {'x': [float(v) for v in draws.ravel()], "
+            "'dtype': str(draws.dtype)}\n"
+        )
+        drawn = run_isolated(code, x64=False)
+        _require(drawn["dtype"] == "float32", f"the draws are {drawn['dtype']}")
+        x = np.asarray(drawn["x"], dtype=float)
+        _require(
+            (x[0], x[-1], x.min(), x.max()) == _AGN_SAVED_DRAWS and x.size == 500,
+            f"the draws do not match the saved ones: {x.size} values, first {x[0]!r}, "
+            f"last {x[-1]!r}, smallest {x.min()!r}, largest {x.max()!r}",
+        )
+    else:
+        x = -2.0 + 2.0 * np.exp(0.5 * np.random.default_rng(8).standard_normal(3000))
+    library = np.asarray(
+        asym_gen_normal.logpdf(
+            jnp.asarray(x), params={"zeta": 0.0, "alpha": 1.0, "kappa": -0.5}
+        )
+    ).ravel()
+    _require(
+        np.allclose(library, _agn_logpdf(x, 0.0, 1.0, -0.5), rtol=0.0, atol=1e-10),
+        "the library's log-density against _agn_logpdf at ζ = 0, α = 1, κ = −0.5",
+    )
+    truth = float(np.sum(_agn_logpdf(x, 0.0, 1.0, -0.5)))
+    fitted = asym_gen_normal.fit(jnp.asarray(x)).params
+    observed = [float(fitted[k]) for k in ("zeta", "alpha", "kappa")]
+    loglik = float(np.sum(_agn_logpdf(x, *observed)))
+    _require_finite(np.array([truth, loglik]), "the log-likelihoods")
+    maximum = -np.inf
+    for start in ([0.0, 1.0, -0.5], observed):
+        result = scipy.optimize.minimize(
+            lambda p: -np.sum(_agn_logpdf(x, *p)),
+            x0=start,
+            method="Nelder-Mead",
+            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
+        )
+        _require(bool(result.success), f"the outside maximisation: {result.message}")
+        maximum = max(maximum, -float(result.fun))
+    _require(
+        maximum >= truth,
+        f"the outside maximum {maximum!r} is below the truth's {truth!r}",
+    )
+    assert loglik >= maximum - 0.01, (
+        f"asym_gen_normal.fit on the sample {sample}: {observed}, log-likelihood "
+        f"{loglik!r}, {loglik - maximum:+.6f} from the maximum {maximum!r} "
+        f"({loglik - truth:+.6f} from the truth)"
+    )
+
+
 def _divisor_sample() -> np.ndarray:
     """Return the sample of the divisor checks: 50 draws in three dimensions.
 
@@ -8429,4 +8536,43 @@ def test_n_37_nig_moment_fit_divisor():
         f"variance of the NIG law fitted by the method of moments: {variance!r}; "
         f"np.var(ddof=0) {expected!r} (ratio {variance / expected:.13f}), "
         f"np.var(ddof=1) {float(np.var(y, ddof=1))!r}"
+    )
+
+
+@known_defect("N-38")
+def test_n_38_copula_fit_few_observations():
+    """The default Gaussian copula fit on a sample small for its dimension.
+
+    N-38: ``fit_copula`` of the elliptical and normal-mixture copulas estimates the
+    correlation matrix by default as sin(πτ/2) of Kendall's τ, which is indefinite
+    when the sample is small for its dimension, and repairs it by replacing every
+    eigenvalue at or below zero by 1e-5 and rescaling to a unit diagonal. The fitted
+    matrix then carries eigenvalues near 1e-5; it factors and the fit reports
+    nothing, but the fitted copula gives its own sample a log-density far below zero.
+    The correct behaviour, stated so that it holds whichever estimator becomes the
+    default: the log-density of the sample summed under the fitted Gaussian copula is
+    not below 0, the value of the independence copula, which is a member of the family
+    (the identity matrix); or the fit signals with a value that is not finite.
+
+    The sample: 20 draws of a 30-dimensional normal with every correlation 0.5, from
+    NumPy's generator seeded 20261210, as pseudo-observations rank / 21. Today the sum
+    is −283821.265434, the smallest eigenvalue of the fitted matrix is 9.58e-6 and 9 of
+    its 30 eigenvalues are below 1e-4; the identity matrix gives about 1e-14, and the
+    ``laloux_pp_kendall`` estimator a positive sum. The same happens at 10 and 20
+    draws in 10 dimensions and at 15 and 30 draws in 30; with fewer observations than
+    variables the default matrix can be singular outright (row B1-4).
+    """
+    rng = np.random.default_rng(20261210)
+    shape = np.full((30, 30), 0.5) + 0.5 * np.eye(30)
+    x = rng.standard_normal((20, 30)) @ np.linalg.cholesky(shape).T
+    u = jnp.asarray(scipy.stats.rankdata(x, axis=0) / 21.0)
+    params = jax.block_until_ready(gaussian_copula.fit_copula(u))
+    total = float(np.sum(np.asarray(gaussian_copula.copula_logpdf(u=u, params=params))))
+    fitted = np.asarray(params["copula"]["sigma"], dtype=float)
+    eigenvalues = np.linalg.eigvalsh(fitted)
+    assert not (np.isfinite(total) and total < 0.0), (
+        f"the Gaussian copula fitted to 20 observations of 30 variables gives its "
+        f"sample a summed log-density of {total!r}, below 0, the independence "
+        f"copula's; the fitted matrix has smallest eigenvalue {eigenvalues.min():.3e} "
+        f"and {int(np.sum(eigenvalues < 1e-4))} eigenvalues below 1e-4"
     )
