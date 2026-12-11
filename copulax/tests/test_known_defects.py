@@ -4122,10 +4122,8 @@ def test_d_4a_2_skewed_t_em_determinant(dim, seed):
     x, truth = _mvt_skewed_t_sample(dim, seed)
     loglik_truth = float(np.sum(_mvt_skewed_t_logpdf(x, **truth)))
     _require_finite(loglik_truth, "the log-likelihood of the truth")
-    fitted = {
-        k: np.asarray(v, dtype=float)
-        for k, v in mvt_skewed_t.fit(jnp.asarray(x)).params.items()
-    }
+    result = jax.block_until_ready(mvt_skewed_t.fit(jnp.asarray(x)))
+    fitted = {k: np.asarray(v, dtype=float) for k, v in result.params.items()}
     loglik_fit = float(
         np.sum(
             _mvt_skewed_t_logpdf(
@@ -4228,7 +4226,7 @@ def test_d_4a_17_student_t_mle_method():
     lift the mark.
     """
     x = np.random.RandomState(0).standard_t(6.0, size=(300, 2))
-    reference = mvt_student_t.fit(jnp.asarray(x)).params
+    reference = jax.block_until_ready(mvt_student_t.fit(jnp.asarray(x))).params
     loglik_reference = _mvt_student_t_loglik(x, reference)
     maximum = _mvt_student_t_maximum(x)
     _require_finite(np.array([loglik_reference, maximum]), "the ldmle fit and maximum")
@@ -4240,7 +4238,9 @@ def test_d_4a_17_student_t_mle_method():
     fits: dict = {}
 
     def fit_mle() -> None:
-        fits["mle"] = mvt_student_t.fit(jnp.asarray(x), method="mle")
+        fits["mle"] = jax.block_until_ready(
+            mvt_student_t.fit(jnp.asarray(x), method="mle")
+        )
 
     assert not raised(fit_mle, ValueError), (
         "mvt_student_t.fit(method='mle') raises ValueError; the ldmle fit has "
@@ -4398,7 +4398,8 @@ def test_d_4b_13_mixture_component_skewness(case):
         k: jnp.asarray(v).reshape(-1, 1) if k == "gamma" else jnp.asarray(v)
         for k, v in params.items()
     }
-    observed = np.ravel(np.asarray(dist.stats(params=jax_params)["skewness"]))
+    stats = jax.block_until_ready(dist.stats(params=jax_params))
+    observed = np.ravel(np.asarray(stats["skewness"]))
     _require_finite(observed, "the skewness from stats")
     np.testing.assert_allclose(
         observed,
@@ -4438,20 +4439,21 @@ def test_d_4b_14_multivariate_fit_one_dimension(dist, method):
     ``numpy.random.default_rng(0).standard_t(5)``. The cases are the four families
     with each of their fit methods, the default first. Today each case raises.
 
-    The ``mvt_normal`` case needs a second correction besides the row's own,
-    measured by changing one thing at a time. With the symmetrising step given the
-    1 × 1 matrix and nothing else changed, every case returns finite parameters
-    and ``mvt_normal`` returns Σ = 1.360804, the sample variance with divisor
-    n − 1 that ``cov`` uses at every dimension, 2.5e-3 above the estimate in
-    relative terms. With the divisor of ``cov`` changed to n and nothing else
-    changed, the fit still raises. With both changed it returns 1.357402.
+    The ``mvt_normal`` case needs a second correction besides that of D-4b-14
+    itself, measured by changing one thing at a time. With the symmetrising step
+    given the 1 × 1 matrix and nothing else changed, every case returns finite
+    parameters and ``mvt_normal`` returns Σ = 1.360804, the sample variance with
+    divisor n − 1 that ``cov`` uses at every dimension, 2.5e-3 above the
+    estimate in relative terms. With the divisor of ``cov`` changed to n and
+    nothing else changed, the fit still raises. With both changed it returns
+    1.357402.
     """
     x = np.random.default_rng(0).standard_t(5, size=(400, 1))
     fits: dict = {}
     options = {} if method is None else {"method": method}
 
     def fit() -> None:
-        fits["result"] = dist.fit(jnp.asarray(x), **options)
+        fits["result"] = jax.block_until_ready(dist.fit(jnp.asarray(x), **options))
 
     call = f"{dist.name}.fit({', '.join(f'{k}={v!r}' for k, v in options.items())})"
     assert not raised(fit, ValueError), (
@@ -4671,14 +4673,14 @@ def test_b1_4_repair_eigenvalue_floor(method, duplicate):
     another step, measured by changing one thing at a time. The repair rescales
     the matrix to a unit diagonal after it replaces the eigenvalues, and the
     replacement has raised the diagonal to as much as 1 + 5e-6. With the test
-    changed to ``> δ``
-    and nothing else, every case gives 9.99995e-6 to 9.99996e-6. With the
-    rescaling left out and nothing else changed, ``rm_pearson`` gives −8.6e-17
-    and the other three 1e-5, with diagonals 1 + 5e-6. With both changed, every
-    case gives 1e-5, again with diagonals 1 + 5e-6, which is no correlation
-    matrix. A pass needs the test changed and the floor kept through the
-    rescaling. Which of the two a case shows depends on the sign that rounding
-    gives an eigenvalue that is zero, which can differ between platforms; either
+    changed to ``> δ`` and nothing else, every case gives 9.99995e-6 to
+    9.99996e-6. With the rescaling left out and nothing else changed,
+    ``rm_pearson`` gives −8.6e-17 and the other three 1e-5, with diagonals
+    1 + 5e-6. With both changed, every case gives 1e-5, again with diagonals
+    1 + 5e-6, which is no correlation matrix. A pass needs the test changed and
+    the floor kept through the rescaling. Which of the two a case shows depends
+    on the sign that rounding gives an eigenvalue that is zero, which can differ
+    between platforms; either
     way the case fails today.
     """
     x = _collinear_columns(duplicate)
@@ -4717,7 +4719,7 @@ def test_b1_5_normal_fit_collinear_data():
     outcome: dict = {}
 
     def fit_and_evaluate() -> None:
-        fitted = mvt_normal.fit(x)
+        fitted = jax.block_until_ready(mvt_normal.fit(x))
         outcome["mu"] = np.asarray(fitted.params["mu"], dtype=float)
         outcome["sigma"] = np.asarray(fitted.params["sigma"], dtype=float)
         outcome["logpdf"] = float(np.asarray(fitted.logpdf(x[:1])).item())
@@ -4943,9 +4945,8 @@ def test_d_4a_18a_egarch_analytical_forecast():
     _, variances = _egarch_documented(np.zeros(1))
     expected = float(variances[0])
     _require_finite(expected, "the documented one-step variance")
-    observed = float(
-        np.asarray(_egarch_model().forecast(1, method="analytical")["variance"])[0]
-    )
+    result = jax.block_until_ready(_egarch_model().forecast(1, method="analytical"))
+    observed = float(np.asarray(result["variance"])[0])
     _require_finite(observed, "the forecast")
     np.testing.assert_allclose(
         observed,
@@ -4969,10 +4970,11 @@ def test_d_4a_18b_egarch_simulation_paths(path):
     (``_egarch_documented``), and a fit to them recovers α and γ in their places.
     The cases:
 
-    * ``rvs``: ``rvs(u=U)`` with the audit's eight uniforms U, whose innovations
-      are Φ⁻¹(U). The correct path is the documented roll, from −2.513164 to
-      −3.167436; today the largest difference from it is 1.1146, and the path
-      equals the roll with α and γ exchanged to 4e-15. Absolute and relative
+    * ``rvs``: ``rvs(u=U)`` with the eight uniforms U of the status audit of
+      December 2026, whose innovations are Φ⁻¹(U). The correct path is the
+      documented roll, from −2.513164 to −3.167436; today the largest
+      difference from it is 1.1146, and the path equals the roll with α and γ
+      exchanged to 4e-15. Absolute and relative
       tolerance 1e-12.
     * ``forecast``: the paths of ``forecast(8, method="simulation", u=U)``, which
       are those of ``rvs(u=U)`` today; as for ``rvs``.
@@ -5010,7 +5012,9 @@ def test_d_4a_18b_egarch_simulation_paths(path):
     if path == "rvs":
         observed = np.asarray(model.rvs(u=u))
     else:
-        result = model.forecast(len(_EGARCH_UNIFORMS), method="simulation", u=u)
+        result = jax.block_until_ready(
+            model.forecast(len(_EGARCH_UNIFORMS), method="simulation", u=u)
+        )
         observed = np.ravel(np.asarray(result["paths"]))
     _require_finite(observed, "the simulated path")
     np.testing.assert_allclose(
@@ -5037,7 +5041,9 @@ def test_d_4a_18c_joint_egarch_forecast():
     _, variances = _egarch_documented(np.zeros(1))
     expected = float(variances[0])
     _require_finite(expected, "the documented one-step variance")
-    result = _joint_egarch_model().forecast(1, method="analytical")
+    result = jax.block_until_ready(
+        _joint_egarch_model().forecast(1, method="analytical")
+    )
     observed = float(np.asarray(result["variance"])[0])
     _require_finite(observed, "the forecast")
     np.testing.assert_allclose(
@@ -5057,10 +5063,11 @@ def test_d_4a_18d_joint_egarch_simulation(path):
     exchanged, and ``forecast(method="simulation", u=U)`` returns the paths of
     ``rvs(u=U)``. The model is that of the test of D-4a-18c. The correct path
     is the documented recursion (``_egarch_documented``) under the mean
-    y_t = μ + φ(y_{t−1} − μ) + ε_t, with the innovations Φ⁻¹(U) of the audit's
-    eight uniforms U. The cases are ``rvs(u=U)`` and the paths of
-    ``forecast(8, method="simulation", u=U)``; today each differs from the correct
-    path by up to 1.0882. Absolute and relative tolerance 1e-12.
+    y_t = μ + φ(y_{t−1} − μ) + ε_t, with the innovations Φ⁻¹(U) of the eight
+    uniforms U of the status audit of December 2026. The cases are ``rvs(u=U)``
+    and the paths of ``forecast(8, method="simulation", u=U)``; today each
+    differs from the correct path by up to 1.0882. Absolute and relative
+    tolerance 1e-12.
     """
     phi, mu, y_last = _JOINT_MEAN
     eps, _ = _egarch_documented(scipy.stats.norm.ppf(_EGARCH_UNIFORMS))
@@ -5074,7 +5081,9 @@ def test_d_4a_18d_joint_egarch_simulation(path):
     if path == "rvs":
         observed = np.asarray(model.rvs(u=u))
     else:
-        result = model.forecast(len(_EGARCH_UNIFORMS), method="simulation", u=u)
+        result = jax.block_until_ready(
+            model.forecast(len(_EGARCH_UNIFORMS), method="simulation", u=u)
+        )
         observed = np.ravel(np.asarray(result["paths"]))
     _require_finite(observed, "the simulated path")
     np.testing.assert_allclose(
@@ -5086,8 +5095,8 @@ def test_d_4a_18d_joint_egarch_simulation(path):
     )
 
 
-# The GARCH(1, 1) law of the audit's probes that simulate their own series:
-# ω = 0.05, α = 0.10, β = 0.85, and 2,000 observations.
+# The GARCH(1, 1) law of the probes of the status audit of December 2026 that
+# simulate their own series: ω = 0.05, α = 0.10, β = 0.85, and 2,000 observations.
 _GARCH_TRUTH = (0.05, 0.10, 0.85)
 _GARCH_SIZE = 2000
 
@@ -5193,7 +5202,7 @@ def _garch11_maximum(y: np.ndarray, *, mean: bool) -> float:
 
 
 def _location_series() -> np.ndarray:
-    """Return the series of D-4a-19, simulated as the audit's location probe did.
+    """Return the series of D-4a-19, as the status audit of December 2026 drew it.
 
     Returns
     -------
@@ -5247,11 +5256,11 @@ def test_d_4a_19_joint_fit_location_shift(shift):
     fits reports converged True. Adding a constant c to the series moves only the
     level: the model's mean μ absorbs it and the residuals do not change, so the
     correct fit is equivariant: μ̂ − c, ω̂, α̂, β̂ and the log-likelihood are those of
-    the fit at c = 0. The series is that of the audit's location probe, whose seed
-    the test reproduces (:func:`_location_series`): GARCH(1, 1) with ω = 0.05,
-    α = 0.10, β = 0.85, 2,000 observations. At c = 0 the fit returns μ̂ = −0.044791,
-    ω̂ = 0.093646, α̂ = 0.122511, β̂ = 0.782968 and log-likelihood −2755.781414. The
-    cases:
+    the fit at c = 0. The series is that of the status audit of December 2026,
+    whose seed the test reproduces (:func:`_location_series`): GARCH(1, 1) with
+    ω = 0.05, α = 0.10, β = 0.85, 2,000 observations. At c = 0 the fit returns
+    μ̂ = −0.044791, ω̂ = 0.093646, α̂ = 0.122511, β̂ = 0.782968 and log-likelihood
+    −2755.781414. The cases:
 
     * c = 10: today μ̂ − c = −0.045371, ω̂ = 0.169824, α̂ = 0.162625,
       β̂ = 0.665720 and log-likelihood −2769.580412, 13.80 below.
@@ -5318,8 +5327,8 @@ def test_d_4a_20_arma_zero_standard_errors(seed, size, maxiter):
     cannot compute, and in no case exactly 0, with or without a warning. White
     noise fitted by ARMA(1, 1) gives such variances: φ and θ nearly cancel and
     the observed information is indefinite. Each series is standard normal draws
-    of NumPy's generator with a seed of the audit's probes, which the test
-    reproduces. The cases:
+    of NumPy's generator with a seed of the status audit of December 2026, which
+    the test reproduces. The cases:
 
     * seed 306, 400 draws, the default fit: one of the 15 of the audit's 48
       seeds, 300 to 347 at this size, whose fit has a standard error of exactly
@@ -5358,15 +5367,15 @@ def test_d_4a_21_ma_fit_invertibility_boundary():
 
     D-4a-21: ``ARMA(p=0, q=1).fit`` ends at θ = ±0.999999 with log-likelihood
     −inf for about 5 to 7% of series, and most such fits report converged True.
-    The series is the audit's: an MA(1) with θ = −0.95, μ = 0.5 and σ = 1, the
-    500 observations after a burn-in of 1,000 of NumPy's generator with seed 6,
-    which the test reproduces. On it the conditional-sum-of-squares estimate,
-    computed by L-BFGS-B, is θ = −0.9471, σ = 1.0311, with log-likelihood
-    −724.8007, and statsmodels' exact maximum likelihood gives θ = −0.9487. The
-    correct fit has a finite log-likelihood and an invertible θ̂, strictly inside
-    the box |θ| ≤ 0.999999 to which the library confines θ. Today it returns
-    θ = 0.999999, σ = inf and log-likelihood −inf, and reports converged True
-    with gradient norm 0.
+    The series is that of the status audit of December 2026: an MA(1) with
+    θ = −0.95, μ = 0.5 and σ = 1, the 500 observations after a burn-in of 1,000
+    of NumPy's generator with seed 6, which the test reproduces. On it the
+    conditional-sum-of-squares estimate, computed by L-BFGS-B, is θ = −0.9471,
+    σ = 1.0311, with log-likelihood −724.8007, and statsmodels' exact maximum
+    likelihood gives θ = −0.9487. The correct fit has a finite log-likelihood and
+    an invertible θ̂, strictly inside the box |θ| ≤ 0.999999 to which the library
+    confines θ. Today it returns θ = 0.999999, σ = inf and log-likelihood −inf,
+    and reports converged True with gradient norm 0.
     """
     e = np.random.default_rng(6).standard_normal(1500)
     x = np.zeros(1500)
@@ -5392,9 +5401,10 @@ def test_d_4a_22_garch_sample_init_converged(seed):
     maximum that the default start reaches. A fit that reports converged has
     reached the maximum, so the correct behaviour is: not converged True with a
     log-likelihood more than 0.1 below that of the default fit. The series are
-    the audit's: GARCH(1, 1) with ω = 0.05, α = 0.10, β = 0.85 and 2,000
-    observations (:func:`_garch11_path`), on standard normals of NumPy's
-    generator with the seeds of its probe, which the test reproduces. The cases:
+    those of the status audit of December 2026: GARCH(1, 1) with ω = 0.05,
+    α = 0.10, β = 0.85 and 2,000 observations (:func:`_garch11_path`), on
+    standard normals of NumPy's generator with the seeds of its probe, which the
+    test reproduces. The cases:
 
     * seed 6: today the fit from the sample start ends at ω = 0.8778,
       α = 0.1055, β = 0.0000 with log-likelihood −2808.978969, 43.46 below the
@@ -5508,9 +5518,9 @@ def test_d_4a_23_joint_igarch_parameter_count():
 
 
 def _return_scale_series() -> np.ndarray:
-    """Return the return-scale series of D-4a-24, as the audit's probe drew it.
+    """Return the series of D-4a-24, as the status audit of December 2026 drew it.
 
-    The probe drew two GARCH(1, 1) series of 2,000 observations
+    The audit drew two GARCH(1, 1) series of 2,000 observations
     (:func:`_garch11_path`) from one NumPy generator with seed 5: the first at
     unit scale, then this one, multiplied by 0.01.
 
@@ -5625,9 +5635,10 @@ def test_d_4a_24_garch_errors_x64_after_import():
     import it keeps its float32 value, 8.39e5 instead of 4.50e14, and on
     return-scale data every standard error is NaN. The correct standard errors
     are finite and equal to those of a process that enables 64-bit mode first.
-    The series is the audit's (:func:`_return_scale_series`): GARCH(1, 1) with
-    ω = 0.05, α = 0.10, β = 0.85 times 0.01, from NumPy seed 5, which the test
-    reproduces. Each process fits GARCH(1, 1) with its defaults
+    The series is that of the status audit of December 2026
+    (:func:`_return_scale_series`): GARCH(1, 1) with ω = 0.05, α = 0.10,
+    β = 0.85 times 0.01, from NumPy seed 5, which the test reproduces. Each
+    process fits GARCH(1, 1) with its defaults
     (:func:`_return_scale_fit_snippet` through ``run_isolated``), and both find
     ω = 5.2005e-6, α = 0.099849, β = 0.853255. With 64-bit mode enabled first the
     standard errors are 1.4892e-6, 0.016740 and 0.024832; with it enabled after
@@ -5708,7 +5719,7 @@ def _importable(path: str) -> bool:
 
 
 def _warning_series() -> np.ndarray:
-    """Return the series of the audit's probe of the fit warnings.
+    """Return the series of D-4a-25, as the status audit of December 2026 drew it.
 
     It is an ARMA(1, 1) with φ = 0.6, θ = 0.3, μ = 0.4 and σ = 1: the 600
     observations after a burn-in of 300 of NumPy's generator with seed 1.
@@ -5740,7 +5751,7 @@ def test_d_4a_25_fit_warning_scaler_path(model):
     ``ARMA(p=1, q=1)``, ``GARCH(p=1, q=1)`` and
     ``ArmaGarch((1, 1), GARCH, (1, 1))``, all with normal residuals. Each is
     fitted with ``maxiter=2``, too few steps to converge, to the series of the
-    audit's warning probe (:func:`_warning_series`, whose seed the test
+    status audit of December 2026 (:func:`_warning_series`, whose seed the test
     reproduces) times 0.01, whose variance is outside the accepted range
     [0.1, 10000). Today each fit gives both warnings, and both name
     ``copulax.timeseries.DataScaler``.
@@ -5790,9 +5801,10 @@ def test_d_4b_4_mcleod_li_degrees_freedom():
     lags to χ² with m − p − q degrees of freedom. McLeod and Li (1983) show that
     this statistic is asymptotically χ² with m degrees of freedom, with no
     reduction for the estimated ARMA parameters; with m − p − q the test rejects
-    23.5% of the time at a nominal 5% (the audit's 4,000 samples of 1,000 iid
-    normals, against 5.0% with m). The correct bundle has dof 10 and the p-value
-    of χ²_10 at Q. The fit is the audit's: ``ARMA(p=2, q=2)`` with
+    23.5% of the time at a nominal 5% (in the 4,000 samples of 1,000 iid normals
+    of the status audit of December 2026, against 5.0% with m). The correct
+    bundle has dof 10 and the p-value of χ²_10 at Q. The fit is the audit's:
+    ``ARMA(p=2, q=2)`` with
     ``maxiter=300`` on 400 iid standard normals of NumPy seed 5000, which the
     test reproduces. Q = 11.299257, which the test recomputes from the fit's
     standardised residuals as n(n + 2) Σ_k r²_k / (n − k) and requires to agree
@@ -5830,10 +5842,11 @@ def test_d_4b_4_mcleod_li_degrees_freedom():
 
 
 def _variance_probe_series(law: tuple[float, float, float]) -> np.ndarray:
-    """Return a series of the audit's probes of the variance models.
+    """Return a GARCH(1, 1) series as the status audit of December 2026 drew it.
 
-    Those probes rolled :func:`_garch11_path` with σ²_1 = 1 over 4,500 standard
-    normals of NumPy's generator with seed 1, and dropped the first 500.
+    Its checks of the variance models rolled :func:`_garch11_path` with σ²_1 = 1
+    over 4,500 standard normals of NumPy's generator with seed 1, and dropped the
+    first 500.
 
     Parameters
     ----------
@@ -5861,17 +5874,18 @@ def test_d_4b_5_igarch_constrained_standard_errors():
     own log-likelihood with β = 1 − α, at the fit; β's standard error is α's,
     since β̂ = 1 − α̂. The test computes that Hessian with ``jax.hessian`` of
     ``IGARCH(...).loglikelihood`` built from (ω, α) and requires its standard
-    errors to agree with the audit's, ω 0.00548 and α 0.00837, to the five
-    decimals the audit gives. The series is the audit's (:func:`_variance_probe_series`
-    with ω = 0.02, α = 0.10, β = 0.90, whose seed the test reproduces), fitted by
+    errors to agree with those of the status audit of December 2026, ω 0.00548
+    and α 0.00837, to the five decimals the audit gives. The series is the
+    audit's (:func:`_variance_probe_series` with ω = 0.02, α = 0.10, β = 0.90,
+    whose seed the test reproduces), fitted by
     ``IGARCH(p=1, q=1, residual_dist=normal)`` with ``maxiter=1000``: ω̂ = 0.021054,
     α̂ = 0.097082, converged True. The constrained standard errors are 0.0054797
     for ω and 0.0083722 for α and β; today the fit returns 0.0064863, 0.0089352
     and 0.0083737, 18% too large on ω and 7% on α. The library's log-likelihood
-    built from the fitted parameters equals the fit's to the last digit, and the
-    Hessian of the same function in (ω, α, β) reproduces today's standard errors
-    to 1e-14, so the reference differs from today's value only by the constraint.
-    Relative tolerance 1e-6.
+    built from the fitted parameters equals ``fitted.loglikelihood`` exactly, and
+    the Hessian of the same function in (ω, α, β) reproduces today's standard
+    errors to 5e-16, so the reference differs from today's value only by the
+    constraint. Relative tolerance 1e-6.
     """
     y = jnp.asarray(_variance_probe_series((0.02, 0.10, 0.90)))
     fitted = jax.block_until_ready(
@@ -5902,8 +5916,8 @@ def test_d_4b_5_igarch_constrained_standard_errors():
     _require_finite(constrained, "the constrained standard errors")
     _require(
         bool(np.allclose(constrained, [0.00548, 0.00837], rtol=0.0, atol=5e-6)),
-        f"the constrained standard errors {constrained.tolist()} against the "
-        "audit's 0.00548 and 0.00837",
+        f"the constrained standard errors {constrained.tolist()} against 0.00548 "
+        "and 0.00837 of the status audit of December 2026",
     )
     expected = np.array([constrained[0], constrained[1], constrained[1]])
     errors = fitted.standard_errors_
@@ -5920,7 +5934,7 @@ def test_d_4b_5_igarch_constrained_standard_errors():
 
 
 def _arma11_forecast_series() -> np.ndarray:
-    """Return the series of the audit's forecast probe of the ARMA model.
+    """Return the series of D-4b-6a, as the status audit of December 2026 drew it.
 
     It is an ARMA(1, 1) with φ = 0.7, θ = 0.4, μ = −0.3 and σ = 1.2: the 1,500
     observations after a burn-in of 1,000 of NumPy's generator with seed 42.
@@ -5966,12 +5980,13 @@ def test_d_4b_6a_arma_forecast_variance_convention():
     simulated values y_{n+h}, the cumulative σ² Σ_{j<h} ψ²_j, with
     ``method="simulation"``. One key must mean one quantity, whichever is chosen,
     so the two methods agree at h = 10 within the Monte Carlo error. The model is
-    the audit's, ARMA(1, 1) with φ = 0.7, θ = 0.4, μ = −0.3, σ = 1.2, built from
-    its parameters, with the terminal state of the audit's series
-    (:func:`_arma11_forecast_series`, whose seed the test reproduces); the
-    simulation draws 40,000 paths with ``PRNGKey(0)``. Today the analytical
-    value is 1.44 = σ² and the simulated one 4.8622, against the cumulative
-    closed form 4.8509 with ψ_0 = 1 and ψ_j = (φ + θ) φ^{j−1} (statsmodels 4.851).
+    that of the status audit of December 2026, ARMA(1, 1) with φ = 0.7, θ = 0.4,
+    μ = −0.3, σ = 1.2, built from its parameters, with the terminal state of the
+    audit's series (:func:`_arma11_forecast_series`, whose seed the test
+    reproduces); the simulation draws 40,000 paths with ``PRNGKey(0)``. Today
+    the analytical value is 1.44 = σ² and the simulated one 4.8622, against the
+    cumulative closed form 4.8509 with ψ_0 = 1 and ψ_j = (φ + θ) φ^{j−1}
+    (statsmodels 4.851).
     The tolerance is four standard errors of the simulated variance under the
     cumulative convention, 4 × 0.0343 from :func:`_simulated_variance_error` on the
     paths, which is wider than four under the per-step one (σ² √(2/N) = 0.0102).
@@ -6019,7 +6034,7 @@ def test_d_4b_6a_arma_forecast_variance_convention():
 
 
 def _joint_forecast_series() -> np.ndarray:
-    """Return the series of the audit's forecast probe of the joint model.
+    """Return the series of D-4b-6b, as the status audit of December 2026 drew it.
 
     It is the ARMA(1, 1) recursion y_t = 0.5 y_{t−1} + ε_t + 0.3 ε_{t−1} from
     y_0 = ε_0 = 0, driven by the GARCH(1, 1) series ε of
@@ -6048,20 +6063,22 @@ def test_d_4b_6b_joint_forecast_variance_convention():
     the analytical ``"variance"`` is the per-step E[σ²_{n+h}], the simulated one
     the variance of y_{n+h}, which accumulates the ψ-weighted variances of the
     earlier steps. The two methods must agree at h = 10 within the Monte Carlo
-    error. The model is the audit's, ARMA(1, 1) with φ = 0.5, θ = 0.3, μ = 0 and
-    GARCH(1, 1) with ω = 0.05, α = 0.08, β = 0.87, built from its parameters,
-    with the terminal state of the audit's series (:func:`_joint_forecast_series`,
-    whose seed the test reproduces); the simulation draws 100,000 paths with
-    ``PRNGKey(1)``. Today the analytical values at h = 1, 2, 5 and 10 are
-    1.1833, 1.1742, 1.1493 and 1.1155, and the simulated ones 1.1833, 1.9389,
-    2.1282 and 2.0643. The tolerance is four standard errors of the simulated
-    variance at h = 10 under the cumulative convention, 4 × 0.0103 from
-    :func:`_simulated_variance_error` on the paths. The analytical value is the
-    reference, and it must equal, to 1e-8, one of two closed forms computed
-    without the library from the one-step variance σ²_{n+1} that a NumPy roll of
-    the model over the series gives: the per-step 1 + 0.95⁹ (σ²_{n+1} − 1),
-    which is 1.1155, or the cumulative Σ_{j<10} ψ²_j E[σ²_{n+10−j}] with
-    ψ_0 = 1 and ψ_j = 0.8 · 0.5^{j−1}, which is 2.0745.
+    error. The model is that of the status audit of December 2026, ARMA(1, 1)
+    with φ = 0.5, θ = 0.3, μ = 0 and GARCH(1, 1) with ω = 0.05, α = 0.08,
+    β = 0.87, built from its parameters, with the terminal state of the audit's
+    series (:func:`_joint_forecast_series`, whose seed the test reproduces); the
+    simulation draws 100,000 paths with ``PRNGKey(1)``. Today the analytical
+    values at h = 1, 2, 5 and 10 are 1.1833, 1.1742, 1.1493 and 1.1155, and the
+    simulated ones 1.1833, 1.9389, 2.1282 and 2.0643, where the cumulative
+    closed form below gives 1.1833, 1.9315, 2.1352 and 2.0745. The tolerance is
+    four standard errors of the simulated variance at h = 10 under the
+    cumulative convention, 4 × 0.0103 from :func:`_simulated_variance_error` on
+    the paths. The analytical value is the reference, and it must equal, to
+    1e-8, one of two closed forms computed without the library from the one-step
+    variance σ²_{n+1} that a NumPy roll of the model over the series gives: the
+    per-step E[σ²_{n+h}] = 1 + 0.95^{h−1} (σ²_{n+1} − 1), which is 1.1155 at
+    h = 10, or the cumulative Σ_{j<h} ψ²_j E[σ²_{n+h−j}] with ψ_0 = 1 and
+    ψ_j = 0.8 · 0.5^{j−1}, which is 2.0745 at h = 10.
     """
     series = _joint_forecast_series()
     model = ArmaGarch(
@@ -6134,12 +6151,13 @@ def test_d_4b_7_save_load_convergence_fields(model, tmp_path):
     D-4b-7: ``save`` writes a fitted model without its convergence fields
     (``converged``, ``grad_norm``, ``n_iterations``, ``nan_encountered``,
     ``n_finite_candidates``, ``best_candidate``), and the model ``load`` returns
-    has None in each. The correct round trip returns each equal to the
-    original. The cases are one model of each kind, with normal residuals:
-    ``ARMA(p=1, q=0)``, ``GARCH(p=1, q=1)`` and ``ArmaGarch((1, 0), GARCH,
-    (1, 1))``, fitted with ``maxiter=3`` to the series of the audit's probe of
-    this defect (:func:`_variance_probe_series` with ω = 0.05, α = 0.08,
-    β = 0.87, whose seed the test reproduces). Three steps leave the GARCH and
+    has None in each. Correctly, the model that ``load`` returns has each equal
+    to the original's. The cases are one model of each kind, with normal
+    residuals: ``ARMA(p=1, q=0)``, ``GARCH(p=1, q=1)`` and
+    ``ArmaGarch((1, 0), GARCH, (1, 1))``, fitted with ``maxiter=3`` to the
+    series of the status audit of December 2026 for this defect
+    (:func:`_variance_probe_series` with ω = 0.05, α = 0.08, β = 0.87, whose
+    seed the test reproduces). Three steps leave the GARCH and
     joint fits with converged False, the value the audit saw lost, and the ARMA
     fit converges in them (gradient norm 2.0e-6). Today every field of every
     case is None after loading. The file is written to pytest's temporary
@@ -6182,13 +6200,16 @@ def test_d_4b_8_residual_shape_feasible(model):
     D-4b-8: the time-series fits optimise the residual law's shape parameters
     without constraint, so a fit can end outside the set where the standardised
     law exists and report a finite, huge log-likelihood. The standardised
-    skewed-t has zero mean and unit variance, which requires ν > 4 and
-    γ² < 1 / Var[W] = (ν − 2)² (ν − 4) / (2ν²) (McNeil, Frey and Embrechts 2005,
-    §3.4, and the library's ``SkewedT._standardise_params``). The correct fit
-    lies in that set and has a finite log-likelihood. The data are the audit's:
-    3,000 draws z of Student's t with 2.2 degrees of freedom from NumPy's
-    generator with seed 5, which the test reproduces, and y = 0.3 + z. The cases,
-    one model of each kind with ``residual_dist=skewed_t``:
+    skewed-t is m + γW + s√W Z with Z standard normal and W inverse gamma
+    (ν/2, ν/2), so that E[W] = ν / (ν − 2) and, for ν > 4,
+    Var[W] = 2ν² / ((ν − 2)² (ν − 4)); its variance s² E[W] + γ² Var[W] is 1
+    with s² > 0 only if ν > 4 and γ² < 1 / Var[W] = (ν − 2)² (ν − 4) / (2ν²),
+    the bounds that ``SkewedT._standardise_params`` states. The correct fit
+    lies in that set and has a finite log-likelihood. The data are those of the
+    status audit of December 2026: 3,000 draws z of Student's t with 2.2 degrees
+    of freedom from NumPy's generator with seed 5, which the test reproduces,
+    and y = 0.3 + z. The cases, one model of each kind with
+    ``residual_dist=skewed_t``:
 
     * ``ARMA(p=0, q=0)`` on y with ``maxiter=1000``, the audit's fit: today
       ν = 1.4537, γ = −0.1500, log-likelihood 1.2616e10, converged False.
@@ -6236,15 +6257,16 @@ def test_d_4b_8_residual_shape_feasible(model):
 def test_d_4a_15_unkeyed_draws_fori_loop(under_jit):
     """Draws without a key inside ``jax.lax.fori_loop``.
 
-    D-4a-15: ``rvs`` called with ``key=None`` takes a default key when it is
-    traced, so in the body of ``jax.lax.fori_loop`` every iteration draws the
-    same values. The loop is the audit's: five iterations, each storing the mean
-    of ``normal.rvs(size=(1000,), params=normal.example_params())``. The project's
-    decision of 3 December 2026 is that a call with no key inside a JAX
+    D-4a-15: ``rvs`` called with ``key=None`` in the body of ``jax.lax.fori_loop``
+    draws the same values in every iteration: its default key repeats. The loop
+    is that of the status audit of December 2026: five iterations, each storing
+    the mean of ``normal.rvs(size=(1000,), params=normal.example_params())``. The
+    project's decision of 3 December 2026 is that a call with no key inside a JAX
     transformation raises; a loop's body is traced, so the loop must raise. The
     cases run the loop as it is and under ``jax.jit``. Today neither raises, and
-    each returns one sample mean five times; the mean itself changes from run to
-    run (the audit's run gave 0.1127373 five times).
+    each returns one sample mean five times; the mean changes from run to run,
+    since the default key's seed comes from the operating system (the audit's
+    run gave 0.1127373 five times).
     """
     params = normal.example_params()
 
@@ -6268,14 +6290,15 @@ def test_d_4b_15_load_named_callable(tmp_path, capsys):
     D-4b-15: ``copulax.load`` imports any module that a file names and binds any
     callable it names, with no allow-list: a ``DataScaler`` file whose
     ``pre_fns`` names ``builtins.print`` loads, and the loaded scaler then calls
-    ``print`` on the data it transforms (the audit's ``scaler_evil.cpx``). The
-    correct load refuses a file that names anything outside an allow-list, with
-    no side effect. The test saves a fitted ``DataScaler("zscore")`` to pytest's
-    temporary directory, checks that it loads, and writes a copy whose metadata
-    names ``builtins.print`` as the forward pre-transform, a payload that does
-    nothing but name it. Loading the copy must raise and print nothing. Today it
-    returns a ``DataScaler`` whose ``pre_fns`` is ``(print, None)``, and prints
-    nothing.
+    ``print`` on the data it transforms: it prints them, then fails on the None
+    that ``print`` returns (the status audit of December 2026 showed the same
+    with a file of its own). The correct load refuses a file that names
+    anything outside an allow-list, with no side effect. The test saves a fitted
+    ``DataScaler("zscore")`` to pytest's temporary directory, checks that it
+    loads, and writes a copy whose metadata names ``builtins.print`` as the
+    forward pre-transform, a payload that does nothing but name it. Loading the
+    copy must raise and print nothing. Today it returns a ``DataScaler`` whose
+    ``pre_fns`` is ``(print, None)``, and prints nothing.
     """
     scaler = DataScaler("zscore").fit(jnp.asarray([[1.0, 2.0], [3.0, 5.0], [4.0, 9.0]]))
     saved = tmp_path / "scaler.cpx"
@@ -6303,9 +6326,11 @@ def test_d_4b_15_load_named_callable(tmp_path, capsys):
     capsys.readouterr()
     refused = raised(lambda: load(str(named)), Exception)
     printed = capsys.readouterr().out
+    # The message loads the file again only if the first load did not raise.
     assert refused and printed == "", (
         f"load of a file naming builtins.print: raised {refused}, printed "
-        f"{printed!r}; it returns pre_fns {load(str(named)).pre_fns}"
+        f"{printed!r}"
+        + ("" if refused else f"; it returns pre_fns {load(str(named)).pre_fns}")
     )
 
 
@@ -6365,7 +6390,8 @@ def test_d_5_1_extra_parameter_keys(kind, family):
     evaluates its log-density on a few points with its ``example_params`` and a
     key ``"unknown"`` added (for a copula, to its copula parameters); for
     ``normal`` the parameters are those of ``student_t.example_params()``, the
-    audit's case. Today every case returns finite values; the GH and skewed-t
+    case of the status audit of December 2026. Today every case returns finite
+    values; the GH and skewed-t
     copula cases cost seconds and are ``heavy``.
     """
     if kind == "univariate":
