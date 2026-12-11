@@ -2236,8 +2236,11 @@ def test_d_4a_1b_joint_draws_margins(copula, copula_params):
     0.047 in every case. Each copula's parameters keep its own sampler where it is
     correct, so that only the margins are under test: Frank at θ = 2 (D-4a-4a is at
     large θ and D-4a-4b at θ < 0) and AMH at θ = 0.5 (D-4b-1 is at θ < 0). The
-    draws are clipped to [1e-4, 1 − 1e-4] before the margins are applied (D-4a-7b),
-    which moves D by at most 1e-4.
+    draws are clipped to [1e-4, 1 − 1e-4] before the margins are applied (D-4a-7b).
+    The clip changes only the draws whose copula draw lies beyond it, at most two of
+    the 2,000 in any margin here, so it moves the empirical cdf, and D with it, by at
+    most 1e-3; the same copula draws mapped by the same quantile without the clip
+    give the same D in every case, so the clip does not decide this test.
     """
     marginal = {
         "nu": jnp.asarray(4.0),
