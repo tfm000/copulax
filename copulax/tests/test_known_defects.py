@@ -527,7 +527,7 @@ KNOWN_DEFECTS: dict[str, str] = {
     "N-25": (
         '`loglikelihood(y, init="zero")` of EGARCH and of ArmaGarch with EGARCH: '
         "Returns −inf on ordinary data: the start log(1e-12) makes the first "
-        "standardised residual about 1e5 and the next variance overflow."
+        "standardised residual of order 1e5 and the next variance overflow."
     ),
     "N-26": (
         "`brent`, the root-finder of `ppf(..., brent=True)` and of several fits, in "
@@ -8666,7 +8666,6 @@ def test_n_37_nig_moment_fit_divisor():
 
 
 @known_defect("N-38")
-@pytest.mark.heavy
 def test_n_38_copula_fit_few_observations():
     """The default Gaussian copula fit on a sample small for its dimension.
 
@@ -9329,20 +9328,24 @@ def test_n_25_egarch_zero_start(model):
     N-25: ``loglikelihood(y, init="zero")`` of EGARCH, and of ArmaGarch with an
     EGARCH variance, fills the pre-sample variance with 0, floors it at 1e-12 and
     starts the log-variance recursion at log(1e-12) = −27.6. On ordinary data the
-    first standardised residual is then about 1e5 in size and the next log-variance
-    about 6e4, so σ² overflows and the log-likelihood is −inf: the model gives the
-    data probability zero, which is false. The data are 500 standard normal values
-    (NumPy's generator seeded 2026), the model EGARCH(1, 1) with ω = −0.02, α = −0.10
-    (sign), γ = 0.20 (size), β = 0.95 and normal innovations, built from its
-    parameters (an ARMA(0, 0) mean with μ = 0 for the joint model).
+    first standardised residual is then of order 1e5 and the next log-variance of
+    order 1e5 too, so σ² overflows and the log-likelihood is −inf, which is not the
+    value of the recursion the library runs: rolled in NumPy from the same start, with
+    the density written in log σ² so that nothing overflows, it is finite. The data
+    are 500 standard normal values (NumPy's generator seeded 2026), the model
+    EGARCH(1, 1) with ω = −0.02, α = −0.10 (sign), γ = 0.20 (size), β = 0.95 and
+    normal innovations, built from its parameters (an ARMA(0, 0) mean with μ = 0 for
+    the joint model). On these data the first standardised residual is −4.3e5 and the
+    next log-variance 1.3e5.
 
     What "zero" should mean for a recursion in log σ² is not yet decided, and the test
     accepts each defensible outcome: NaN or a ``ValueError`` (a variance of 0 has no
-    logarithm), or the log-likelihood with the recursion's own state at zero,
-    log σ²₀ = 0 and z₀ = 0, which a NumPy roll of the documented recursion gives as
-    −752.739011785 (relative tolerance 1e-10). That roll is tied first to the
-    library at the ``"sample"`` start (log σ²₀ = log of the sample variance, z₀ = 0),
-    where the two agree to 4e-16 relative.
+    logarithm); the log-likelihood of the recursion started at the floor,
+    log σ²₀ = log(1e-12) and z₀ = 0, −94546568814.6; or the log-likelihood with the
+    recursion's own state at zero, log σ²₀ = 0 and z₀ = 0, −752.739011785. The last two
+    come from a NumPy roll of the documented recursion (relative tolerance 1e-10),
+    which is tied first to the library at the ``"sample"`` start (log σ²₀ = log of the
+    sample variance, z₀ = 0), where the two agree to 4e-16 relative.
     """
     omega, alpha, size, beta = -0.02, -0.10, 0.20, 0.95
     y = np.random.default_rng(2026).standard_normal(500)
@@ -9357,8 +9360,8 @@ def test_n_25_egarch_zero_start(model):
                 + beta * log_variance
             )
             total -= 0.5 * (np.log(2.0 * np.pi) + log_variance)
-            total -= 0.5 * value**2 / np.exp(log_variance)
-            z = value / np.exp(0.5 * log_variance)
+            total -= 0.5 * value**2 * np.exp(-log_variance)
+            z = value * np.exp(-0.5 * log_variance)
         return float(total)
 
     if model == "EGARCH":
@@ -9396,7 +9399,8 @@ def test_n_25_egarch_zero_start(model):
         f"{model} at the sample start: {control!r} against the NumPy roll's "
         f"{reference!r}",
     )
-    expected = roll(0.0)
+    expected = {"the floor": roll(float(np.log(1e-12))), "zero": roll(0.0)}
+    _require_finite(np.array(list(expected.values())), "the NumPy rolls")
     returned: dict[str, object] = {}
 
     def library_call() -> None:
@@ -9405,9 +9409,12 @@ def test_n_25_egarch_zero_start(model):
     if raised(library_call, ValueError):
         return
     observed = float(returned["value"])
-    assert np.isnan(observed) or abs(observed / expected - 1.0) <= 1e-10, (
+    assert np.isnan(observed) or any(
+        abs(observed / value - 1.0) <= 1e-10 for value in expected.values()
+    ), (
         f'{model}.loglikelihood(y, init="zero"): {observed!r}, neither NaN nor the '
-        f"value {expected!r} of the recursion started at log σ² = 0"
+        f"value of the recursion started at log σ² = log(1e-12) or at log σ² = 0, "
+        f"{expected}"
     )
 
 
@@ -9443,7 +9450,7 @@ def test_n_27_gen_normal_fit_maximum():
     The sample: 500 draws of N(2.9, 2.4²) from NumPy's generator seeded 136
     (:func:`_gen_normal_sample`). Today the fit is μ 2.884094, α 3.286729,
     β 1.887537, 0.127525 below the maximum. On 200 such samples (seeds 0 to 199) the
-    median shortfall is 5.5e-4 and the largest 0.128, this one; the status audit of
+    median shortfall is 5.4e-4 and the largest 0.128, this one; the status audit of
     December 2026 recorded 0.232 on its own normal sample of 500, 0.042 below the
     nested normal's maximum. Tolerance 0.01: the scheme run to convergence ends at
     the maximum to rounding (15 passes on the audit's sample), and today's fit is 13
@@ -9552,8 +9559,13 @@ def test_n_28_gen_normal_method_of_moments(moment):
 
 
 @known_defect("N-30")
-@pytest.mark.heavy
-@pytest.mark.parametrize("family", ["gaussian_copula", "student_t_copula"])
+@pytest.mark.parametrize(
+    "family",
+    [
+        "gaussian_copula",
+        pytest.param("student_t_copula", marks=pytest.mark.heavy),
+    ],
+)
 def test_n_30_copula_fit_kendall(family):
     """The correlation matrix of a copula fitted with ``corr_method="kendall"``.
 
@@ -9567,16 +9579,17 @@ def test_n_30_copula_fit_kendall(family):
     −0.187) on the status audit's samples of 2,000. The correct value with
     ``"kendall"``, the estimator the name selects, is sin(πτ̂/2) with τ̂ from
     ``scipy.stats.kendalltau`` of the same pseudo-observations; the default fit is
-    tied to it first. Absolute tolerance 1e-10: the default fit equals it to 3e-16.
+    tied to it first. Absolute tolerance 1e-10: the default fit equals it to 6e-17.
 
     The sample: 2,000 draws of a bivariate normal with correlation 0.5 from NumPy's
     generator seeded 2026, as pseudo-observations rank / 2,001. The Student-t copula
     takes the correlation matrix by the same code before it fits ν. Not asserted:
     ``"spearman"`` and ``"pearson"``, which return Spearman's ρ of the
-    pseudo-observations (0.4630 and 0.4626 where ρ = 0.5, of which the sample
-    accounts for −0.020): its inversion is 2·sin(πρ_S/6) for the Gaussian copula and
-    has no closed form for the Student-t, so what those names should return is a
-    choice for the repair.
+    pseudo-observations and their Pearson correlation, the same number for ranks
+    (0.4649 here, where sin(πτ̂/2) is 0.4808; on the status audit's samples 0.4630
+    and 0.4626 where ρ = 0.5, of which the sample accounts for −0.020). The inversion
+    of Spearman's ρ is 2·sin(πρ_S/6) for the Gaussian copula and has no closed form
+    for the Student-t, so what those names should return is a choice for the repair.
     """
     copula = {"gaussian_copula": gaussian_copula, "student_t_copula": student_t_copula}[
         family
@@ -9618,7 +9631,7 @@ def test_n_31_skewed_t_mle_fit_maximum():
     library's log-density is tied to :func:`_skewed_t_logpdf` at the truth first
     (relative 1e-8; they agree to 1.3e-9). At the ``mle`` fit the two differ by up to
     2.4e-5 per point, all of it the error of ``log_kv``'s large-argument series at
-    order 5.87 and argument 90 to 520 (row N-39), so every log-likelihood compared
+    order 5.87 and arguments above 89 (row N-39), so every log-likelihood compared
     here is computed with :func:`_skewed_t_logpdf`.
 
     The sample: 500 draws of the law at ν = 4.5, μ = 3, σ = 2.5, γ = 2.5, as
@@ -9758,7 +9771,7 @@ def test_n_32_mvt_gh_em_fit_below_ldmle():
     not reached it. The correct fit has a log-likelihood at least that of the
     ``ldmle`` fit, less 0.01. Both log-likelihoods are computed without the library,
     with :func:`_mvt_gh_logpdf`, which is tied first to the library's log-density at
-    both fits (relative 1e-12; they agree to 2e-14).
+    both fits (relative 1e-12; they agree to 5e-15).
 
     The sample: 500 draws in two dimensions of the law at λ = −1/2, χ = ψ = 1,
     μ = γ = 0, Σ = I, as √W·Z with W inverse Gaussian of mean 1 and shape 1 (NumPy's
