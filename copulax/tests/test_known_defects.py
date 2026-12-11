@@ -80,7 +80,7 @@ from copulax.preprocessing import DataScaler
 from copulax.special import log_kv, stdtr
 from copulax.tests._isolated import run_isolated
 from copulax.tests._r_reference.arma_garch_reference_data import RUGARCH_REFERENCE
-from copulax.timeseries import ARMA, EGARCH, GARCH, IGARCH, ArmaGarch
+from copulax.timeseries import ARMA, EGARCH, GARCH, GARCH_M, IGARCH, ArmaGarch
 from copulax.univariate import (
     asym_gen_normal,
     exponential,
@@ -398,6 +398,15 @@ KNOWN_DEFECTS: dict[str, str] = {
         "parameter dicts of every family (e.g. `normal.logpdf`): Extra keys are "
         "silently ignored, so Student-t parameters are accepted by `normal`."
     ),
+    # Further defects across the library
+    "N-1": (
+        '`GARCH_M.loglikelihood` (default `init="backcast"`): At fixed parameters, '
+        "adding a constant to the series and to μ changes the log-likelihood."
+    ),
+    "N-2": (
+        "`load` of a saved time-series model: The ADF and KPSS critical values are "
+        "written to the file but not read back."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -455,7 +464,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 89
+REGISTER_ROWS = 91
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -6738,4 +6747,185 @@ def test_d_5_1_extra_parameter_keys(kind, family):
     assert raised(lambda: call(bad), Exception), (
         f"{family.name} with the parameter keys {keys} returned "
         f"{np.asarray(call(bad)).ravel().tolist()}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Further defects across the library
+# ---------------------------------------------------------------------------
+
+
+def _garch_m_series() -> np.ndarray:
+    """Return the GARCH-M(1, 1) series of the status audit of December 2026.
+
+    Its check of the GARCH-M model drew y_t = μ + λσ²_t + ε_t with μ = 0.05 and
+    λ = 0.10, where ε_t = σ_t z_t is the GARCH(1, 1) series of :func:`_garch11_path`
+    with (ω, α, β) = (0.05, 0.08, 0.87) and σ²_1 = 1, over 4,500 standard normals z_t
+    of NumPy's generator with seed 1, and dropped the first 500 values. The
+    variances are recovered as σ²_t = (ε_t / z_t)².
+
+    Returns
+    -------
+    numpy.ndarray
+        The 4,000 observations.
+    """
+    z = np.random.default_rng(1).standard_normal(4500)
+    eps = _garch11_path(z, (0.05, 0.08, 0.87), first_variance=1.0)
+    return (0.05 + 0.10 * (eps / z) ** 2 + eps)[500:]
+
+
+def _garch_m_loglik(y: np.ndarray) -> float:
+    """Return a GARCH-M(1, 1) normal log-likelihood written without the library.
+
+    The parameters are those :func:`_garch_m_series` draws with: μ = 0.05,
+    λ = 0.10, ω = 0.05, α = 0.08, β = 0.87. With the pre-sample values
+    ε²_0 = σ²_0 = s, the recursion is σ²_t = ω + α ε²_{t−1} + β σ²_{t−1} and
+    ε_t = y_t − μ − λσ²_t, and the log-likelihood is
+    −½ Σ (log(2π σ²_t) + ε²_t / σ²_t). The pre-sample value s is the weighted sum
+    Σ_t 0.06 · 0.94^t (y_{t+1} − ȳ)², the library's weights for its backcast applied
+    to the centred series, so the value does not change when a constant is added to
+    the series and to μ.
+
+    Parameters
+    ----------
+    y : numpy.ndarray
+        The series.
+
+    Returns
+    -------
+    float
+        The log-likelihood.
+    """
+    centred = y - y.mean()
+    eps_sq = variance = float(np.sum(0.06 * 0.94 ** np.arange(y.size) * centred**2))
+    total = 0.0
+    for y_t in y:
+        variance = 0.05 + 0.08 * eps_sq + 0.87 * variance
+        eps = y_t - 0.05 - 0.10 * variance
+        total -= 0.5 * (np.log(2.0 * np.pi * variance) + eps**2 / variance)
+        eps_sq = eps**2
+    return float(total)
+
+
+@known_defect("N-1")
+@pytest.mark.parametrize("shift", [3.0, 10.0])
+def test_n_1_garch_m_level_shift(shift):
+    """The GARCH-M log-likelihood when the series and μ move together.
+
+    N-1: ``GARCH_M.loglikelihood``, with its default ``init="backcast"``, takes its
+    pre-sample variance from the squares of the series' level, so at fixed
+    parameters, adding a constant c to the series and to μ changes the
+    log-likelihood. Every residual y_t − μ − λσ²_t and every conditional variance of
+    the recursion depend on the series and μ through y − μ only, so correctly the
+    value is the same at every c. The series is :func:`_garch_m_series` and the
+    parameters are those it was drawn with (μ = 0.05, λ = 0.10, ω = 0.05, α = 0.08,
+    β = 0.87, normal residuals). The reference is the library's value at c = 0,
+    −5642.9221, tied to the outside value of :func:`_garch_m_loglik`, −5642.9200,
+    whose pre-sample value does not depend on the level. Other pre-sample values
+    (the same weights on the squared level or on (y − μ)², the sample variance,
+    ω / (1 − α − β), the mean of (y − μ)²) move that value by at most 0.27, while
+    the library's values at c = 3 and c = 10 lie 5.07 and 38.87 below its value at
+    c = 0, so the tie accepts a difference up to 0.5. Absolute tolerance 1e-6 on the
+    shifted value: the outside recursion gives the same value at c = 3 and c = 10
+    to 1e-12.
+    """
+    y = _garch_m_series()
+
+    def loglikelihood(c: float) -> float:
+        model = GARCH_M(
+            p=1,
+            q=1,
+            residual_dist=normal,
+            residual_params={},
+            mu=0.05 + c,
+            lambda_m=0.10,
+            omega=0.05,
+            alpha=[0.08],
+            beta=[0.87],
+        )
+        return float(model.loglikelihood(jnp.asarray(y + c)))
+
+    expected = loglikelihood(0.0)
+    reference = _garch_m_loglik(y)
+    _require(
+        abs(expected - reference) <= 0.5,
+        f"the log-likelihood {expected:.6f} at c = 0 against {reference:.6f} of the "
+        "recursion written without the library",
+    )
+    observed = loglikelihood(shift)
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=0.0,
+        atol=1e-6,
+        err_msg=f"GARCH-M log-likelihood with the series and μ moved by {shift}",
+    )
+
+
+@known_defect("N-2")
+@pytest.mark.heavy
+@pytest.mark.parametrize("model", ["ARMA", "GARCH", "ArmaGarch"])
+def test_n_2_load_drops_critical_values(model, tmp_path):
+    """The ADF and KPSS critical values of a fitted time-series model after loading.
+
+    N-2: ``save`` writes the critical values of the residual diagnostics to the file
+    as ``diag_adf_crit_values`` and ``diag_kpss_crit_values``, but ``load`` reads a
+    fixed list of arrays that leaves them out, so ``adf_residuals()`` and
+    ``kpss_residuals()`` of the loaded model have no ``crit_values``. Correctly they
+    equal the original's. The fits are those of the test of D-4b-7:
+    ``ARMA(p=1, q=0)``, ``GARCH(p=1, q=1)`` and ``ArmaGarch((1, 0), GARCH, (1, 1))``
+    with normal residuals, fitted with ``maxiter=3`` to
+    :func:`_variance_probe_series` with ω = 0.05, α = 0.08, β = 0.87, with the
+    library's ``ConvergenceWarning`` silenced. The original values, the reference,
+    are tied within 0.01 to outside values: the asymptotic 1 %, 5 % and 10 %
+    critical values of the ADF test with a constant, −3.43035, −2.86154, −2.56677
+    (MacKinnon 2010, Table 1), and the 10 %, 5 %, 2.5 % and 1 % critical values of
+    the KPSS test of level stationarity, 0.347, 0.463, 0.574, 0.739 (Kwiatkowski,
+    Phillips, Schmidt and Shin 1992, Table 1). The library's values equal these; the
+    margin admits a finite-sample correction, which moves the ADF values by less
+    than 0.002 at n = 4,000, and rejects the tables for a model with a trend. After
+    loading, the arrays must be equal exactly, since nothing is computed. The file
+    is written to pytest's temporary directory.
+    """
+    y = jnp.asarray(_variance_probe_series((0.05, 0.08, 0.87)))
+    models = {
+        "ARMA": lambda: ARMA(p=1, q=0, residual_dist=normal),
+        "GARCH": lambda: GARCH(p=1, q=1, residual_dist=normal),
+        "ArmaGarch": lambda: ArmaGarch((1, 0), GARCH, (1, 1), residual_dist=normal),
+    }
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ConvergenceWarning)
+        fitted = jax.block_until_ready(models[model]().fit(y, maxiter=3))
+        jax.effects_barrier()
+    tables = {
+        "ADF": [-3.43035, -2.86154, -2.56677],
+        "KPSS": [0.347, 0.463, 0.574, 0.739],
+    }
+    original = {
+        "ADF": fitted.adf_residuals().get("crit_values"),
+        "KPSS": fitted.kpss_residuals().get("crit_values"),
+    }
+    for test, table in tables.items():
+        _require(
+            original[test] is not None
+            and np.shape(original[test]) == (len(table),)
+            and np.allclose(np.asarray(original[test]), table, rtol=0.0, atol=0.01),
+            f"the {test} critical values {original[test]} of the fit of {model}",
+        )
+    path = tmp_path / "fitted.cpx"
+    fitted.save(str(path))
+    loaded = load(str(path))
+    after = {
+        "ADF": loaded.adf_residuals().get("crit_values"),
+        "KPSS": loaded.kpss_residuals().get("crit_values"),
+    }
+    lost = [
+        test
+        for test in tables
+        if after[test] is None
+        or not np.array_equal(np.asarray(after[test]), np.asarray(original[test]))
+    ]
+    assert not lost, (
+        f"{model} after save and load: the {lost} critical values differ; before "
+        f"{ {k: np.asarray(v).tolist() for k, v in original.items()} }, after {after}"
     )
