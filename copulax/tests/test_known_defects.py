@@ -7077,7 +7077,12 @@ def test_n_4_clayton_fit_negative_dependence():
     failed fit. The data are those of the test of D-4a-9, 500 draws of the Frank
     copula at θ = −3 (:func:`_frank_sample`, seed 21), with sample τ −0.3121; the
     fit returns 2(−0.3121) / 1.3121 = −0.4758 today. On 2,000 pseudo-observations
-    of the bivariate normal law with correlation −0.5 it returns −0.5107.
+    of the bivariate normal law with correlation −0.5 it returns −0.5107. The test
+    passes when the cause of D-4a-9 is corrected: with the result of the shared
+    ``_fit_copula_kendall`` clipped in memory to the family's own
+    ``_theta_bounds()``, (1e-6, ∞) for Clayton, and nothing else changed, the fit
+    returns θ = 1e-6 and the test passes, and so does the test of D-4a-9, whose
+    Gumbel fit then returns θ = 1.
     """
     u = _frank_sample(-3.0, 500, 21)
     tau = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
@@ -7512,11 +7517,13 @@ def test_n_10_correlogram_band_column(plot):
     they draw the band of a sample of size 1, ±1.96, while the correlations they
     draw are those of the series (``acf`` of the (n, 1) array equals that of the
     (n,) array). Correctly the band is ±z(0.975)/√400 = ±0.097998 for the 400 values
-    here, that of the same series of shape (n,), or the call raises for a series of
-    that shape; the test accepts either. The band is read as the largest ordinate of
-    the region the plot fills, and the control first reads it for the series of
-    shape (n,). Relative tolerance 1e-9: the band is z(0.975)/√n computed in floating
-    point.
+    here, that of the same series of shape (n,), or the call raises ``ValueError``
+    for a series of that shape, the class the library's own checks of an input's
+    shape raise (the ``rvs`` of the time-series models for a ``u`` of more than two
+    dimensions); the test accepts either, and any other exception fails it. The band
+    is read as the largest ordinate of the region the plot fills, and the control
+    first reads it for the series of shape (n,). Relative tolerance 1e-9: the band is
+    z(0.975)/√n computed in floating point.
     """
     import matplotlib
 
@@ -7544,7 +7551,7 @@ def test_n_10_correlogram_band_column(plot):
             f"the band {control} of the series of shape (400,)",
         )
         column = jnp.asarray(y[:, None])
-        if raised(lambda: function(column, lags=5), Exception):
+        if raised(lambda: function(column, lags=5), ValueError):
             return
         observed = band(function(column, lags=5))
     finally:
@@ -7823,8 +7830,15 @@ def test_n_15_float32_outputs_64_bit(output):
     the skewness of ``gen_normal.stats`` (the literal ``jnp.float32(0.0)``), the θ of
     an Archimedean copula's ``example_params`` (``jnp.float32``), and the empty root
     moduli in the ``stats`` of an AR(1) model (its MA moduli) and of an MA(1) model
-    (its AR moduli). The snapshot tables of the status audit of December 2026 list
-    them as exceptions. Correctly an output has the session's default float dtype,
+    (its AR moduli). ``EXPECTED_DTYPES`` in ``copulax/tests/_snapshots/cases.py``
+    lists them as the outputs of the snapshot store outside the working precision,
+    fourteen entries that a repair must delete, since the store refuses a recording
+    in which a listed case has no such output: the skewness at three parameter sets,
+    the θ of AMH (d = 2) and of Clayton, Frank, Gumbel and Joe (d = 2 and 3), and
+    the ``stats`` of AR and MA. The case ``clayton_copula`` stands for every
+    Archimedean family: the θ comes from the ``example_params`` they share, and in
+    this session it is float32 for all five, while the independence copula has no θ.
+    Correctly an output has the session's default float dtype,
     ``jnp.result_type(float)``, float64 in this module's 64-bit sessions; the values
     themselves are right.
     """
@@ -7925,7 +7939,7 @@ def test_n_18_inverse_gamma_outside_unit(function, p):
 
 
 @known_defect("N-19")
-def test_n_19_stdtr_zero_degrees_of_freedom():
+def test_n_19_stdtr_zero_df():
     """The Student-t cdf with zero degrees of freedom.
 
     N-19: ``copulax.special.stdtr(0, t)`` returns 0 for t < 0, 1 for t > 0 and NaN
@@ -8111,7 +8125,7 @@ def _import_copulax_in(folder: Path) -> subprocess.CompletedProcess[str]:
 
 
 @known_defect("N-23")
-def test_n_23_version_from_unpacked_source_archive(tmp_path):
+def test_n_23_version_unpacked_source_archive(tmp_path):
     """``import copulax`` from an unpacked source archive that is not installed.
 
     N-23: ``copulax/__init__.py``, lines 11 to 14, takes ``__version__`` from
