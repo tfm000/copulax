@@ -8666,6 +8666,7 @@ def test_n_37_nig_moment_fit_divisor():
 
 
 @known_defect("N-38")
+@pytest.mark.heavy
 def test_n_38_copula_fit_few_observations():
     """The default Gaussian copula fit on a sample small for its dimension.
 
@@ -9422,6 +9423,7 @@ def _gen_normal_sample() -> np.ndarray:
 
 
 @known_defect("N-27")
+@pytest.mark.heavy
 def test_n_27_gen_normal_fit_maximum():
     """The default fit of the generalised normal law against the maximum.
 
@@ -9489,6 +9491,7 @@ def test_n_27_gen_normal_fit_maximum():
 
 
 @known_defect("N-28")
+@pytest.mark.heavy
 @pytest.mark.parametrize("moment", ["mean", "variance", "excess kurtosis"])
 def test_n_28_gen_normal_method_of_moments(moment):
     """The moments of the generalised normal law fitted by ``method="mom"``.
@@ -9549,13 +9552,8 @@ def test_n_28_gen_normal_method_of_moments(moment):
 
 
 @known_defect("N-30")
-@pytest.mark.parametrize(
-    "family",
-    [
-        "gaussian_copula",
-        pytest.param("student_t_copula", marks=pytest.mark.heavy),
-    ],
-)
+@pytest.mark.heavy
+@pytest.mark.parametrize("family", ["gaussian_copula", "student_t_copula"])
 def test_n_30_copula_fit_kendall(family):
     """The correlation matrix of a copula fitted with ``corr_method="kendall"``.
 
@@ -9806,6 +9804,7 @@ def test_n_32_mvt_gh_em_fit_below_ldmle():
 
 
 @known_defect("N-33")
+@pytest.mark.heavy
 @pytest.mark.parametrize("seed", [6, 7])
 def test_n_33_nig_fit_maximum(seed):
     """The default fit of the NIG law against the maximum.
