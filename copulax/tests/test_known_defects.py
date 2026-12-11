@@ -3235,7 +3235,10 @@ def test_d_4a_8a_copula_parameter_count(copula, copula_params):
     the skewed-t, and with λ, ᾱ and the two values of γ for the GH copula. With the
     margins' four parameters counted as well the correct k is 4 more (D-4a-8b), so
     the test accepts either count from each criterion: 1 or 5, 2 or 6, 5 or 9, and
-    4 or 8. Each case gives the copula the parameters of the joint-draw tests and
+    4 or 8. With two normal margins the skewed-t copula's own count equals the
+    margins' count, so a library that counted the margins and no copula parameter
+    would pass this one case, while the other three cases would still fail. Each
+    case gives the copula the parameters of the joint-draw tests and
     the two normal margins of :func:`_criteria_sample`. Today every criterion counts
     0 in every case, to 1e-12, and so do both for the Gaussian copula fitted by
     ``fit`` with two fitted normal margins, the model the status audit of December
