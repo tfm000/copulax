@@ -2937,20 +2937,23 @@ def test_d_4a_6a_skewed_t_copula_correlation():
     estimate is a statistic of one fixed sample and does not change from run to
     run; its standard error at this size is about 0.035 (0.06 to 0.08 at 400
     draws). The sample has 1,500 draws because the default fit's memory grows by
-    about 1.4 GB for every 400 draws: run to its end at this size, the fit takes 20
-    minutes and peaks at 6.2 GB, and by that growth it would need about 7.9 GB at
-    2,000. The test does not pay that. ``fit_copula`` returns about 6 s after it is
-    called, before its optimisation of ν and γ has finished, and P, set before that
+    about 1.4 GB for every 400 draws: run to its end at this size, the fit peaks at
+    6.2 GB, and by that growth it would need about 7.9 GB at 2,000. It also costs
+    about 10,300 CPU-seconds, 20 minutes on the eight to nine cores it used. The
+    test does not pay that. ``fit_copula`` returns about 6 s after it is called,
+    before its optimisation of ν and γ has finished, and P, set before that
     optimisation starts, can be read at once. In the test process the optimisation
     would then go on behind the tests that follow, since dropping the result does
     not stop it, so the fit runs in an interpreter of its own
     (:func:`_skewed_t_copula_fit_snippet` through ``run_isolated``), which ends once
-    ρ has been read, after about 7 s and at about 4 GB. Its time limit of one hour is
-    for a fit that estimates P: such a fit has to finish before P can be read, and
-    today's fit, run to its end, takes 20 minutes.
+    ρ has been read, after about 7 s and at about 4 GB. If it does not end,
+    ``run_isolated`` stops it after its default limit of ten minutes, which fails
+    the test. The interpreter of its own is needed only while P does not depend on
+    the optimisation: a fit that estimates P has to finish before P can be read,
+    and the limit then has to cover that fit.
     """
     truth = 0.5
-    result = run_isolated(_skewed_t_copula_fit_snippet(truth), x64=True, timeout=3600.0)
+    result = run_isolated(_skewed_t_copula_fit_snippet(truth), x64=True)
     rho = float(result["rho"])
     _require_finite(truth, "the generating ρ")
     _require_finite(rho, "the fitted ρ")
