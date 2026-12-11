@@ -77,7 +77,7 @@ from copulax.multivariate import (
     mvt_student_t,
 )
 from copulax.preprocessing import DataScaler
-from copulax.special import log_kv, stdtr
+from copulax.special import igammacinv, igammainv, kv, log_kv, stdtr, trigamma
 from copulax.tests._isolated import run_isolated
 from copulax.tests._r_reference.arma_garch_reference_data import RUGARCH_REFERENCE
 from copulax.timeseries import (
@@ -89,6 +89,7 @@ from copulax.timeseries import (
     IGARCH,
     TGARCH,
     ArmaGarch,
+    adf,
     plot_acf,
     plot_pacf,
 )
@@ -472,6 +473,31 @@ KNOWN_DEFECTS: dict[str, str] = {
         "`gen_normal.stats` skewness, Archimedean `example_params` θ and ARMA `stats` "
         "root moduli in 64-bit mode: Their dtype is float32."
     ),
+    "N-16": "`copulax.special.trigamma` at x=+∞: Returns NaN instead of 0.",
+    "N-17": (
+        "`copulax.special.kv` and `log_kv` at x=+∞ for orders 15 and 40: Return NaN "
+        "instead of 0 and −∞."
+    ),
+    "N-18": (
+        "`copulax.special.igammainv` and `igammacinv` with p outside [0, 1]: Return 0 "
+        "or +∞ instead of NaN."
+    ),
+    "N-19": (
+        "`copulax.special.stdtr` with df=0: Returns 0 or 1, and NaN at t=0, instead of "
+        "NaN."
+    ),
+    "N-20": (
+        '`adf(..., regression="ct")` in float32: The statistic is NaN where the '
+        "64-bit one is finite."
+    ),
+    "N-21": (
+        "`student_t.stats` at 1<ν≤2: The variance and standard deviation are NaN "
+        "instead of +∞."
+    ),
+    "N-22": (
+        "`mvt_student_t.stats` at 2<ν≤3: The skewness is 0, although the third moment "
+        "does not exist."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -529,7 +555,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 104
+REGISTER_ROWS = 111
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -7616,4 +7642,194 @@ def test_n_15_float32_outputs_64_bit(output):
     observed = jnp.asarray(value).dtype
     assert observed == expected, (
         f"{output}: dtype {observed} in a session whose default float is {expected}"
+    )
+
+
+@known_defect("N-16")
+def test_n_16_trigamma_at_infinity():
+    """The trigamma function at +∞.
+
+    N-16: ``copulax.special.trigamma(+∞)`` is NaN. The trigamma function ψ'(x)
+    decreases to 0 as x → ∞ (ψ'(x) ~ 1/x), and ``scipy.special.polygamma(1, inf)``
+    is 0; the library itself returns 1.00000000005e-10 at x = 1e10, SciPy's value.
+    The limit 0 is exact, so the tolerance is 0.
+    """
+    expected = float(scipy.special.polygamma(1, np.inf))
+    _require(expected == 0.0, f"SciPy's trigamma at +∞, {expected}")
+    observed = float(jnp.ravel(trigamma(jnp.asarray([np.inf])))[0])
+    assert observed == expected, f"trigamma(+∞) = {observed}, the limit is 0"
+
+
+@known_defect("N-17")
+@pytest.mark.parametrize("function", ["kv", "log_kv"])
+@pytest.mark.parametrize("order", [15.0, 40.0])
+def test_n_17_bessel_k_at_infinity(function, order):
+    """The modified Bessel function of the second kind at x = +∞.
+
+    N-17: ``copulax.special.kv`` and ``log_kv`` at x = +∞ are NaN for the orders 15
+    and 40 (at order 0.5 they return 0 and −∞). K_v(x) decreases to 0 as x → ∞ for
+    every order (K_v(x) ~ √(π/(2x)) e^{−x}), and ``scipy.special.kv(v, inf)`` is 0,
+    so the correct values are 0 and −∞, matched exactly.
+    """
+    _require(
+        float(scipy.special.kv(order, np.inf)) == 0.0,
+        f"SciPy's K_{order} at +∞",
+    )
+    expected = 0.0 if function == "kv" else -np.inf
+    call = kv if function == "kv" else log_kv
+    observed = float(jnp.ravel(call(order, jnp.asarray([np.inf])))[0])
+    assert observed == expected, (
+        f"{function}({order}, +∞) = {observed}, the limit is {expected}"
+    )
+
+
+@known_defect("N-18")
+@pytest.mark.parametrize("function", ["igammainv", "igammacinv"])
+@pytest.mark.parametrize("p", [-0.1, 1.1])
+def test_n_18_inverse_gamma_outside_unit(function, p):
+    """The inverse regularised incomplete gamma functions at p outside [0, 1].
+
+    N-18: ``copulax.special.igammainv(2, p)`` returns 0 at p = −0.1 and +∞ at
+    p = 1.1, and ``igammacinv`` the reverse; no x has a regularised incomplete gamma
+    value outside [0, 1], so correctly both return NaN, as
+    ``scipy.special.gammaincinv`` and ``gammainccinv`` do.
+    """
+    reference = (
+        scipy.special.gammaincinv
+        if function == "igammainv"
+        else scipy.special.gammainccinv
+    )
+    _require(bool(np.isnan(reference(2.0, p))), f"SciPy's {function} at p = {p}")
+    call = igammainv if function == "igammainv" else igammacinv
+    observed = float(jnp.ravel(call(2.0, jnp.asarray([p])))[0])
+    assert np.isnan(observed), f"{function}(2, {p}) = {observed}, correctly NaN"
+
+
+@known_defect("N-19")
+def test_n_19_stdtr_zero_degrees_of_freedom():
+    """The Student-t cdf with zero degrees of freedom.
+
+    N-19: ``copulax.special.stdtr(0, t)`` returns 0 for t < 0, 1 for t > 0 and NaN
+    at t = 0. There is no Student-t law with 0 degrees of freedom, so correctly the
+    result is NaN everywhere, as ``scipy.special.stdtr(0, t)`` gives.
+    """
+    points = np.array([-1e6, -2.0, -1e-6, 0.0, 1e-6, 2.0, 1e6])
+    _require(
+        bool(np.all(np.isnan(scipy.special.stdtr(0.0, points)))),
+        "SciPy's stdtr with df = 0",
+    )
+    observed = np.asarray(stdtr(0.0, jnp.asarray(points)), dtype=float)
+    assert np.all(np.isnan(observed)), (
+        f"stdtr(0, t) at t = {points.tolist()}: {observed.tolist()}, correctly NaN"
+    )
+
+
+def _adf_trend_statistic(y: np.ndarray, lags: int) -> float:
+    """Return the ADF statistic with a constant and a trend.
+
+    Written without the library. The regression is
+    Δy_t = a + b·t + γ y_{t−1} + Σ_{i ≤ lags} δ_i Δy_{t−i} + e_t
+    over the n − 1 − lags usable values, by least squares in float64, and the
+    statistic is γ̂ over its standard error with the residual variance divided by the
+    degrees of freedom.
+
+    Parameters
+    ----------
+    y : numpy.ndarray
+        The series.
+    lags : int
+        The number of lagged differences, at least 1.
+
+    Returns
+    -------
+    float
+        The statistic.
+    """
+    dy = np.diff(np.asarray(y, dtype=float))
+    n = dy.size - lags
+    design = np.column_stack(
+        [np.ones(n), np.arange(1.0, n + 1.0), y[lags:-1]]
+        + [dy[lags - i : -i] for i in range(1, lags + 1)]
+    )
+    target = dy[lags:]
+    coef, *_ = np.linalg.lstsq(design, target, rcond=None)
+    resid = target - design @ coef
+    variance = resid @ resid / (n - design.shape[1])
+    covariance = variance * np.linalg.inv(design.T @ design)
+    return float(coef[2] / np.sqrt(covariance[2, 2]))
+
+
+@known_defect("N-20")
+@pytest.mark.float32
+def test_n_20_adf_trend_float32():
+    """The ADF statistic with a trend in float32.
+
+    N-20: in float32, ``adf(..., regression="ct")`` returns a NaN statistic where
+    the 64-bit one is finite; the stored outputs of the status audit of December
+    2026 hold NaN in 6 of their 8 cases with a trend. The cause is the conditioning
+    of the regression: here the Gram matrix of its design has condition number
+    3.1e6, above 0.1/eps = 8.4e5 in single precision, and 84 with the trend divided
+    by its length, a change that leaves the statistic as it is. The series is an
+    AR(1) with coefficient 0.6 over 500 standard normals of NumPy's generator with
+    seed 42, and the test uses 18 lags. The reference is
+    :func:`_adf_trend_statistic` in float64, −6.046410, which the library's 64-bit
+    statistic matches to 1e-14. Relative tolerance 1e-3,
+    allowing a single-precision solve: where float32 gives a finite statistic in the
+    stored cases, it is within 3e-6 of the 64-bit one.
+    """
+    z = np.random.default_rng(42).standard_normal(500)
+    y = np.empty(500)
+    previous = 0.0
+    for t, z_t in enumerate(z):
+        previous = 0.6 * previous + z_t
+        y[t] = previous
+    expected = _adf_trend_statistic(y, 18)
+    _require_finite(expected, "the statistic in float64")
+    observed = float(
+        adf(jnp.asarray(y, dtype=jnp.float32), regression="ct", lags=18)["statistic"]
+    )
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-3,
+        atol=0.0,
+        err_msg="ADF statistic with a constant and trend, 18 lags, float32",
+    )
+
+
+@known_defect("N-21")
+def test_n_21_student_t_variance_heavy_tails():
+    """The variance and standard deviation of the Student-t law at ν = 1.2.
+
+    N-21: ``student_t.stats`` gives NaN for the variance and the standard deviation
+    at ν = 1.2. For 1 < ν ≤ 2 the mean exists and the variance diverges, so the
+    correct values are +∞, as ``scipy.stats.t(1.2).var()`` gives and as the library
+    reports divergent moments elsewhere; they are matched exactly.
+    """
+    _require(bool(np.isposinf(scipy.stats.t(1.2).var())), "SciPy's variance at ν = 1.2")
+    stats = student_t.stats(params={"nu": 1.2, "mu": 0.0, "sigma": 1.0})
+    observed = {key: float(stats[key]) for key in ("variance", "std")}
+    assert all(np.isposinf(value) for value in observed.values()), (
+        f"Student-t at ν = 1.2: {observed}, correctly +∞"
+    )
+
+
+@known_defect("N-22")
+@pytest.mark.parametrize("dim", [2, 5])
+def test_n_22_mvt_student_t_skewness(dim):
+    """The skewness of the multivariate Student-t law at ν = 2.5.
+
+    N-22: ``mvt_student_t.stats`` gives a skewness of 0 in every coordinate at
+    ν = 2.5. A coordinate is a univariate t law with 2.5 degrees of freedom, whose
+    third absolute moment is infinite for ν ≤ 3, so its skewness does not exist and
+    correctly is NaN, as ``scipy.stats.t(2.5).stats(moments="s")`` gives.
+    """
+    _require(
+        bool(np.isnan(scipy.stats.t(2.5).stats(moments="s"))),
+        "SciPy's skewness at ν = 2.5",
+    )
+    params = {"nu": jnp.asarray(2.5), "mu": jnp.zeros((dim, 1)), "sigma": jnp.eye(dim)}
+    observed = np.asarray(mvt_student_t.stats(params=params)["skewness"], dtype=float)
+    assert np.all(np.isnan(observed)), (
+        f"skewness at ν = 2.5, d = {dim}: {observed.ravel().tolist()}, correctly NaN"
     )
