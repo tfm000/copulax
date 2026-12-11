@@ -7952,7 +7952,8 @@ def _import_copulax_in(folder: Path) -> subprocess.CompletedProcess[str]:
     and ``PYTHONWARNINGS`` is removed from its environment, so that no warning of a
     dependency can end it. ``PYTHONSAFEPATH`` is removed as well: with ``-c`` the
     child's ``sys.path`` then begins with ``folder``, so a package and a
-    ``copulax.egg-info`` there are found before any installed one.
+    ``copulax.egg-info`` there are found before any installed one. ``-B`` keeps the
+    child from writing bytecode, in ``folder`` or in the installed package.
 
     Parameters
     ----------
@@ -7972,6 +7973,7 @@ def _import_copulax_in(folder: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
             sys.executable,
+            "-B",
             "-W",
             _IMPLICIT_NONE_IS_AN_ERROR,
             "-c",
