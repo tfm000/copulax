@@ -7488,10 +7488,11 @@ def test_n_10_correlogram_band_column(plot):
 
 
 # The probabilities of the recorded input ``univariate.gamma/q15`` of the snapshot
-# store, written out.
-_GAMMA_Q15 = [
+# store, written out: thirteen of its fifteen. The two left out, 1e-8 and 1 − 1e-8, lie
+# beyond the clamp of D-4a-14a, where the Brent path returns the quantile at 1e-5 or
+# 1 − 1e-5; that is D-4a-14a's defect, not N-11's.
+_GAMMA_Q13 = [
     0.0,
-    1e-8,
     1e-4,
     1e-3,
     0.01,
@@ -7503,7 +7504,6 @@ _GAMMA_Q15 = [
     0.99,
     0.999,
     0.9999,
-    0.99999999,
     1.0,
 ]
 
@@ -7516,8 +7516,8 @@ _GAMMA_Q15 = [
             gamma,
             {"alpha": 0.3, "beta": 0.5},
             scipy.stats.gamma(0.3, scale=2.0),
-            _GAMMA_Q15,
-            id="gamma0.3-q15",
+            _GAMMA_Q13,
+            id="gamma0.3-q13",
         ),
         pytest.param(
             normal,
@@ -7543,17 +7543,18 @@ def test_n_11_brent_quantile_grid(dist, params, reference, probabilities):
     normal(0, 1) and normal(−20, 40) at none. The correct values are SciPy's
     quantiles, ``scipy.stats.gamma(0.3, scale=2).ppf`` (the scale being the
     reciprocal of the rate) and ``scipy.stats.norm(50, 0.2).ppf``. The gamma grid is
-    the recorded one, written out in ``_GAMMA_Q15``. Its ends, 0 and +∞ at q = 0
-    and 1, are right today and must stay exact. Its points 1e-8 and 1 − 1e-8 lie
-    beyond the clamp, where the Brent path returns the quantile at 1e-5 or
-    1 − 1e-5 (−1.165e-6 and 17.646, against 3.004e-27 and 30.740), so the gamma
-    case passes when D-4a-14a is corrected as well as this row. Relative tolerance
-    1e-6 at every point: the project's decision of 3 December 2026 sets a relative
-    error of at most 1e-6 for q from 1e-8 to 1 − 1e-8 for the default quantile
-    (B2-1), and the Brent path, the more exact of the two, is held to no less; from
-    q = 0.05 to 0.9999 the gamma quantiles are within a relative 3e-13 today. Since
-    neighbouring true quantiles of each grid differ by at least a relative 2.5e-4,
-    that accuracy at every point also makes the quantiles increase along the grid.
+    the recorded input of fifteen probabilities less two, written out in
+    ``_GAMMA_Q13``. Its ends, 0 and +∞ at q = 0 and 1, are right today and must
+    stay exact. The two left out, 1e-8 and 1 − 1e-8, lie beyond the clamp, where
+    the Brent path returns the quantile at 1e-5 or 1 − 1e-5 (−1.165e-6 and 17.646,
+    against 3.004e-27 and 30.740): that is what D-4a-14a's defect does to this law,
+    and it is not this row's. Relative tolerance 1e-6 at every point: the project's
+    decision of 3 December 2026 sets a relative error of at most 1e-6 for q from 1e-8
+    to 1 − 1e-8 for the default quantile (B2-1), and the Brent path, the more exact
+    of the two, is held to no less; from q = 0.05 to 0.9999 the gamma quantiles are
+    within a relative 3e-13 today. Since neighbouring true quantiles of each grid
+    differ by at least a relative 2.5e-4, that accuracy at every point also makes the
+    quantiles increase along the grid.
     """
     q = np.asarray(probabilities, dtype=float)
     expected = reference.ppf(q)
