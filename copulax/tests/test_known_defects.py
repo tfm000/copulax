@@ -303,8 +303,8 @@ KNOWN_DEFECTS: dict[str, str] = {
         "non-symmetric Σ: Sampling silently uses the symmetric part (Σ + Σᵀ)/2."
     ),
     "B1-4": (
-        "denoising behind the `rm_*` estimators: The test `> 0` lets numerically zero "
-        "eigenvalues through."
+        "denoising behind the `rm_*` estimators: The test `> 0` lets every "
+        "eigenvalue between zero and the floor δ through."
     ),
     "B1-5": (
         "`mvt_normal.fit` (default `pearson`) on exactly collinear data: Returns a "
