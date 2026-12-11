@@ -7786,9 +7786,11 @@ def test_n_20_adf_trend_float32():
     AR(1) with coefficient 0.6 over 500 standard normals of NumPy's generator with
     seed 42, and the test uses 18 lags. The reference is
     :func:`_adf_trend_statistic` in float64, −6.046410, which the library's 64-bit
-    statistic matches to 1e-14. Relative tolerance 1e-3,
-    allowing a single-precision solve: where float32 gives a finite statistic in the
-    stored cases, it is within 3e-6 of the 64-bit one.
+    statistic matches to 1e-14. Relative tolerance 1e-4, the size of the tolerances
+    of this module's other float32 tests: in the two stored cases with a trend where
+    float32 gives a finite statistic today, both with 4 lags, it is within a
+    relative 2.2e-6 of the 64-bit one (−11.181461 against −11.181437 for the
+    IGARCH(1, 1) series) and 3.9e-7 (the AR(1) series).
     """
     z = np.random.default_rng(42).standard_normal(500)
     y = np.empty(500)
@@ -7804,7 +7806,7 @@ def test_n_20_adf_trend_float32():
     np.testing.assert_allclose(
         observed,
         expected,
-        rtol=1e-3,
+        rtol=1e-4,
         atol=0.0,
         err_msg="ADF statistic with a constant and trend, 18 lags, float32",
     )
