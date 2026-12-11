@@ -9695,69 +9695,6 @@ def test_n_31_skewed_t_mle_fit_maximum():
     )
 
 
-def _mvt_gh_logpdf(
-    x: np.ndarray,
-    lamb: float,
-    chi: float,
-    psi: float,
-    mu: np.ndarray,
-    gamma: np.ndarray,
-    sigma: np.ndarray,
-) -> np.ndarray:
-    """Return the multivariate GH log-density, computed with NumPy and scipy.
-
-    The law is the normal mean-variance mixture X = μ + Wγ + √W·AZ with AAᵀ = Σ and W
-    generalised inverse Gaussian with density
-    χ^(−λ)(χψ)^(λ/2) / (2K_λ(√(χψ))) · w^(λ−1) exp(−(χ/w + ψw)/2), the parametrisation
-    of McNeil, Frey and Embrechts (2005). Integrating the normal density over W with
-    ∫ w^(ν−1) exp(−(a/w + bw)/2) dw = 2(a/b)^(ν/2) K_ν(√(ab)) gives, with
-    Q = (x − μ)ᵀΣ⁻¹(x − μ), a = χ + Q, b = ψ + γᵀΣ⁻¹γ and ν = λ − d/2,
-
-        log f(x) = −(d/2) log 2π − ½ log|Σ| + (λ/2)(log ψ − log χ) − log K_λ(√(χψ))
-                   + (x − μ)ᵀΣ⁻¹γ + (ν/2)(log a − log b) + log K_ν(√(ab)),
-
-    with log K from ``scipy.special.kve``. Valid for χ > 0 and ψ > 0.
-
-    Parameters
-    ----------
-    x : numpy.ndarray
-        The points, of shape (n, d).
-    lamb, chi, psi : float
-        The mixing law's parameters, as the library names them.
-    mu, gamma : numpy.ndarray
-        The location and skewness vectors, of d values each in any shape.
-    sigma : numpy.ndarray
-        The dispersion matrix, of shape (d, d).
-
-    Returns
-    -------
-    numpy.ndarray
-        The log-density at each point, of shape (n,).
-    """
-    points = np.atleast_2d(np.asarray(x, dtype=float))
-    d = points.shape[1]
-    location = np.ravel(np.asarray(mu, dtype=float))
-    skewness = np.ravel(np.asarray(gamma, dtype=float))
-    inverse = np.linalg.inv(np.asarray(sigma, dtype=float))
-    _, log_det = np.linalg.slogdet(np.asarray(sigma, dtype=float))
-    centred = points - location
-    a = chi + np.einsum("ij,jk,ik->i", centred, inverse, centred)
-    b = psi + skewness @ inverse @ skewness
-    order = lamb - 0.5 * d
-    root = np.sqrt(a * b)
-    root0 = np.sqrt(chi * psi)
-    return (
-        -0.5 * d * np.log(2.0 * np.pi)
-        - 0.5 * log_det
-        + 0.5 * lamb * (np.log(psi) - np.log(chi))
-        - (np.log(scipy.special.kve(lamb, root0)) - root0)
-        + centred @ inverse @ skewness
-        + 0.5 * order * (np.log(a) - np.log(b))
-        + np.log(scipy.special.kve(order, root))
-        - root
-    )
-
-
 @known_defect("N-32")
 @pytest.mark.heavy
 def test_n_32_mvt_gh_em_fit_below_ldmle():
@@ -9771,8 +9708,8 @@ def test_n_32_mvt_gh_em_fit_below_ldmle():
     family is a lower bound for the maximum of the likelihood, so the ``em`` fit has
     not reached it. The correct fit has a log-likelihood at least that of the
     ``ldmle`` fit, less 0.01. Both log-likelihoods are computed without the library,
-    with :func:`_mvt_gh_logpdf`, which is tied first to the library's log-density at
-    both fits (relative 1e-12; they agree to 5e-15).
+    with :func:`_mvt_gh_logpdf` at x − μ (it has location 0), which is tied first to
+    the library's log-density at both fits (relative 1e-12; they agree to 5e-15).
 
     The sample: 500 draws in two dimensions of the law at λ = −1/2, χ = ψ = 1,
     μ = γ = 0, Σ = I, as √W·Z with W inverse Gaussian of mean 1 and shape 1 (NumPy's
@@ -9793,13 +9730,12 @@ def test_n_32_mvt_gh_em_fit_below_ldmle():
         fitted = mvt_gh.fit(jnp.asarray(x), method=method)
         p = {k: np.asarray(v, dtype=float) for k, v in fitted.params.items()}
         outside = _mvt_gh_logpdf(
-            x,
+            x - np.ravel(p["mu"]),
             float(p["lamb"]),
             float(p["chi"]),
             float(p["psi"]),
-            p["mu"],
-            p["gamma"],
             p["sigma"],
+            np.ravel(p["gamma"]),
         )
         library = np.asarray(
             mvt_gh.logpdf(jnp.asarray(x), params=fitted.params), dtype=float
