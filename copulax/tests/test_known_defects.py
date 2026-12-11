@@ -3177,7 +3177,7 @@ _COPULA_PARAMETER_COUNT = {
 @pytest.mark.heavy
 @pytest.mark.parametrize(("copula", "copula_params"), _EVERY_COPULA[:4])
 def test_d_4a_8a_copula_parameter_count(copula, copula_params):
-    """The number of copula parameters in the AIC and BIC of the elliptical copulas.
+    """Copula parameters in the AIC and BIC of the elliptical and mean-variance copulas.
 
     D-4a-8a: ``aic`` and ``bic`` of the elliptical copulas, the Gaussian and the
     Student-t, count no copula parameter, so AIC is −2ℓ exactly, and the GH and
