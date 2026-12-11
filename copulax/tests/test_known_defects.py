@@ -441,6 +441,11 @@ KNOWN_DEFECTS: dict[str, str] = {
         "`TGARCH.stats` unconditional variance: Returns the squared mean of σ, "
         "(ω/(1−E[A]))², which is below E[σ²] and finite where the variance is infinite."
     ),
+    "N-9": (
+        '`fit` of `student_t` (method "mle"), `ig` and `asym_gen_normal` (cause as '
+        "D-4a-10a): On data scaled by 0.01 it returns its starting values, with no "
+        "warning."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -498,7 +503,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 97
+REGISTER_ROWS = 98
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -7180,4 +7185,116 @@ def test_n_8_tgarch_unconditional_variance(case):
         rtol=1e-8,
         atol=0.0,
         err_msg=f"TGARCH unconditional variance, the {case} case",
+    )
+
+
+def _agn_logpdf(x: np.ndarray, zeta: float, alpha: float, kappa: float) -> np.ndarray:
+    """Return the asymmetric generalised normal log-density for κ < 0.
+
+    Written without the library. The law is that of X = ζ + α/κ − (α/κ) e^{−κZ} with Z standard normal (Hosking
+    and Wallis 1997, Appendix A), so for κ < 0, X − (ζ + α/κ) is lognormal with shape
+    −κ and scale −α/κ.
+
+    Parameters
+    ----------
+    x : numpy.ndarray
+        The points.
+    zeta, alpha, kappa : float
+        The location ζ, the scale α > 0 and the shape κ < 0.
+
+    Returns
+    -------
+    numpy.ndarray
+        The log-density at each point; −inf everywhere for α ≤ 0 or κ ≥ 0.
+    """
+    if kappa >= 0.0 or alpha <= 0.0:
+        return np.full(np.shape(x), -np.inf)
+    return scipy.stats.lognorm.logpdf(
+        x, s=-kappa, loc=zeta + alpha / kappa, scale=-alpha / kappa
+    )
+
+
+@known_defect("N-9")
+@pytest.mark.heavy
+@pytest.mark.parametrize("family", ["student_t", "ig", "asym_gen_normal"])
+def test_n_9_fit_small_scale_start(family):
+    """Three maximum likelihood fits on data scaled by 0.01.
+
+    N-9: the fits of ``student_t`` with ``method="mle"``, ``ig`` and
+    ``asym_gen_normal`` return their starting values when the data are scaled by
+    0.01. Their optimiser starts from a moment estimate, keeps the best iterate and
+    steps about 0.1 in the raw parameters, so once a scale parameter is below about
+    0.1 every step is worse than the start; the cause is that of D-4a-10a and
+    D-4a-10b (gamma and GIG). Correctly the fit maximises the likelihood. The
+    maximum likelihood estimate maps exactly under x → c·x (location and scale times
+    c, shapes unchanged), so the reference is an outside estimate for the unscaled
+    sample mapped to c = 0.01: ``scipy.stats.t.fit`` for 5,000 draws of t(3);
+    ``scipy.stats.invgamma.fit`` with the location fixed at 0 for 3,000 draws of the
+    inverse gamma law of shape 4 and scale 3; and a Nelder-Mead maximisation of
+    :func:`_agn_logpdf` for 3,000 draws of the law with ζ = 0, α = 1, κ = −0.5
+    (whose log-density the library's matches to 3e-14, checked first). The two
+    fits are compared on the outside log-likelihood of the scaled sample, and the
+    library's must be within 0.01 of the reference's. At unit scale the Student-t
+    and inverse gamma fits are within 1.3e-4 and 9e-6 of their references, while
+    the asymmetric generalised normal fit is 1.07 short there as well; at c = 0.01
+    the three fall short by 57.8, 3.01 and 11.33, the last at exactly its starting
+    values.
+    """
+    c = 0.01
+    if family == "student_t":
+        x = scipy.stats.t.rvs(3.0, size=5000, random_state=np.random.default_rng(7))
+        nu, loc, scale = scipy.stats.t.fit(x)
+        reference = {"nu": nu, "mu": c * loc, "sigma": c * scale}
+
+        def loglik(p: dict) -> float:
+            return float(
+                np.sum(scipy.stats.t.logpdf(c * x, p["nu"], p["mu"], p["sigma"]))
+            )
+
+        fitted = student_t.fit(jnp.asarray(c * x), method="mle").params
+    elif family == "ig":
+        x = scipy.stats.invgamma.rvs(
+            4.0, scale=3.0, size=3000, random_state=np.random.default_rng(7)
+        )
+        shape, _, scale = scipy.stats.invgamma.fit(x, floc=0.0)
+        reference = {"alpha": shape, "beta": c * scale}
+
+        def loglik(p: dict) -> float:
+            return float(
+                np.sum(scipy.stats.invgamma.logpdf(c * x, p["alpha"], scale=p["beta"]))
+            )
+
+        fitted = ig.fit(jnp.asarray(c * x)).params
+    else:
+        x = -2.0 + 2.0 * np.exp(0.5 * np.random.default_rng(8).standard_normal(3000))
+        library = np.asarray(
+            asym_gen_normal.logpdf(
+                jnp.asarray(x), params={"zeta": 0.0, "alpha": 1.0, "kappa": -0.5}
+            )
+        ).ravel()
+        _require(
+            np.allclose(library, _agn_logpdf(x, 0.0, 1.0, -0.5), rtol=0.0, atol=1e-10),
+            "the library's asymmetric generalised normal log-density against "
+            "_agn_logpdf at ζ = 0, α = 1, κ = −0.5",
+        )
+        result = scipy.optimize.minimize(
+            lambda p: -np.sum(_agn_logpdf(x, *p)),
+            x0=[0.0, 1.0, -0.5],
+            method="Nelder-Mead",
+            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
+        )
+        _require(bool(result.success), f"the outside maximisation: {result.message}")
+        zeta, alpha, kappa = result.x
+        reference = {"zeta": c * zeta, "alpha": c * alpha, "kappa": kappa}
+
+        def loglik(p: dict) -> float:
+            return float(np.sum(_agn_logpdf(c * x, p["zeta"], p["alpha"], p["kappa"])))
+
+        fitted = asym_gen_normal.fit(jnp.asarray(c * x)).params
+    _require_finite(loglik(reference), "the log-likelihood of the reference")
+    observed = {key: float(value) for key, value in fitted.items()}
+    gap = loglik(observed) - loglik(reference)
+    assert gap >= -0.01, (
+        f"{family} fit of data scaled by {c}: {observed}, log-likelihood {gap:+.4f} "
+        f"against the reference {reference}"
     )
