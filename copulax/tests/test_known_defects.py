@@ -2812,24 +2812,28 @@ def test_d_4a_6a_skewed_t_copula_correlation():
     sin(πτ/2) and never estimates it, and under skewness that inversion is
     biased: at ν = 6, γ = (0.7, −0.4) and ρ = 0.5 the copula's Kendall's τ is
     about 0.198, which inverts to 0.306 (a NumPy simulation of 400,000 draws). The
-    correct behaviour is a consistent estimate of P: the fitted ρ is within 0.1 of
-    the ρ the sample is drawn from, 0.5. The sample is 1,500 draws of
+    correct behaviour is a consistent estimate of P: the fitted ρ is within 0.14 of
+    the ρ the sample is drawn from, four times the estimate's standard error at
+    this size; that ρ is 0.5. The sample is 1,500 draws of
     :func:`_skewed_t_copula_sample` with those parameters and seed 2026, on which
     the fit returns ρ = 0.3254, the sample's Kendall inversion, 0.175 from 0.5. The
     joint maximum of the library's own copula log-likelihood over (ν, γ, ρ),
     found by Nelder-Mead, is at ρ = 0.5432 (ν = 5.99, γ = (0.777, −0.402)), so a
-    fit that reaches the maximum passes. The estimate is a statistic of one fixed
-    sample and does not change from run to run; its standard error at this size
-    is about 0.035 (0.06 to 0.08 at 400 draws). The sample has 1,500 draws because
-    the default fit's memory grows by about 1.4 GB for every 400: it holds about
-    6.2 GB at this size and would need about 7.9 GB at 2,000.
+    fit that reaches the maximum passes. With ν and γ held there, the
+    log-likelihood is 170.1863 at ρ = 0.5432, 169.8000 at 0.5232, 169.7733 at
+    0.5632 and 136.6053 at 0.3254; at the generating parameters it is 169.0877. The
+    estimate is a statistic of one fixed sample and does not change from run to
+    run; its standard error at this size is about 0.035 (0.06 to 0.08 at 400
+    draws). The sample has 1,500 draws because the default fit's memory grows by
+    about 1.4 GB for every 400: it holds about 6.2 GB at this size and would need
+    about 7.9 GB at 2,000.
     """
     truth = 0.5
     u = _skewed_t_copula_sample(6.0, [0.7, -0.4], truth, 1500, 2026)
     fitted = skewed_t_copula.fit_copula(jnp.asarray(u))["copula"]
     rho = float(np.asarray(fitted["sigma"])[0, 1])
     _require_finite(truth, "the generating ρ")
-    assert abs(rho - truth) <= 0.1, (
+    assert abs(rho - truth) <= 0.14, (
         f"default skewed-t copula fit: ρ {rho:.4f}, {rho - truth:+.4f} from the "
         f"generating ρ {truth}"
     )
