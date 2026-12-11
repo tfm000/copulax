@@ -56,6 +56,14 @@ from copulax.copulas import (
     skewed_t_copula,
     student_t_copula,
 )
+from copulax.multivariate import (
+    corr,
+    cov,
+    mvt_gh,
+    mvt_normal,
+    mvt_skewed_t,
+    mvt_student_t,
+)
 from copulax.special import log_kv, stdtr
 from copulax.tests._isolated import run_isolated
 from copulax.univariate import (
@@ -3958,4 +3966,831 @@ def test_b7_8_gh_copula_identified():
     assert not free_pair or change > 1e-3, (
         f"GH copula parameters {sorted(names)} include both chi and psi, and the "
         f"scaling (χ/4, 4ψ, 2γ) changes copula_logpdf by at most {change:.2e}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Multivariate, time series, other
+# ---------------------------------------------------------------------------
+
+
+def _mvt_skewed_t_logpdf(
+    x: np.ndarray,
+    nu: float,
+    mu: np.ndarray,
+    gamma: np.ndarray,
+    sigma: np.ndarray,
+) -> np.ndarray:
+    """Return the log-density of the multivariate skewed-t law, in closed form.
+
+    The law is the normal mean-variance mixture X = μ + Wγ + √W·AZ, with AAᵀ = Σ,
+    Z standard normal in d dimensions and W inverse gamma (ν/2, ν/2): the skewed-t
+    law of McNeil, Frey and Embrechts (2005, section 3.2.3), which is the
+    library's. With Q = (x − μ)ᵀΣ⁻¹(x − μ), g = γᵀΣ⁻¹γ > 0 and s = (ν + d)/2, the
+    integral of the normal density with mean μ + wγ and covariance wΣ against the
+    density of W, by ∫₀^∞ w^(−s−1) exp(−a/(2w) − bw/2) dw = 2(a/b)^(−s/2) K_s(√(ab)),
+    is
+
+        f(x) = 2(ν/2)^(ν/2) / (Γ(ν/2)(2π)^(d/2)|Σ|^(1/2)) · exp((x − μ)ᵀΣ⁻¹γ)
+               · ((ν + Q)/g)^(−s/2) · K_s(√((ν + Q)g)),
+
+    computed here with ``scipy.special.kve``. At d = 1 it is the density of
+    :func:`_skewed_t_logpdf`.
+
+    Parameters
+    ----------
+    x : numpy.ndarray
+        The points, of shape ``(n, d)``.
+    nu : float
+        The degrees of freedom.
+    mu, gamma : numpy.ndarray
+        The location and the skewness, of ``d`` values each.
+    sigma : numpy.ndarray
+        The dispersion matrix Σ, of shape ``(d, d)``.
+
+    Returns
+    -------
+    numpy.ndarray
+        The log-density at each point, of length ``n``.
+    """
+    x = np.atleast_2d(np.asarray(x, dtype=float))
+    d = x.shape[1]
+    mu = np.asarray(mu, dtype=float).reshape(d)
+    gamma = np.asarray(gamma, dtype=float).reshape(d)
+    sigma = np.asarray(sigma, dtype=float)
+    inverse = np.linalg.inv(sigma)
+    _, log_det = np.linalg.slogdet(sigma)
+    diff = x - mu
+    a = nu + np.einsum("ni,ij,nj->n", diff, inverse, diff)
+    g = gamma @ inverse @ gamma
+    s = 0.5 * (nu + d)
+    r = np.sqrt(a * g)
+    return (
+        np.log(2.0)
+        + 0.5 * nu * np.log(0.5 * nu)
+        - scipy.special.gammaln(0.5 * nu)
+        - 0.5 * d * np.log(2.0 * np.pi)
+        - 0.5 * log_det
+        + diff @ inverse @ gamma
+        - 0.5 * s * (np.log(a) - np.log(g))
+        + np.log(scipy.special.kve(s, r))
+        - r
+    )
+
+
+def _mvt_skewed_t_sample(dim: int, seed: int) -> tuple[np.ndarray, dict]:
+    """Draw 5,000 points of a multivariate skewed-t law, in NumPy.
+
+    The law has ν = 6, μ = 0, γ = (0.5, −0.3, 0.2) cut to ``dim`` values and
+    Σ = AAᵀ/d + I, with A a d × d matrix of standard normal draws. With
+    ``numpy.random.default_rng(seed)`` A is drawn first, then the 5,000 values of
+    W ~ inverse gamma (ν/2, ν/2) (``scipy.stats.invgamma``), then the normal
+    draws Z, and the points are Wγ + √W·ZLᵀ with LLᵀ = Σ: the order of the draws of
+    the status audit of December 2026 for D-4a-2.
+
+    Parameters
+    ----------
+    dim : int
+        The dimension, 2 or 3.
+    seed : int
+        The seed of ``numpy.random.default_rng``.
+
+    Returns
+    -------
+    tuple
+        The points, of shape ``(5000, dim)``, and the parameters they are drawn
+        from, as ``nu``, ``mu``, ``gamma`` and ``sigma``.
+    """
+    rng = np.random.default_rng(seed)
+    nu = 6.0
+    gamma = np.array([0.5, -0.3, 0.2][:dim])
+    a = rng.standard_normal((dim, dim))
+    sigma = a @ a.T / dim + np.eye(dim)
+    w = scipy.stats.invgamma.rvs(0.5 * nu, scale=0.5 * nu, size=5000, random_state=rng)
+    z = rng.standard_normal((5000, dim)) @ np.linalg.cholesky(sigma).T
+    x = w[:, None] * gamma + np.sqrt(w)[:, None] * z
+    return x, {"nu": nu, "mu": np.zeros(dim), "gamma": gamma, "sigma": sigma}
+
+
+@known_defect("D-4a-2")
+@pytest.mark.heavy
+@pytest.mark.parametrize(
+    ("dim", "seed"),
+    [pytest.param(2, 1, id="d2-seed1"), pytest.param(3, 2, id="d3-seed2")],
+)
+def test_d_4a_2_skewed_t_em_determinant(dim, seed):
+    """The default multivariate skewed-t fit against the likelihood of the truth.
+
+    D-4a-2: the default fit (``em``) rescales Σ at every iteration so that its
+    determinant equals that of the sample covariance. In the GH law a joint scaling
+    of χ, ψ, γ and Σ leaves the density unchanged, so that fixing |Σ| loses
+    nothing there; the skewed-t law has no such freedom (its mixing law is inverse
+    gamma (ν/2, ν/2)), so the constraint excludes the maximum and the fit ends far
+    below it. A maximum likelihood fit has, on any sample, a log-likelihood at least
+    that of the parameters the sample was drawn from; with the margin of D-4b-9a
+    for the stopping rule of an optimiser, LL(fit) ≥ LL(truth) − 0.5. The samples
+    are those of the status audit of December 2026 (:func:`_mvt_skewed_t_sample`,
+    seed 1 at d = 2 and seed 2 at d = 3), and both log-likelihoods come from the
+    closed form of :func:`_mvt_skewed_t_logpdf`, which agrees with the library's
+    ``logpdf`` to 7e-15 at every point. Today the fit ends 367.92 below the truth
+    at d = 2 and 550.02 below it at d = 3, with log|Σ| equal to the sample
+    covariance's, 1.8827 and 3.2793, where the generating Σ has 0.8884 and 1.6709.
+
+    With the rescaling removed and nothing else changed, the fit ends 2.68 below
+    the truth at d = 2 and 2.14 above it at d = 3 within its default 100
+    iterations, and 2.38 and 9.13 above it with 400; with the rescaling kept, 400
+    iterations end 322.25 and 498.09 below. The case at d = 2 therefore passes
+    only once the rescaling is removed and the fit runs to its maximum, which
+    BFGS and Nelder-Mead (SciPy) on the closed form place 4.02 and 9.99 above the
+    truth.
+    """
+    x, truth = _mvt_skewed_t_sample(dim, seed)
+    loglik_truth = float(np.sum(_mvt_skewed_t_logpdf(x, **truth)))
+    _require_finite(loglik_truth, "the log-likelihood of the truth")
+    fitted = {
+        k: np.asarray(v, dtype=float)
+        for k, v in mvt_skewed_t.fit(jnp.asarray(x)).params.items()
+    }
+    loglik_fit = float(
+        np.sum(
+            _mvt_skewed_t_logpdf(
+                x, float(fitted["nu"]), fitted["mu"], fitted["gamma"], fitted["sigma"]
+            )
+        )
+    )
+    _require_finite(loglik_fit, "the log-likelihood of the fit")
+    assert loglik_fit >= loglik_truth - 0.5, (
+        f"default skewed-t fit at d = {dim}: ν {float(fitted['nu']):.4f}, "
+        f"log|Σ| {np.linalg.slogdet(fitted['sigma'])[1]:.4f}, log-likelihood "
+        f"{loglik_fit:.4f}, {loglik_fit - loglik_truth:+.4f} from that of the true "
+        f"parameters (log|Σ| {np.linalg.slogdet(truth['sigma'])[1]:.4f})"
+    )
+
+
+def _mvt_student_t_loglik(x: np.ndarray, params: dict) -> float:
+    """Return the multivariate Student-t log-likelihood of a sample, from SciPy.
+
+    Parameters
+    ----------
+    x : numpy.ndarray
+        The sample, of shape ``(n, d)``.
+    params : dict
+        ``nu``, ``mu`` (``d`` values in any shape) and ``sigma``, the dispersion
+        matrix.
+
+    Returns
+    -------
+    float
+        The sum of ``scipy.stats.multivariate_t``'s log-density over the sample.
+    """
+    law = scipy.stats.multivariate_t(
+        loc=np.ravel(np.asarray(params["mu"], dtype=float)),
+        shape=np.asarray(params["sigma"], dtype=float),
+        df=float(np.asarray(params["nu"], dtype=float)),
+    )
+    return float(np.sum(law.logpdf(x)))
+
+
+def _mvt_student_t_maximum(x: np.ndarray) -> float:
+    """Return the maximum of the multivariate Student-t log-likelihood of a sample.
+
+    The log-likelihood of :func:`_mvt_student_t_loglik` is maximised over log ν, μ
+    and the lower-triangular Cholesky factor of Σ by BFGS (SciPy), started at
+    ν = 10, the sample mean and the sample covariance.
+
+    Parameters
+    ----------
+    x : numpy.ndarray
+        The sample, of shape ``(n, d)``.
+
+    Returns
+    -------
+    float
+        The maximum log-likelihood.
+    """
+    d = x.shape[1]
+    lower = np.tril_indices(d)
+
+    def negative_loglik(theta: np.ndarray) -> float:
+        factor = np.zeros((d, d))
+        factor[lower] = theta[1 + d :]
+        params = {"nu": np.exp(theta[0]), "mu": theta[1 : 1 + d]}
+        return -_mvt_student_t_loglik(x, {**params, "sigma": factor @ factor.T})
+
+    start = np.concatenate(
+        [[np.log(10.0)], x.mean(axis=0), np.linalg.cholesky(np.cov(x.T))[lower]]
+    )
+    result = scipy.optimize.minimize(
+        negative_loglik, start, method="BFGS", options={"gtol": 1e-9}
+    )
+    return -float(result.fun)
+
+
+@known_defect("D-4a-17")
+@pytest.mark.heavy
+def test_d_4a_17_student_t_mle_method():
+    """The method ``mle`` of the multivariate Student-t fit.
+
+    D-4a-17: ``mvt_student_t.fit(method="mle")`` raises ``ValueError`` ("Method
+    'mle' not supported by MvtStudentT. Supported: ['ldmle']"), although the 3.0.0
+    changelog advertises it. The correct behaviour is that the call returns a fit
+    whose log-likelihood is at least that of the default fit, ``ldmle``, minus
+    1e-3: ``ldmle`` holds μ at the sample mean and Σ at (ν − 2)/ν times the sample
+    covariance and estimates ν alone, and a maximum likelihood fit over all the
+    parameters can only do better. Both log-likelihoods come from
+    ``scipy.stats.multivariate_t`` (:func:`_mvt_student_t_loglik`). The data are
+    those of the status audit of December 2026: 300 pairs of independent t(6)
+    values from ``numpy.random.RandomState(0).standard_t``, on which ``ldmle``
+    returns ν = 10.0060 with log-likelihood −934.2185.
+
+    The reference is a fit of the library, so it is first tied to a value from
+    outside the library: its log-likelihood must lie within 1 of the maximum of
+    :func:`_mvt_student_t_maximum`, −933.9570 at ν = 9.690, which BFGS also finds
+    from starts at ν = 4 and ν = 30. Today the reference is 0.2615 below that
+    maximum; the bivariate normal fit is 5.58 below it, and the moment map of
+    ``ldmle`` at ν = 100 and at ν = 4 is 4.36 and 11.07 below it, so a reference
+    that has drifted to such a value ends the test as a real failure and cannot
+    lift the mark.
+    """
+    x = np.random.RandomState(0).standard_t(6.0, size=(300, 2))
+    reference = mvt_student_t.fit(jnp.asarray(x)).params
+    loglik_reference = _mvt_student_t_loglik(x, reference)
+    maximum = _mvt_student_t_maximum(x)
+    _require_finite(np.array([loglik_reference, maximum]), "the ldmle fit and maximum")
+    _require(
+        loglik_reference >= maximum - 1.0,
+        f"the ldmle fit has log-likelihood {loglik_reference!r}, more than 1 below "
+        f"the maximum {maximum!r}",
+    )
+    fits: dict = {}
+
+    def fit_mle() -> None:
+        fits["mle"] = mvt_student_t.fit(jnp.asarray(x), method="mle")
+
+    assert not raised(fit_mle, ValueError), (
+        "mvt_student_t.fit(method='mle') raises ValueError; the ldmle fit has "
+        f"log-likelihood {loglik_reference:.4f}"
+    )
+    loglik_mle = _mvt_student_t_loglik(x, fits["mle"].params)
+    _require_finite(loglik_mle, "the log-likelihood of the mle fit")
+    assert loglik_mle >= loglik_reference - 1e-3, (
+        f"mvt_student_t.fit(method='mle'): log-likelihood {loglik_mle:.4f}, "
+        f"{loglik_mle - loglik_reference:+.4f} from that of the ldmle fit"
+    )
+
+
+@known_defect("D-4b-12")
+@pytest.mark.parametrize(
+    "method",
+    [
+        "kendall",
+        "pp_kendall",
+        "rm_kendall",
+        "rm_pp_kendall",
+        "laloux_kendall",
+        "laloux_pp_kendall",
+    ],
+)
+def test_d_4b_12_kendall_tau_ties(method):
+    """Kendall's τ of tied data behind the six ``*kendall`` estimators.
+
+    D-4b-12: the pairwise Kendall's τ behind ``corr`` and ``cov`` with the methods
+    ending in ``kendall`` is τ-a, the mean of sign(xᵢ − xⱼ)·sign(yᵢ − yⱼ) over the
+    n(n − 1)/2 pairs, which has no correction for ties. The correct value is τ-b,
+    as ``scipy.stats.kendalltau`` computes it: (C − D)/√((n₀ − n₁)(n₀ − n₂)), with
+    C and D the concordant and discordant pairs, n₀ = n(n − 1)/2, and n₁ and n₂
+    the pairs tied in x and in y. The data are the tied sample of the status audit
+    of December 2026: 400 draws of a trivariate normal law with correlations 0.7,
+    0.4 and 0.5, cut at −0.5 and 0.5 into the values 0, 1 and 2, the second sample
+    that ``numpy.random.default_rng(5)`` draws in its probe, of which the test keeps
+    the first two columns. Their τ-b is 0.500263, where τ-a is 0.333283.
+
+    The correct correlation is τ-b for ``kendall`` and sin(πτ-b/2) = 0.707399 for
+    ``pp_kendall``, and the same for the ``rm_`` and ``laloux_`` variants: the
+    Rousseeuw-Molenberghs repair replaces only eigenvalues that are not positive,
+    and Laloux et al. (1999) replace the eigenvalues below the Marchenko-Pastur
+    edge (1 + √(d/n))² = 1.146421 by their mean, which at d = 2 with one eigenvalue
+    on either side of the edge (1 ± τ-b and 1 ± sin(πτ-b/2) here, checked in the
+    test) leaves the matrix unchanged. Each case asserts the matrix of ``corr`` and
+    the correlation implied by ``cov``, c₁₂/√(c₁₁c₂₂), which does not depend on the
+    divisor of the variances. Today every case returns the values of τ-a, 0.333283
+    and sin(πτ-a/2) = 0.499932, for both. Absolute tolerance 1e-12: τ-b is exact
+    to rounding, and the two eigenvalue repairs change a matrix by 2.2e-16 here.
+    """
+    rng = np.random.default_rng(5)
+    rng.standard_normal((300, 6))  # the probe's first sample, a continuous one
+    latent = rng.multivariate_normal(
+        np.zeros(3), [[1.0, 0.7, 0.4], [0.7, 1.0, 0.5], [0.4, 0.5, 1.0]], size=400
+    )
+    x = np.digitize(latent[:, :2], [-0.5, 0.5]).astype(float)
+    tau_b = float(scipy.stats.kendalltau(x[:, 0], x[:, 1]).statistic)
+    r = float(np.sin(0.5 * np.pi * tau_b)) if "pp_kendall" in method else tau_b
+    _require_finite(r, "the correlation from τ-b")
+    edge = (1.0 + np.sqrt(2.0 / x.shape[0])) ** 2
+    _require(
+        0.0 < 1.0 - r < edge < 1.0 + r,
+        f"the eigenvalues {1.0 - r!r} and {1.0 + r!r} of the expected matrix do not "
+        f"lie on either side of the edge {edge!r}",
+    )
+    matrix = np.asarray(corr(jnp.asarray(x), method), dtype=float)
+    covariance = np.asarray(cov(jnp.asarray(x), method), dtype=float)
+    _require_finite(matrix, "the correlation matrix")
+    _require_finite(covariance, "the covariance matrix")
+    implied = covariance[0, 1] / np.sqrt(covariance[0, 0] * covariance[1, 1])
+    observed = np.array(
+        [matrix[0, 0], matrix[0, 1], matrix[1, 0], matrix[1, 1], implied]
+    )
+    expected = np.array([1.0, r, r, 1.0, r])
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=0,
+        atol=1e-12,
+        err_msg=(
+            f"corr(x, {method!r}) as (r₁₁, r₁₂, r₂₁, r₂₂) and the correlation of "
+            f"cov(x, {method!r}), on tied data with τ-b {tau_b:.6f}"
+        ),
+    )
+
+
+@known_defect("D-4b-13")
+@pytest.mark.parametrize("case", ["skewed-t", "gh", "gh-rescaled"])
+def test_d_4b_13_mixture_component_skewness(case):
+    """The skewness that ``stats`` gives for the skewed-t and GH laws.
+
+    D-4b-13: ``stats()["skewness"]`` of ``mvt_skewed_t`` and ``mvt_gh`` returns the
+    parameter γ, not a skewness. By the project's decision of 3 December 2026 it
+    is the vector of the components' skewness. For X = μ + Wγ + √W·AZ, with AAᵀ = Σ
+    and W independent of Z, the centred component is γᵢ(W − E[W]) + √W·Yᵢ with
+    Yᵢ ~ N(0, Σᵢᵢ), whose odd powers of Yᵢ have mean 0, so
+
+        skewᵢ = (γᵢ³·m₃(W) + 3γᵢ·Var(W)·Σᵢᵢ) / (E[W]·Σᵢᵢ + Var(W)·γᵢ²)^(3/2),
+
+    with m₃ the third central moment. The moments of W come from its raw moments,
+    b^k·Γ(a − k)/Γ(a) for the inverse gamma (a, b) = (ν/2, ν/2) law of the
+    skewed-t and (χ/ψ)^(k/2)·K_{λ+k}(√(χψ))/K_λ(√(χψ)) for the GIG(λ, χ, ψ) law of
+    the GH, which agree with the moments of ``scipy.stats.invgamma`` and
+    ``scipy.stats.geninvgauss`` to 2e-15. For γ = (0.5, −0.3) and
+    Σ = [[1, 0.3], [0.3, 1]] the cases are: the skewed-t law with ν = 12, skewness
+    (0.417702, −0.248187); the GH law with λ = −0.5, χ = 2 and ψ = 1.5, skewness
+    (0.861573, −0.542330); and the same GH law written as (λ, 4χ, ψ/4, γ/4, Σ/4),
+    whose W is 4 times the first one's, so that X is the same and so is its
+    skewness. 4,000,000 NumPy draws of the first two laws give sample skewness
+    within 3e-3 of these values. Today the library returns (0.5, −0.3) in the first
+    two cases and (0.125, −0.075) in the third. Relative tolerance 1e-6 against the
+    formula.
+    """
+    gamma = np.array([0.5, -0.3])
+    sigma = np.array([[1.0, 0.3], [0.3, 1.0]])
+    if case == "skewed-t":
+        nu = 12.0
+        dist: object = mvt_skewed_t
+        params = {"nu": nu, "mu": np.zeros((2, 1)), "gamma": gamma, "sigma": sigma}
+        a = b = 0.5 * nu
+        raw = [
+            b**k * np.exp(scipy.special.gammaln(a - k) - scipy.special.gammaln(a))
+            for k in (1, 2, 3)
+        ]
+    else:
+        scale = 4.0 if case == "gh-rescaled" else 1.0
+        lamb, chi, psi = -0.5, 2.0 * scale, 1.5 / scale
+        gamma, sigma = gamma / scale, sigma / scale
+        dist = mvt_gh
+        params = {
+            "lamb": lamb,
+            "chi": chi,
+            "psi": psi,
+            "mu": np.zeros((2, 1)),
+            "gamma": gamma,
+            "sigma": sigma,
+        }
+        omega = np.sqrt(chi * psi)
+        raw = [
+            (chi / psi) ** (0.5 * k)
+            * scipy.special.kv(lamb + k, omega)
+            / scipy.special.kv(lamb, omega)
+            for k in (1, 2, 3)
+        ]
+    mean_w = raw[0]
+    var_w = raw[1] - raw[0] ** 2
+    third_w = raw[2] - 3.0 * raw[0] * raw[1] + 2.0 * raw[0] ** 3
+    s = np.diag(sigma)
+    expected = (gamma**3 * third_w + 3.0 * gamma * var_w * s) / (
+        mean_w * s + var_w * gamma**2
+    ) ** 1.5
+    _require_finite(expected, "the closed form")
+    jax_params = {
+        k: jnp.asarray(v).reshape(-1, 1) if k == "gamma" else jnp.asarray(v)
+        for k, v in params.items()
+    }
+    observed = np.ravel(np.asarray(dist.stats(params=jax_params)["skewness"]))
+    _require_finite(observed, "the skewness from stats")
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-6,
+        err_msg=f"stats()['skewness'] of the {case} law, γ = {gamma}",
+    )
+
+
+@known_defect("D-4b-14")
+@pytest.mark.heavy
+@pytest.mark.parametrize(
+    ("dist", "method"),
+    [
+        pytest.param(mvt_normal, None, id="mvt-normal"),
+        pytest.param(mvt_student_t, None, id="mvt-student-t"),
+        pytest.param(mvt_gh, "em", id="mvt-gh-em"),
+        pytest.param(mvt_gh, "ldmle", id="mvt-gh-ldmle"),
+        pytest.param(mvt_skewed_t, "em", id="mvt-skewed-t-em"),
+        pytest.param(mvt_skewed_t, "ldmle", id="mvt-skewed-t-ldmle"),
+    ],
+)
+def test_d_4b_14_multivariate_fit_one_dimension(dist, method):
+    """The multivariate fits on data of one dimension.
+
+    D-4b-14: every multivariate ``fit`` raises ``ValueError`` ("Argument to
+    jax.numpy.tril must be at least 2D") on data of shape (n, 1): the correlation
+    matrix of one column is a 0-d array, which the step that makes the matrix
+    symmetric cannot take. The correct behaviour is a fit: no exception and every
+    parameter finite, in each case; and in the case of ``mvt_normal``, whose fit is
+    the closed-form maximum likelihood estimate, the univariate estimate, μ the
+    sample mean and Σ = [[the sample variance with divisor n]], −0.033014 and
+    1.357402 here (NumPy), relative tolerance 1e-10. The other three families fit
+    by other estimators than their univariate counterparts (``ldmle`` and EM against
+    maximum likelihood), so no parameter of theirs has a closed form to match. The
+    data are those of the status audit of December 2026: 400 values from
+    ``numpy.random.default_rng(0).standard_t(5)``. The cases are the four families
+    with each of their fit methods, the default first. Today each case raises.
+
+    The ``mvt_normal`` case needs a second correction besides the row's own,
+    measured by changing one thing at a time. With the symmetrising step given the
+    1 × 1 matrix and nothing else changed, every case returns finite parameters
+    and ``mvt_normal`` returns Σ = 1.360804, the sample variance with divisor
+    n − 1 that ``cov`` uses at every dimension, 2.5e-3 above the estimate in
+    relative terms. With the divisor of ``cov`` changed to n and nothing else
+    changed, the fit still raises. With both changed it returns 1.357402.
+    """
+    x = np.random.default_rng(0).standard_t(5, size=(400, 1))
+    fits: dict = {}
+    options = {} if method is None else {"method": method}
+
+    def fit() -> None:
+        fits["result"] = dist.fit(jnp.asarray(x), **options)
+
+    call = f"{dist.name}.fit({', '.join(f'{k}={v!r}' for k, v in options.items())})"
+    assert not raised(fit, ValueError), (
+        f"{call} on data of shape (400, 1) raises ValueError"
+    )
+    params = {k: np.asarray(v, dtype=float) for k, v in fits["result"].params.items()}
+    not_finite = sorted(k for k, v in params.items() if not np.all(np.isfinite(v)))
+    assert not not_finite, f"{call} at d = 1: parameters not finite: {not_finite}"
+    if dist is mvt_normal:
+        observed = np.array([params["mu"].item(), params["sigma"].item()])
+        expected = np.array([np.mean(x), np.var(x)])
+        _require_finite(expected, "the sample mean and variance")
+        np.testing.assert_allclose(
+            observed,
+            expected,
+            rtol=1e-10,
+            err_msg=f"{call} at d = 1 as (μ, Σ), against the mean and the variance",
+        )
+
+
+_MIXTURE_POINTS = [[0.3, -0.2], [1.0, 0.5], [-0.7, 0.4]]
+_VALID_SIGMA = [[2.0, 0.5], [0.5, 1.0]]
+_EVERY_MIXTURE = [
+    pytest.param(mvt_normal, id="mvt-normal"),
+    pytest.param(mvt_student_t, id="mvt-student-t"),
+    pytest.param(mvt_skewed_t, id="mvt-skewed-t"),
+    pytest.param(mvt_gh, id="mvt-gh"),
+]
+
+
+def _mixture_params(dist: object, sigma: list) -> dict:
+    """Return parameters of a bivariate law of the four families, with a given Σ.
+
+    The parameters are those of the status audit of December 2026 for the checks of
+    Σ: μ = 0, ν = 5 for the Student-t and the skewed-t, γ = (0.3, −0.2) for the
+    skewed-t and the GH, and λ = −0.5, χ = ψ = 1 for the GH.
+
+    Parameters
+    ----------
+    dist : object
+        One of ``mvt_normal``, ``mvt_student_t``, ``mvt_skewed_t`` and ``mvt_gh``.
+    sigma : list
+        The 2 × 2 matrix Σ, which need not be a valid one.
+
+    Returns
+    -------
+    dict
+        The parameters, as the family's ``logpdf`` and ``rvs`` take them.
+    """
+    mu = jnp.zeros((2, 1))
+    gamma = jnp.array([[0.3], [-0.2]])
+    shape = {"sigma": jnp.asarray(sigma, dtype=float)}
+    params = {
+        mvt_normal.name: {"mu": mu, **shape},
+        mvt_student_t.name: {"nu": jnp.asarray(5.0), "mu": mu, **shape},
+        mvt_skewed_t.name: {"nu": jnp.asarray(5.0), "mu": mu, "gamma": gamma, **shape},
+        mvt_gh.name: {
+            "lamb": jnp.asarray(-0.5),
+            "chi": jnp.asarray(1.0),
+            "psi": jnp.asarray(1.0),
+            "mu": mu,
+            "gamma": gamma,
+            **shape,
+        },
+    }
+    name = getattr(dist, "name", None)
+    _require(name in params, f"no parameters for the family {name!r}")
+    return params[name]
+
+
+@known_defect("B1-1")
+@pytest.mark.parametrize("dist", _EVERY_MIXTURE)
+@pytest.mark.parametrize(
+    "sigma",
+    [
+        pytest.param([[-1.0, 0.0], [0.0, -2.0]], id="negative-definite"),
+        pytest.param([[1.0, 2.0], [2.0, 1.0]], id="indefinite"),
+    ],
+)
+def test_b1_1_density_not_positive_definite(dist, sigma):
+    """The density of the four families with a Σ that is not positive-definite.
+
+    B1-1: the log-density of ``mvt_normal``, ``mvt_student_t``, ``mvt_skewed_t``
+    and ``mvt_gh`` uses log|det Σ|, whose sign is dropped, and Σ⁻¹, so that a Σ
+    that is not positive-definite gives finite values. Such a Σ is no dispersion
+    matrix and the density does not exist; the correct value is NaN at every
+    point, the value that a Cholesky factorisation of Σ gives. The cases are the
+    two matrices of the status audit of December 2026, the negative-definite
+    [[−1, 0], [0, −2]] (determinant 2) and the indefinite [[1, 2], [2, 1]]
+    (determinant −3), with each family, at the points (0.3, −0.2), (1, 0.5) and
+    (−0.7, 0.4). Today the log-densities are: normal −2.1295, −1.6220, −1.8995 and
+    −2.3255, −2.5122, −2.0922; Student-t −2.1066, −1.2923, −1.7608 and −2.2998,
+    −2.5579, −1.9477; skewed-t −2.2166, −1.5423, −1.5108 and −2.4231, −2.6579,
+    −1.6777; GH −1.3731, NaN, 0.1945 and −1.5602, −2.1524, 0.0904. With the valid
+    Σ = [[2, 0.5], [0.5, 1]] each family's values are finite, which the test checks
+    first.
+    """
+    x = jnp.asarray(_MIXTURE_POINTS)
+    valid = np.asarray(dist.logpdf(x, _mixture_params(dist, _VALID_SIGMA)))
+    _require_finite(valid, "the log-density with a valid Σ")
+    values = np.ravel(np.asarray(dist.logpdf(x, _mixture_params(dist, sigma))))
+    assert np.all(np.isnan(values)), (
+        f"{dist.name}.logpdf with Σ = {sigma}, eigenvalues "
+        f"{np.linalg.eigvalsh(np.asarray(sigma)).tolist()}: {values.tolist()}"
+    )
+
+
+@known_defect("B1-2")
+@pytest.mark.parametrize("dist", _EVERY_MIXTURE)
+def test_b1_2_density_non_symmetric_sigma(dist):
+    """The density of the four families with a Σ that is not symmetric.
+
+    B1-2: the log-density of ``mvt_normal``, ``mvt_student_t``, ``mvt_skewed_t``
+    and ``mvt_gh`` takes Σ = [[1, 0.9], [−0.9, 1]], the case of the status audit of
+    December 2026, and returns finite values: the formula evaluated with the
+    inverse and the determinant (1.81) of the matrix as given; for the normal law
+    this is −log 2π − ½ log|det Σ| − ½ xᵀΣ⁻¹x to 1e-15. A matrix that is not
+    symmetric is no dispersion matrix, and the correct value is NaN at every point.
+    The points are those of the test of B1-1. Today the log-densities are: normal
+    −2.1705, −2.4798, −2.3141; Student-t −2.1845, −2.5874, −2.3773; skewed-t
+    −2.1486, −2.3432, −2.5855; GH −1.5102, −2.1310, −2.1803. With the valid
+    Σ = [[2, 0.5], [0.5, 1]] each family's values are finite, which the test checks
+    first.
+    """
+    sigma = [[1.0, 0.9], [-0.9, 1.0]]
+    x = jnp.asarray(_MIXTURE_POINTS)
+    valid = np.asarray(dist.logpdf(x, _mixture_params(dist, _VALID_SIGMA)))
+    _require_finite(valid, "the log-density with a valid Σ")
+    values = np.ravel(np.asarray(dist.logpdf(x, _mixture_params(dist, sigma))))
+    assert np.all(np.isnan(values)), (
+        f"{dist.name}.logpdf with Σ = {sigma}: {values.tolist()}"
+    )
+
+
+@known_defect("B1-3")
+@pytest.mark.parametrize("dist", _EVERY_MIXTURE)
+def test_b1_3_draws_non_symmetric_sigma(dist):
+    """The draws of the four families with a Σ that is not symmetric.
+
+    B1-3: ``rvs`` of ``mvt_normal``, ``mvt_student_t``, ``mvt_skewed_t`` and
+    ``mvt_gh`` takes Σ = [[1, 0.9], [−0.9, 1]], the case of the status audit of
+    December 2026, and returns finite draws without a sign of the invalid
+    argument. The sampler factorises Σ with ``jax.numpy.linalg.cholesky``, which by
+    default factorises the symmetric part (Σ + Σᵀ)/2, here the identity, and
+    reads only its lower triangle: today the four draws of each family, from the
+    key ``PRNGKey(0)``, are those that Σ = I gives with the same key, to a
+    difference of 0. A matrix that is not symmetric is no dispersion matrix, and
+    the correct draws are NaN, as for a Σ that is not positive-definite. The draws
+    with the symmetric part are checked to be finite first.
+    """
+    sigma = [[1.0, 0.9], [-0.9, 1.0]]
+    symmetric = (0.5 * (np.asarray(sigma) + np.asarray(sigma).T)).tolist()
+    key = jax.random.PRNGKey(0)
+    reference = np.asarray(
+        dist.rvs(size=4, params=_mixture_params(dist, symmetric), key=key)
+    )
+    _require_finite(reference, "the draws with the symmetric part of Σ")
+    draws = np.asarray(dist.rvs(size=4, params=_mixture_params(dist, sigma), key=key))
+    assert np.all(np.isnan(draws)), (
+        f"{dist.name}.rvs with Σ = {sigma}: {int(np.isfinite(draws).sum())} of "
+        f"{draws.size} values finite, largest difference from the draws with "
+        f"(Σ + Σᵀ)/2 = {symmetric}: {np.max(np.abs(draws - reference))}"
+    )
+
+
+def _collinear_columns(duplicate: bool) -> jax.Array:
+    """Return the exactly collinear data of the status audit of December 2026.
+
+    Two columns of 200 standard normal draws, ``jax.random.normal`` with the key
+    ``PRNGKey(1)``, and a third column that is their sum, as in the audit, or, with
+    ``duplicate``, a copy of the first.
+
+    Parameters
+    ----------
+    duplicate : bool
+        Whether the third column copies the first instead of adding the two.
+
+    Returns
+    -------
+    jax.Array
+        The data, of shape ``(200, 3)``.
+    """
+    z = jax.random.normal(jax.random.PRNGKey(1), (200, 2))
+    third = z[:, 0] if duplicate else z[:, 0] + z[:, 1]
+    return jnp.column_stack([z[:, 0], z[:, 1], third])
+
+
+@known_defect("B1-4")
+@pytest.mark.parametrize(
+    ("method", "duplicate"),
+    [
+        pytest.param("rm_pearson", False, id="rm-pearson-sum"),
+        pytest.param("rm_pp_kendall", False, id="rm-pp-kendall-sum"),
+        pytest.param("rm_spearman", True, id="rm-spearman-duplicate"),
+        pytest.param("rm_kendall", True, id="rm-kendall-duplicate"),
+    ],
+)
+def test_b1_4_repair_eigenvalue_floor(method, duplicate):
+    """The smallest eigenvalue that the ``rm_*`` estimators return.
+
+    B1-4: the Rousseeuw-Molenberghs repair behind the ``rm_*`` estimators replaces
+    the eigenvalues that fail the test ``> 0`` by its floor δ = 1e-5, so that an
+    eigenvalue that is zero up to rounding but computed as a tiny positive number
+    is kept. The correct smallest eigenvalue of the result is at least the floor,
+    1e-5. Each case has a base matrix that is singular: the data are 200 draws of
+    two independent standard normal columns and a third column that is their sum
+    (the status audit of December 2026) for ``rm_pearson`` and ``rm_pp_kendall``,
+    and a copy of the first column for ``rm_spearman`` and ``rm_kendall``, whose
+    rank correlations of the sum are not singular (smallest eigenvalues 0.039 and
+    0.31). The test checks first that the base matrix has an eigenvalue below
+    1e-12. Today: ``rm_pearson`` 1.36e-16, the eigenvalue that the decomposition
+    computes as +8.9e-17 being kept; ``rm_pp_kendall`` 9.999964e-6, and
+    ``rm_spearman`` and ``rm_kendall`` 9.999950e-6, their eigenvalues being
+    computed below 0 and replaced by δ.
+
+    The cases below the floor by less than 4e-6 in relative terms fail through
+    another step, measured by changing one thing at a time. The repair rescales
+    the matrix to a unit diagonal after it replaces the eigenvalues, and the
+    replacement has raised the diagonal to as much as 1 + 5e-6. With the test
+    changed to ``> δ``
+    and nothing else, every case gives 9.99995e-6 to 9.99996e-6. With the
+    rescaling left out and nothing else changed, ``rm_pearson`` gives −8.6e-17
+    and the other three 1e-5, with diagonals 1 + 5e-6. With both changed, every
+    case gives 1e-5, again with diagonals 1 + 5e-6, which is no correlation
+    matrix. A pass needs the test changed and the floor kept through the
+    rescaling. Which of the two a case shows depends on the sign that rounding
+    gives an eigenvalue that is zero, which can differ between platforms; either
+    way the case fails today.
+    """
+    x = _collinear_columns(duplicate)
+    base = np.asarray(corr(x, method.removeprefix("rm_")), dtype=float)
+    _require_finite(base, "the base correlation matrix")
+    _require(
+        np.linalg.eigvalsh(0.5 * (base + base.T)).min() < 1e-12,
+        f"the base matrix of {method} is not singular on these data",
+    )
+    repaired = np.asarray(corr(x, method), dtype=float)
+    _require_finite(repaired, "the repaired correlation matrix")
+    smallest = float(np.linalg.eigvalsh(0.5 * (repaired + repaired.T)).min())
+    assert smallest >= 1e-5, (
+        f"corr(x, {method!r}) on data whose base matrix is singular: smallest "
+        f"eigenvalue {smallest!r}, below the floor 1e-5"
+    )
+
+
+@known_defect("B1-5")
+@pytest.mark.heavy
+def test_b1_5_normal_fit_collinear_data():
+    """The multivariate normal fit on exactly collinear data.
+
+    B1-5: ``mvt_normal.fit`` with its default ``pearson`` estimator returns, on
+    the exactly collinear data of the test of B1-4 (a third column that is the sum
+    of the first two), a Σ whose smallest eigenvalue is 7.6e-16, and the fitted
+    law gives the first observation the log-density +14.54. Σ is singular to
+    rounding, the law has no density on R³, and the finite value is an artefact of
+    rounding. By the project's decision of 3 December 2026 the correct outcome is
+    one of three: NaN, an error, or a regularised Σ. The test passes when the fit
+    or the log-density raises, and otherwise asserts that the fitted Σ does not
+    both have an eigenvalue below 1e-10 and give a finite log-density; a Σ that
+    is not finite counts as NaN.
+    """
+    x = _collinear_columns(duplicate=False)
+    outcome: dict = {}
+
+    def fit_and_evaluate() -> None:
+        fitted = mvt_normal.fit(x)
+        outcome["mu"] = np.asarray(fitted.params["mu"], dtype=float)
+        outcome["sigma"] = np.asarray(fitted.params["sigma"], dtype=float)
+        outcome["logpdf"] = float(np.asarray(fitted.logpdf(x[:1])).item())
+
+    if raised(fit_and_evaluate, Exception):
+        return
+    sigma = outcome["sigma"]
+    finite_sigma = bool(np.all(np.isfinite(sigma)))
+    smallest = (
+        float(np.linalg.eigvalsh(0.5 * (sigma + sigma.T)).min())
+        if finite_sigma
+        else float("nan")
+    )
+    singular = finite_sigma and smallest < 1e-10
+    assert not (singular and np.isfinite(outcome["logpdf"])), (
+        f"mvt_normal.fit on exactly collinear data: Σ has the eigenvalue "
+        f"{smallest!r}, and the log-density of the first observation is "
+        f"{outcome['logpdf']!r}"
+    )
+
+
+@known_defect("B7-5")
+def test_b7_5_skewed_t_nu_derivative():
+    """The ν-derivative of the skewed-t log-density at γ = 0.
+
+    B7-5: ``jax.grad`` of the summed ``mvt_skewed_t.logpdf`` with respect to ν, at
+    γ = 0 exactly, is −1.693198 on the case of the status audit of December 2026:
+    d = 3, ν = 5.5, μ = (0.2, −0.1, 0.5), Σ = [[1, 0.3, −0.2], [0.3, 1.5, 0.4],
+    [−0.2, 0.4, 0.8]] and four points. At γ = 0 the skewed-t law is the
+    multivariate Student-t law for every ν, so the correct derivative is the
+    Student-t score summed over the points,
+
+        Σ [½ψ((ν + d)/2) − ½ψ(ν/2) − d/(2ν) − ½ log(1 + Q/ν)
+           + (ν + d)Q/(2ν²(1 + Q/ν))],
+
+    with Q = (x − μ)ᵀΣ⁻¹(x − μ), which is −0.042342 here. The test checks first
+    that a central difference (step 1e-5) of ``scipy.stats.multivariate_t``'s
+    log-density agrees with it within 1e-6. With γ = s(1, −0.5, 0.25) and s from
+    1e-9 to 0.5, the library's derivative agrees with a central difference of its
+    own log-density within 6e-9; at s = 1e-12 it is −0.093807. Relative tolerance
+    1e-6.
+    """
+    nu = 5.5
+    mu = np.array([0.2, -0.1, 0.5])
+    sigma = np.array([[1.0, 0.3, -0.2], [0.3, 1.5, 0.4], [-0.2, 0.4, 0.8]])
+    x = np.array(
+        [[0.1, 0.2, 0.3], [1.5, -0.7, 0.2], [-2.0, 1.0, 3.0], [0.2, -0.1, 0.5]]
+    )
+    d = x.shape[1]
+    diff = x - mu
+    q = np.einsum("ni,ij,nj->n", diff, np.linalg.inv(sigma), diff)
+    score = float(
+        np.sum(
+            0.5 * scipy.special.digamma(0.5 * (nu + d))
+            - 0.5 * scipy.special.digamma(0.5 * nu)
+            - d / (2.0 * nu)
+            - 0.5 * np.log1p(q / nu)
+            + (nu + d) * q / (2.0 * nu**2 * (1.0 + q / nu))
+        )
+    )
+    step = 1e-5
+
+    def scipy_loglik(df: float) -> float:
+        law = scipy.stats.multivariate_t(loc=mu, shape=sigma, df=df)
+        return float(np.sum(law.logpdf(x)))
+
+    difference = (scipy_loglik(nu + step) - scipy_loglik(nu - step)) / (2.0 * step)
+    _require_finite(np.array([score, difference]), "the score and the difference")
+    _require(
+        abs(difference - score) < 1e-6,
+        f"the closed-form score {score!r} and scipy's central difference "
+        f"{difference!r} differ by more than 1e-6",
+    )
+
+    def loglik(df: jax.Array) -> jax.Array:
+        params = {
+            "nu": df,
+            "mu": jnp.asarray(mu).reshape(d, 1),
+            "gamma": jnp.zeros((d, 1)),
+            "sigma": jnp.asarray(sigma),
+        }
+        return jnp.sum(mvt_skewed_t.logpdf(jnp.asarray(x), params=params))
+
+    derivative = float(jax.grad(loglik)(jnp.asarray(nu)))
+    _require_finite(derivative, "the derivative")
+    np.testing.assert_allclose(
+        derivative,
+        score,
+        rtol=1e-6,
+        err_msg="the ν-derivative of the summed mvt_skewed_t.logpdf at γ = 0",
     )
