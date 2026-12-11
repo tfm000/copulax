@@ -3563,9 +3563,8 @@ def test_b2_9_joe_density_lower_tail(point):
     points; it tends to ln 2 at (0, 0) for θ = 2, and the tolerance is 1e-9 on the
     log-density. At θ = 2 the library gives −inf at (1e-10, 1e-10), where the closed
     form is 0.6931471804 (ln 2 − 2.0e-10), and 0.6931518143 at (1e-6, 1e-6), where
-    it is 0.6931451806, an error of 6.6e-6. The status audit of December 2026
-    records the first value as −inf and reports it as +inf. At (1e-3, 1e-3) the
-    library's error is 4e-12.
+    it is 0.6931451806, an error of 6.6e-6. At (1e-3, 1e-3) the library's error is
+    4e-12.
     """
     theta = 2.0
     u = np.array([point])
