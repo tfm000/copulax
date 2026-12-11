@@ -3109,9 +3109,10 @@ def test_d_4a_7b_joint_draws_tails(copula, copula_params):
     and each case takes 100,000 draws in 50 calls of 2,000 (keys 0 to 49). The number
     of draws of a margin beyond ±3.719016, its quantiles at 1e-4 and 1 − 1e-4 (SciPy),
     is then binomial with n = 100,000 and p = 2e-4, of mean 20 and standard deviation
-    4.47 whatever the copula. The test asks for 3 to 37 such draws in each margin,
-    four standard deviations either side, and for no value repeated within a margin,
-    as a continuous law gives with probability 1. Today no draw of any case lies
+    4.47 whatever the copula. The test asks for 3 to 40 such draws in each margin,
+    where that binomial falls below 3 with probability 4.5e-7 and above 40 with
+    probability 2.5e-5 (``scipy.stats.binom``), and for no value repeated within a
+    margin, as a continuous law gives with probability 1. Today no draw of any case lies
     beyond the cut in either margin, and 10 to 28 draws of each margin repeat a value,
     the draws on the cut. The copula's own draws from the same keys, taken through
     SciPy's normal quantile without the clip, have 12 to 30 draws beyond the cut in
@@ -3140,9 +3141,9 @@ def test_d_4a_7b_joint_draws_tails(copula, copula_params):
     # SciPy's; the factor keeps them out of the count of draws beyond it.
     beyond = [int(np.sum(np.abs(x[:, j]) > cut * (1.0 + 1e-9))) for j in range(2)]
     repeated = [int(x.shape[0] - np.unique(x[:, j]).size) for j in range(2)]
-    assert all(3 <= b <= 37 for b in beyond) and repeated == [0, 0], (
+    assert all(3 <= b <= 40 for b in beyond) and repeated == [0, 0], (
         f"{copula.name}: draws beyond ±{cut:.6f} per margin {beyond} (expected 3 to "
-        f"37 of 100,000), draws on a repeated value per margin {repeated}"
+        f"40 of 100,000), draws on a repeated value per margin {repeated}"
     )
 
 
