@@ -4811,24 +4811,26 @@ def test_b1_5_normal_fit_collinear_data():
     standard normal draws and a third column that is their sum), a Σ whose smallest
     eigenvalue is 7.6e-16, and the fitted law gives the first observation the
     log-density +14.54. Σ is singular to rounding, the law has no density on R³, and
-    the finite value is an artefact of rounding. By the project's decision of
-    3 December 2026 the correct outcome is one of three: NaN, an error, or a
-    regularised Σ. The test passes when the fit or the log-density raises, and
-    otherwise asserts that the fitted Σ does not both have an eigenvalue below 1e-10
-    and give a finite log-density; a Σ that is not finite counts as NaN.
+    the finite value is an artefact of rounding. The correct outcome is one of
+    three: NaN, an error, or a regularised Σ; which of them the corrected fit gives
+    is not yet decided, and the test accepts each. The test passes when the fit or
+    the log-density raises, and otherwise asserts that the fitted Σ does not both
+    have an eigenvalue below 1e-10 and give a finite log-density; a Σ that is not
+    finite counts as NaN.
     """
     x = _collinear_columns()
-    outcome: dict = {}
+    first = x[:1]
+    results: dict = {}
 
     def fit_and_evaluate() -> None:
         fitted = jax.block_until_ready(mvt_normal.fit(x))
-        outcome["mu"] = np.asarray(fitted.params["mu"], dtype=float)
-        outcome["sigma"] = np.asarray(fitted.params["sigma"], dtype=float)
-        outcome["logpdf"] = float(np.asarray(fitted.logpdf(x[:1])).item())
+        results["fitted"] = fitted
+        results["logpdf"] = jax.block_until_ready(fitted.logpdf(first))
 
     if raised(fit_and_evaluate, Exception):
         return
-    sigma = outcome["sigma"]
+    sigma = np.asarray(results["fitted"].params["sigma"], dtype=float)
+    logpdf = float(np.asarray(results["logpdf"]).item())
     finite_sigma = bool(np.all(np.isfinite(sigma)))
     smallest = (
         float(np.linalg.eigvalsh(0.5 * (sigma + sigma.T)).min())
@@ -4836,10 +4838,10 @@ def test_b1_5_normal_fit_collinear_data():
         else float("nan")
     )
     singular = finite_sigma and smallest < 1e-10
-    assert not (singular and np.isfinite(outcome["logpdf"])), (
+    assert not (singular and np.isfinite(logpdf)), (
         f"mvt_normal.fit on exactly collinear data: Σ has the eigenvalue "
         f"{smallest!r}, and the log-density of the first observation is "
-        f"{outcome['logpdf']!r}"
+        f"{logpdf!r}"
     )
 
 
