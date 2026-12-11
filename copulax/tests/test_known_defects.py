@@ -519,6 +519,16 @@ KNOWN_DEFECTS: dict[str, str] = {
         "version lookup warns, which ends the import under `-W error`."
     ),
     # Defects across the library, continued
+    "N-24": (
+        '`fit(init="sample")` of GJR_GARCH, GARCH_M and ArmaGarch with GARCH (cause as '
+        "D-4a-22): Reports converged while short of the default fit, by 43 to 74 "
+        "log-likelihood units (GJR_GARCH, GARCH_M) and by 0.9 (ArmaGarch)."
+    ),
+    "N-25": (
+        '`loglikelihood(y, init="zero")` of EGARCH and of ArmaGarch with EGARCH: '
+        "Returns −inf on ordinary data: the start log(1e-12) makes the first "
+        "standardised residual about 1e5 and the next variance overflow."
+    ),
     "N-26": (
         "`brent`, the root-finder of `ppf(..., brent=True)` and of several fits, in "
         "float32: The derivative of a root is 0, because its slope is a central "
@@ -643,7 +653,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 126
+REGISTER_ROWS = 128
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -9135,4 +9145,228 @@ def test_n_46_skewed_t_cdf_negative_gamma(nu):
     assert observed >= 1.0 - 1e-12, (
         f"skewed_t.cdf(50) at ν = {nu}, μ = 0, σ = 1, γ = −0.5: {observed!r}, "
         f"{1.0 - observed:.3e} below 1, where F(50) ≥ Φ(10) = 1 − 7.6e-24"
+    )
+
+
+def _nested_garch11(model: str, omega: float, alpha: float, beta: float) -> object:
+    """Build one of the models of N-24 at the point where it is a GARCH(1, 1).
+
+    Parameters
+    ----------
+    model : str
+        ``"GJR_GARCH"`` (γ = 0), ``"GARCH_M"`` (μ = 0 and λ = 0) or ``"ArmaGarch"``
+        (an ARMA(1, 1) mean with φ = θ = 0 and μ = 0).
+    omega, alpha, beta : float
+        The GARCH(1, 1) coefficients.
+
+    Returns
+    -------
+    object
+        The model, built from its parameters, with normal innovations.
+    """
+    if model == "GJR_GARCH":
+        return GJR_GARCH(
+            p=1,
+            q=1,
+            residual_dist=normal,
+            omega=omega,
+            alpha=[alpha],
+            gamma=[0.0],
+            beta=[beta],
+            residual_params={},
+        )
+    if model == "GARCH_M":
+        return GARCH_M(
+            p=1,
+            q=1,
+            residual_dist=normal,
+            mu=0.0,
+            lambda_m=0.0,
+            omega=omega,
+            alpha=[alpha],
+            beta=[beta],
+            residual_params={},
+        )
+    return ArmaGarch(
+        (1, 1),
+        GARCH,
+        (1, 1),
+        residual_dist=normal,
+        phi=[0.0],
+        theta=[0.0],
+        mu=0.0,
+        var_params={"omega": omega, "alpha": [alpha], "beta": [beta]},
+        residual_params={},
+    )
+
+
+@known_defect("N-24")
+@pytest.mark.heavy
+@pytest.mark.parametrize(
+    "model, seed",
+    [
+        ("GJR_GARCH", 6),
+        ("GJR_GARCH", 7),
+        ("GARCH_M", 6),
+        ("GARCH_M", 7),
+        ("ArmaGarch", 7),
+    ],
+)
+def test_n_24_sample_init_converged(model, seed):
+    """Three more models fitted from the sample start.
+
+    N-24: ``fit(init="sample")`` of GJR_GARCH, GARCH_M and ArmaGarch with a GARCH
+    variance reports converged True short of the maximum, as ``GARCH.fit`` does in
+    row D-4a-22, whose criterion this test takes: a fit that reports converged has
+    reached the maximum, so the correct behaviour is not converged True with a
+    log-likelihood more than 0.1 below the reference, the larger of the default
+    fit's log-likelihood and that of the point below. The sample start sets
+    α = β = 0, which the constraint map clips to a persistence of 1e-6, and the
+    convergence test is the largest gradient entry in the unconstrained coordinates
+    below 1e-3; the status audit of December 2026 recorded the same on its own series
+    of 500 values (GJR_GARCH 6.920, GARCH_M 6.047 and ArmaGarch 4.111 below the
+    default fit, each converged True). The series are those of D-4a-22
+    (:func:`_garch11_path`, NumPy seeds 6 and 7, 2,000 values); today, from the sample
+    start, GJR_GARCH ends 43.46 and 74.12 below its default fit and GARCH_M 43.12 and
+    72.91 below, each converged True, and ArmaGarch on seed 7 ends 0.905 below
+    (gradient 4.8e-4), converged True. ArmaGarch on seed 6 reports converged False and
+    is not a case.
+
+    The reference is tied to a maximum computed without the library, through the
+    point where each model is a GARCH(1, 1): the library's default GARCH fit, whose
+    parameters are within 0.01 of the maximum of :func:`_garch11_loglik`
+    (:func:`_garch11_maximum`) in that function's own terms, as in D-4a-22; the model's
+    log-likelihood at that point equals that of the GARCH fit to 1e-9 relative. Both
+    the default fit and that point are members of the model's family, so the larger
+    of their log-likelihoods is a lower bound for its maximum (the default GJR_GARCH
+    fit on seed 6 is 1.0e-5 below the point; the other default fits are above it).
+    """
+    eps = _garch11_path(np.random.default_rng(seed).standard_normal(_GARCH_SIZE))
+    y = jnp.asarray(eps)
+    garch = jax.block_until_ready(GARCH(p=1, q=1, residual_dist=normal).fit(y))
+    point = [
+        float(np.ravel(np.asarray(value))[0])
+        for value in (garch.omega, garch.alpha, garch.beta)
+    ]
+    shortfall = _garch11_maximum(eps, mean=False) - _garch11_loglik(
+        np.array([0.0, *point]), eps
+    )
+    _require(
+        bool(np.isfinite(shortfall)) and shortfall <= 0.01,
+        f"the default GARCH fit is {shortfall:.3g} below SciPy's maximum",
+    )
+    nested = float(_nested_garch11(model, *point).loglikelihood(y))
+    at_garch = float(garch.loglikelihood(y))
+    _require(
+        np.isfinite(nested) and abs(nested / at_garch - 1.0) < 1e-9,
+        f"{model} at the GARCH(1, 1) point: {nested!r} against GARCH's {at_garch!r}",
+    )
+    make = {
+        "GJR_GARCH": lambda: GJR_GARCH(p=1, q=1, residual_dist=normal),
+        "GARCH_M": lambda: GARCH_M(p=1, q=1, residual_dist=normal),
+        "ArmaGarch": lambda: ArmaGarch((1, 1), GARCH, (1, 1), residual_dist=normal),
+    }[model]
+    default = jax.block_until_ready(make().fit(y))
+    at_default = float(default.loglikelihood(y))
+    _require_finite(at_default, f"the default {model} fit's log-likelihood")
+    reference = max(at_default, nested)
+    sample = jax.block_until_ready(make().fit(y, init="sample"))
+    converged = bool(np.asarray(sample.converged))
+    observed = float(sample.loglikelihood(y))
+    # Written so that a non-finite log-likelihood with converged True fails.
+    assert not converged or observed >= reference - 0.1, (
+        f"{model} fit from the sample start, seed {seed}: converged True (gradient "
+        f"{float(np.asarray(sample.grad_norm)):.2e}) with log-likelihood "
+        f"{observed:.6f}, {reference - observed:.3f} below the reference "
+        f"{reference:.6f} (default fit {at_default:.6f})"
+    )
+
+
+@known_defect("N-25")
+@pytest.mark.parametrize("model", ["EGARCH", "ArmaGarch"])
+def test_n_25_egarch_zero_start(model):
+    """The EGARCH log-likelihood from the zero pre-sample start.
+
+    N-25: ``loglikelihood(y, init="zero")`` of EGARCH, and of ArmaGarch with an
+    EGARCH variance, fills the pre-sample variance with 0, floors it at 1e-12 and
+    starts the log-variance recursion at log(1e-12) = −27.6. On ordinary data the
+    first standardised residual is then about 1e5 in size and the next log-variance
+    about 6e4, so σ² overflows and the log-likelihood is −inf: the model gives the
+    data probability zero, which is false. The data are 500 standard normal values
+    (NumPy's generator seeded 2026), the model EGARCH(1, 1) with ω = −0.02, α = −0.10
+    (sign), γ = 0.20 (size), β = 0.95 and normal innovations, built from its
+    parameters (an ARMA(0, 0) mean with μ = 0 for the joint model).
+
+    What "zero" should mean for a recursion in log σ² is not yet decided, and the test
+    accepts each defensible outcome: NaN or a ``ValueError`` (a variance of 0 has no
+    logarithm), or the log-likelihood with the recursion's own state at zero,
+    log σ²₀ = 0 and z₀ = 0, which a NumPy roll of the documented recursion gives as
+    −752.739011785 (relative tolerance 1e-10). That roll is tied first to the
+    library at the ``"sample"`` start (log σ²₀ = log of the sample variance, z₀ = 0),
+    where the two agree to 4e-16 relative.
+    """
+    omega, alpha, size, beta = -0.02, -0.10, 0.20, 0.95
+    y = np.random.default_rng(2026).standard_normal(500)
+
+    def roll(log_variance: float) -> float:
+        total, z = 0.0, 0.0
+        for value in y:
+            log_variance = (
+                omega
+                + alpha * z
+                + size * (abs(z) - np.sqrt(2.0 / np.pi))
+                + beta * log_variance
+            )
+            total -= 0.5 * (np.log(2.0 * np.pi) + log_variance)
+            total -= 0.5 * value**2 / np.exp(log_variance)
+            z = value / np.exp(0.5 * log_variance)
+        return float(total)
+
+    if model == "EGARCH":
+        built = EGARCH(
+            p=1,
+            q=1,
+            residual_dist=normal,
+            omega=omega,
+            alpha=[alpha],
+            gamma=[size],
+            beta=[beta],
+            residual_params={},
+        )
+    else:
+        built = ArmaGarch(
+            (0, 0),
+            EGARCH,
+            (1, 1),
+            residual_dist=normal,
+            phi=[],
+            theta=[],
+            mu=0.0,
+            var_params={
+                "omega": omega,
+                "alpha": [alpha],
+                "gamma": [size],
+                "beta": [beta],
+            },
+            residual_params={},
+        )
+    control = float(built.loglikelihood(jnp.asarray(y), init="sample"))
+    reference = roll(float(np.log(np.var(y))))
+    _require(
+        np.isfinite(control) and abs(control / reference - 1.0) < 1e-12,
+        f"{model} at the sample start: {control!r} against the NumPy roll's "
+        f"{reference!r}",
+    )
+    expected = roll(0.0)
+    returned: dict[str, object] = {}
+
+    def library_call() -> None:
+        returned["value"] = built.loglikelihood(jnp.asarray(y), init="zero")
+
+    if raised(library_call, ValueError):
+        return
+    observed = float(returned["value"])
+    assert np.isnan(observed) or abs(observed / expected - 1.0) <= 1e-10, (
+        f'{model}.loglikelihood(y, init="zero"): {observed!r}, neither NaN nor the '
+        f"value {expected!r} of the recursion started at log σ² = 0"
     )
