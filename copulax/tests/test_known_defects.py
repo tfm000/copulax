@@ -2792,18 +2792,27 @@ def test_d_4a_5c_t_copula_nu_box():
     """The Student-t copula fit on data whose likelihood peaks above ν = 10.
 
     D-4a-5c: the fit confines ν to raw values in [−10, 10] with
-    ν = softplus(raw) + 1e-6, so no iterate passes ν = 10.000045, while its start
+    ν = softplus(raw) + 1e-6, so no iterate passes ν = 10.000046, while its start
     is clipped to [2.5, 200] only. The correct behaviour is that the reachable ν
     includes the maximum: on data with true ν = 15, the fit's log-likelihood is
     within 0.01 of the maximum of the profile in ν at the fitted P, both from SciPy
     (see :func:`_t_copula_profile_maximum`). The sample is the ranks of 1,500
     three-dimensional ``student_t_copula.copula_rvs`` draws with ν = 15 and
     off-diagonals (0.5, 0.2, 0.3), key 3. The profile peaks at ν = 14.6586 with
-    log-likelihood 293.7564; the fit returns its start ν = 10.9381, 0.848 below,
-    and the best value the box allows, ν = 10.000045, is 1.568 below. Tolerance
-    0.01: the profile is flat at its maximum, and the library's own
-    log-likelihood, with its interpolated quantile, peaks at ν = 14.679, whose
-    SciPy log-likelihood is within 1e-4 of the maximum.
+    log-likelihood 293.7564. The fit returns its start, ν = 10.9381, 0.8476 below:
+    the start lies above the box's edge, every later iterate is projected into the
+    box, where the log-likelihood is lower (1.5684 below at the edge,
+    ν = 10.000046), and the solver returns its best iterate. This holds whatever
+    the gradient: at the start the library's ν-gradient has the right sign, and
+    with a central difference in its place the fit still returns its start. With
+    the box widened to [−10, 30], the library's gradient, whose sign is wrong
+    beyond ν = 11.505 (A3-2), stops the fit there, 0.5547 below; with the box
+    widened and the gradient corrected, the fit's default 200 steps of rate 0.01
+    end at ν = 12.561, 0.2085 below, and 2,000 steps reach the maximum. The test
+    therefore passes only once the box and the gradient are both corrected and
+    the fit takes the steps it needs. Tolerance 0.01: the profile is flat at its
+    maximum, and the library's own log-likelihood, with its interpolated quantile,
+    peaks at ν = 14.679, whose SciPy log-likelihood is within 1e-4 of the maximum.
     """
     u, nu_hat, p_hat, nu_star, maximum = _t_copula_fit_and_profile(
         15.0, _RHO_THREE, 1500, 3
