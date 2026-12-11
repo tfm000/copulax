@@ -2506,6 +2506,7 @@ def _frank_draws_statistics(
     )
     u = np.asarray(u)
     _require(u.shape == (5000, 2), f"draws of shape {u.shape}")
+    _require_finite(u, "the Frank draws")
     expected = _frank_tau(theta)
     _require_finite(expected, "Kendall's τ of the Frank copula")
     observed = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
@@ -3407,6 +3408,7 @@ def test_d_4b_1_amh_draws_negative_theta():
         )
     )
     _require(u.shape == (5000, 2), f"draws of shape {u.shape}")
+    _require_finite(u, "the AMH draws")
     tau = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
     tolerance = 4.0 * _kendall_se_bound(expected, u.shape[0])
     tests = [scipy.stats.kstest(u[:, j], "uniform") for j in range(2)]
