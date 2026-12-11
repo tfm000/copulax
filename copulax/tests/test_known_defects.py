@@ -7766,6 +7766,7 @@ def test_n_13_gen_normal_cdf_gradient_centre(variable):
         "alpha": 0.0,
         "beta": 0.0,
     }[variable]
+    _require_finite(expected, "the closed form of the derivative")
 
     def cdf(p: dict) -> jax.Array:
         return jnp.sum(gen_normal.cdf(jnp.asarray([0.0]), params=p))
