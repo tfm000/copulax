@@ -534,6 +534,21 @@ KNOWN_DEFECTS: dict[str, str] = {
         "float32: The derivative of a root is 0, because its slope is a central "
         "difference of step 1e-8, below the spacing of float32 numbers."
     ),
+    "N-27": (
+        '`gen_normal.fit` (default method "mle"): One pass of an alternating scheme '
+        "(β at the median, then μ, then α) is returned as the maximum likelihood "
+        "estimate; it ends up to 0.13 below the maximum on a normal sample."
+    ),
+    "N-28": (
+        '`gen_normal.fit(method="mom")`: Documented as a closed-form method of '
+        "moments, it returns the median for μ and β from the likelihood's score, so "
+        "the fitted mean, variance and kurtosis are not the sample's."
+    ),
+    "N-30": (
+        '`fit_copula(u, corr_method="kendall")` of the elliptical copulas: The fitted '
+        "correlation matrix is Kendall's τ itself, not sin(πτ/2), 0.319 where the "
+        "correlation is 0.5."
+    ),
     "N-34": (
         '`asym_gen_normal.fit` (default method "mle"): It stops 0.7 and 1.07 '
         "log-likelihood units below the maximum on two samples of the family's own "
@@ -653,7 +668,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 128
+REGISTER_ROWS = 131
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -9369,4 +9384,199 @@ def test_n_25_egarch_zero_start(model):
     assert np.isnan(observed) or abs(observed / expected - 1.0) <= 1e-10, (
         f'{model}.loglikelihood(y, init="zero"): {observed!r}, neither NaN nor the '
         f"value {expected!r} of the recursion started at log σ² = 0"
+    )
+
+
+def _gen_normal_sample() -> np.ndarray:
+    """Return the sample of N-27 and N-28: 500 normal draws, mean 2.9, sd 2.4.
+
+    Returns
+    -------
+    numpy.ndarray
+        The draws of NumPy's generator seeded 136.
+    """
+    return np.random.default_rng(136).normal(2.9, 2.4, 500)
+
+
+@known_defect("N-27")
+def test_n_27_gen_normal_fit_maximum():
+    """The default fit of the generalised normal law against the maximum.
+
+    N-27: ``GenNormal._fit_mle`` is one pass of an alternating scheme, and its
+    docstring says so ("single pass"): μ₀ is the sample median (the docstring says
+    the mean; ``_sample_moments`` returns the median), β solves its score equation at
+    μ₀, μ solves its own at that β, and α follows in closed form. Repeated until it
+    stops moving, the scheme reaches the maximum of the likelihood; once, it does
+    not, by an amount that depends on the sample. The correct fit is the maximum
+    likelihood estimate, which the method's name promises: its log-likelihood within
+    0.01 of the maximum. The maximum is found without the library, by Nelder-Mead
+    (SciPy, ``xatol`` and ``fatol`` 1e-10) on ``scipy.stats.gennorm`` (density
+    β/(2αΓ(1/β))·exp(−(|x − μ|/α)^β), the library's parametrisation, tied first),
+    started at the nested normal law (β = 2, α = σ̂√2, at its closed-form maximum)
+    and at the fit, and must be at least the normal's.
+
+    The sample: 500 draws of N(2.9, 2.4²) from NumPy's generator seeded 136
+    (:func:`_gen_normal_sample`). Today the fit is μ 2.884094, α 3.286729,
+    β 1.887537, 0.127525 below the maximum. On 200 such samples (seeds 0 to 199) the
+    median shortfall is 5.5e-4 and the largest 0.128, this one; the status audit of
+    December 2026 recorded 0.232 on its own normal sample of 500, 0.042 below the
+    nested normal's maximum. Tolerance 0.01: the scheme run to convergence ends at
+    the maximum to rounding (15 passes on the audit's sample), and today's fit is 13
+    times further away.
+    """
+    x = _gen_normal_sample()
+    fitted = gen_normal.fit(jnp.asarray(x)).params
+    estimate = [float(fitted[k]) for k in ("mu", "alpha", "beta")]
+    library = np.asarray(
+        gen_normal.logpdf(jnp.asarray(x), params=fitted), dtype=float
+    ).ravel()
+    outside = scipy.stats.gennorm.logpdf(
+        x, estimate[2], loc=estimate[0], scale=estimate[1]
+    )
+    _require(
+        bool(np.allclose(library, outside, rtol=1e-12, atol=0.0)),
+        "the library's log-density against scipy.stats.gennorm at the fit",
+    )
+
+    def loglik(p: np.ndarray) -> float:
+        if p[1] <= 0.0 or p[2] <= 0.0:
+            return -np.inf
+        return float(np.sum(scipy.stats.gennorm.logpdf(x, p[2], loc=p[0], scale=p[1])))
+
+    nested = [float(np.mean(x)), float(np.std(x)) * np.sqrt(2.0), 2.0]
+    maximum = -np.inf
+    for start in (nested, estimate):
+        result = scipy.optimize.minimize(
+            lambda p: -loglik(p),
+            x0=start,
+            method="Nelder-Mead",
+            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
+        )
+        _require(bool(result.success), f"the outside maximisation: {result.message}")
+        maximum = max(maximum, -float(result.fun))
+    _require(
+        maximum >= loglik(np.asarray(nested)),
+        f"the outside maximum {maximum!r} is below the nested normal's",
+    )
+    observed = loglik(np.asarray(estimate))
+    assert observed >= maximum - 0.01, (
+        f"gen_normal.fit: {estimate}, log-likelihood {observed!r}, "
+        f"{observed - maximum:+.6f} from the maximum {maximum!r}"
+    )
+
+
+@known_defect("N-28")
+@pytest.mark.parametrize("moment", ["mean", "variance", "excess kurtosis"])
+def test_n_28_gen_normal_method_of_moments(moment):
+    """The moments of the generalised normal law fitted by ``method="mom"``.
+
+    N-28: ``gen_normal.fit`` documents ``method="mom"`` as a "closed-form method of
+    moments", and ``_fit_mom`` returns the sample median as μ, β from the score
+    equation of the likelihood at that μ, and α from the likelihood's closed form at
+    that β: no moment of the fitted law is matched. A method of moments fit of this
+    family returns the law whose mean μ, variance α²Γ(3/β)/Γ(1/β) and excess kurtosis
+    Γ(5/β)Γ(1/β)/Γ(3/β)² − 3 equal those of the sample, (1/n)Σ(x − x̄)^k as the
+    method defines them; the three formulas are tied first to ``scipy.stats.gennorm``
+    at the fit. The sample is that of N-27 (:func:`_gen_normal_sample`), whose excess
+    kurtosis lies inside the family's range (above −1.2). Today the fitted law's mean
+    is the median, 3.1185 against the sample mean 2.8700, and its variance and
+    excess kurtosis are 5.8092 and 0.1220 against the sample's 5.7472 and 0.0535.
+    Tolerances: relative 1e-8 for the mean and the variance,
+    absolute 1e-8 for the excess kurtosis, whose value can be near 0; a method of
+    moments solves one equation in β numerically and the rest in closed form.
+    """
+    x = _gen_normal_sample()
+    fitted = gen_normal.fit(jnp.asarray(x), method="mom").params
+    mu, alpha, beta = (float(fitted[k]) for k in ("mu", "alpha", "beta"))
+    law = {
+        "mean": mu,
+        "variance": float(
+            alpha**2 * scipy.special.gamma(3.0 / beta) / scipy.special.gamma(1.0 / beta)
+        ),
+        "excess kurtosis": float(
+            scipy.special.gamma(5.0 / beta)
+            * scipy.special.gamma(1.0 / beta)
+            / scipy.special.gamma(3.0 / beta) ** 2
+            - 3.0
+        ),
+    }
+    reference = scipy.stats.gennorm(beta, loc=mu, scale=alpha)
+    mean, variance, _, kurtosis = (float(v) for v in reference.stats(moments="mvsk"))
+    _require(
+        abs(law["mean"] - mean) < 1e-12
+        and abs(law["variance"] / variance - 1.0) < 1e-12
+        and abs(law["excess kurtosis"] - kurtosis) < 1e-10,
+        f"the moments {law} against scipy's {(mean, variance, kurtosis)}",
+    )
+    sample = {
+        "mean": float(np.mean(x)),
+        "variance": float(np.var(x)),
+        "excess kurtosis": float(scipy.stats.kurtosis(x, fisher=True, bias=True)),
+    }
+    _require(sample["excess kurtosis"] > -1.2, "the sample's excess kurtosis")
+    observed, expected = law[moment], sample[moment]
+    if moment == "excess kurtosis":
+        close = abs(observed - expected) <= 1e-8
+    else:
+        close = abs(observed / expected - 1.0) <= 1e-8
+    assert close, (
+        f'gen_normal.fit(method="mom") ({mu:.6f}, {alpha:.6f}, {beta:.6f}): the '
+        f"fitted law's {moment} is {observed!r}, the sample's {expected!r}"
+    )
+
+
+@known_defect("N-30")
+@pytest.mark.parametrize(
+    "family",
+    [
+        "gaussian_copula",
+        pytest.param("student_t_copula", marks=pytest.mark.heavy),
+    ],
+)
+def test_n_30_copula_fit_kendall(family):
+    """The correlation matrix of a copula fitted with ``corr_method="kendall"``.
+
+    N-30: ``fit_copula`` of the elliptical and normal-mixture copulas hands
+    ``corr_method`` on to ``copulax.multivariate.corr`` and takes what it returns as
+    the copula's correlation matrix. For an elliptical copula with correlation ρ,
+    Kendall's τ is (2/π)·arcsin ρ, so the estimate of ρ from τ̂ is sin(πτ̂/2)
+    (McNeil, Frey and Embrechts 2005, Proposition 5.37); the default
+    ``"rm_pp_kendall"`` applies it, and ``"kendall"`` returns τ̂ itself as the
+    correlation: 0.3190 where ρ = 0.5 and 0.7127 where ρ = 0.9 (errors −0.181 and
+    −0.187) on the status audit's samples of 2,000. The correct value with
+    ``"kendall"``, the estimator the name selects, is sin(πτ̂/2) with τ̂ from
+    ``scipy.stats.kendalltau`` of the same pseudo-observations; the default fit is
+    tied to it first. Absolute tolerance 1e-10: the default fit equals it to 3e-16.
+
+    The sample: 2,000 draws of a bivariate normal with correlation 0.5 from NumPy's
+    generator seeded 2026, as pseudo-observations rank / 2,001. The Student-t copula
+    takes the correlation matrix by the same code before it fits ν. Not asserted:
+    ``"spearman"`` and ``"pearson"``, which return Spearman's ρ of the
+    pseudo-observations (0.4630 and 0.4626 where ρ = 0.5, of which the sample
+    accounts for −0.020): its inversion is 2·sin(πρ_S/6) for the Gaussian copula and
+    has no closed form for the Student-t, so what those names should return is a
+    choice for the repair.
+    """
+    copula = {"gaussian_copula": gaussian_copula, "student_t_copula": student_t_copula}[
+        family
+    ]
+    rng = np.random.default_rng(2026)
+    x = rng.multivariate_normal([0.0, 0.0], [[1.0, 0.5], [0.5, 1.0]], size=2000)
+    u = scipy.stats.rankdata(x, axis=0) / 2001.0
+    tau = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
+    expected = float(np.sin(0.5 * np.pi * tau))
+    default = jax.block_until_ready(copula.fit_copula(jnp.asarray(u)))
+    default_rho = float(np.asarray(default["copula"]["sigma"])[0, 1])
+    _require(
+        abs(default_rho - expected) < 1e-12,
+        f"the default fit's correlation {default_rho!r} against sin(πτ/2) "
+        f"= {expected!r}",
+    )
+    fitted = jax.block_until_ready(
+        copula.fit_copula(jnp.asarray(u), corr_method="kendall")
+    )
+    observed = float(np.asarray(fitted["copula"]["sigma"])[0, 1])
+    assert abs(observed - expected) <= 1e-10, (
+        f'{family}.fit_copula(u, corr_method="kendall"): correlation {observed!r}, '
+        f"where sin(πτ̂/2) = {expected!r} (τ̂ = {tau!r})"
     )
