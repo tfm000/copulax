@@ -5093,6 +5093,9 @@ def test_d_4a_18b_egarch_simulation_paths(path):
       the roll) and nothing else changed, it returns α̂ = −0.1187 and γ̂ = 0.1953
       with standard errors 0.0093 and 0.0155 (the fit's own) and converged True,
       so that the midpoint lies 18 and 9 standard errors from the two estimates.
+      Since the draws today are those of the defect itself, on which the fit
+      does not converge, the test silences the library's ``ConvergenceWarning``
+      around it.
     """
     model = _egarch_model()
     if path == "refit":
@@ -5100,9 +5103,14 @@ def test_d_4a_18b_egarch_simulation_paths(path):
             np.asarray(model.rvs(size=(1, 6000), key=jax.random.PRNGKey(3)))
         )
         _require_finite(draws, "the draws")
-        fitted = jax.block_until_ready(
-            EGARCH(p=1, q=1, residual_dist=normal).fit(jnp.asarray(draws), maxiter=600)
-        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", ConvergenceWarning)
+            fitted = jax.block_until_ready(
+                EGARCH(p=1, q=1, residual_dist=normal).fit(
+                    jnp.asarray(draws), maxiter=600
+                )
+            )
+            jax.effects_barrier()
         alpha = float(np.asarray(fitted.params["alpha"])[0])
         gamma_hat = float(np.asarray(fitted.params["gamma"])[0])
         _require_finite(np.array([alpha, gamma_hat]), "the fitted α and γ")
@@ -5916,21 +5924,24 @@ def test_d_4b_4_mcleod_li_degrees_freedom():
     23.5% of the time at a nominal 5% (in the 4,000 samples of 1,000 iid normals
     of the status audit of December 2026, against 5.0% with m). The correct
     bundle has dof 10 and the p-value of χ²_10 at Q. The fit is the audit's:
-    ``ARMA(p=2, q=2)`` with
-    ``maxiter=300`` on 400 iid standard normals of NumPy seed 5000, which the
-    test reproduces; the fit reports converged False after its 300 steps, which
-    the test does not depend on. Q = 11.299257, which the test recomputes from
-    the fit's standardised residuals as n(n + 2) Σ_k r²_k / (n − k), with r_k the
-    autocorrelations of the centred squares, and requires to agree to 1e-10;
-    they agree to 2.2e-16, where the Box-Pierce form n Σ_k r²_k gives 11.0806
-    and the autocorrelations of the squares without centring give 464.50.
-    χ²_10 gives the p-value 0.334683. Today the bundle has dof 6 and p-value
-    0.079556, that of χ²_6. Relative tolerance 1e-10.
+    ``ARMA(p=2, q=2)`` with ``maxiter=300`` on 400 iid standard normals of NumPy
+    seed 5000, which the test reproduces. The 300 steps of the audit's case leave
+    the fit with converged False, which the test does not depend on, so the test
+    silences the library's ``ConvergenceWarning`` around the fit. Q = 11.299257,
+    which the test recomputes from the fit's standardised residuals as
+    n(n + 2) Σ_k r²_k / (n − k), with r_k the autocorrelations of the centred
+    squares, and requires to agree to 1e-10; they agree to 2.2e-16, where the
+    Box-Pierce form n Σ_k r²_k gives 11.0806 and the autocorrelations of the squares
+    without centring give 464.50. χ²_10 gives the p-value 0.334683. Today the bundle
+    has dof 6 and p-value 0.079556, that of χ²_6. Relative tolerance 1e-10.
     """
     y = jnp.asarray(np.random.default_rng(5000).standard_normal(400))
-    fitted = jax.block_until_ready(
-        ARMA(p=2, q=2, residual_dist=normal).fit(y, maxiter=300)
-    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ConvergenceWarning)
+        fitted = jax.block_until_ready(
+            ARMA(p=2, q=2, residual_dist=normal).fit(y, maxiter=300)
+        )
+        jax.effects_barrier()
     bundle = fitted.residual_diagnostics_["ljung_box_sq"]
     squares = np.asarray(fitted.standardised_residuals(y)) ** 2
     centred = squares - np.mean(squares)
@@ -6281,11 +6292,11 @@ def test_d_4b_7_save_load_convergence_fields(model, tmp_path):
     ``ArmaGarch((1, 0), GARCH, (1, 1))``, fitted with ``maxiter=3`` to the
     series of the status audit of December 2026 for this defect
     (:func:`_variance_probe_series` with ω = 0.05, α = 0.08, β = 0.87, whose
-    seed the test reproduces). Three steps leave the GARCH and
-    joint fits with converged False, the value the audit saw lost, and the ARMA
-    fit converges in them (gradient norm 2.0e-6). Today every field of every
-    case is None after loading. The file is written to pytest's temporary
-    directory.
+    seed the test reproduces). Three steps, too few by design, leave the GARCH and
+    joint fits with converged False, the value the audit saw lost, so the test
+    silences the library's ``ConvergenceWarning`` around the fit; the ARMA fit
+    converges in them (gradient norm 2.0e-6). Today every field of every case is
+    None after loading. The file is written to pytest's temporary directory.
     """
     y = jnp.asarray(_variance_probe_series((0.05, 0.08, 0.87)))
     models = {
@@ -6293,7 +6304,10 @@ def test_d_4b_7_save_load_convergence_fields(model, tmp_path):
         "GARCH": lambda: GARCH(p=1, q=1, residual_dist=normal),
         "ArmaGarch": lambda: ArmaGarch((1, 0), GARCH, (1, 1), residual_dist=normal),
     }
-    fitted = jax.block_until_ready(models[model]().fit(y, maxiter=3))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ConvergenceWarning)
+        fitted = jax.block_until_ready(models[model]().fit(y, maxiter=3))
+        jax.effects_barrier()
     original = {name: getattr(fitted, name) for name in _CONVERGENCE_FIELDS}
     _require(
         all(value is not None for value in original.values()),
@@ -6363,9 +6377,11 @@ def test_d_4b_8_residual_shape_feasible(model):
     first two fits end inside the set (ν 4.70 and 4.69). The joint model's
     default start, its two-stage fit, lies near ν = 4 (ν 4.04 to 4.09 on y and
     on three of four copies, and outside the set on the fourth), and from
-    there the path can stay inside the set for hundreds of steps: with 1,000
-    steps it leaves the set at step 937 on y and not at all on one copy, which
-    is why the joint case starts from the closed-form point.
+    there the path can stay inside the set for hundreds of steps: with 1,000 steps
+    it leaves the set at step 937 on y and not at all on one copy, which is why the
+    joint case starts from the closed-form point. Each fit follows the path of the
+    defect itself and ends with converged False, so the test silences the library's
+    ``ConvergenceWarning`` around it.
     """
     z = np.random.default_rng(5).standard_t(2.2, 3000)
     cases = {
@@ -6378,7 +6394,10 @@ def test_d_4b_8_residual_shape_feasible(model):
     }
     unfitted, data = cases[model]
     y = jnp.asarray(data)
-    fitted = jax.block_until_ready(unfitted.fit(y, init="analytical", maxiter=1000))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ConvergenceWarning)
+        fitted = jax.block_until_ready(unfitted.fit(y, init="analytical", maxiter=1000))
+        jax.effects_barrier()
     shape = fitted.params["residual"]
     nu = float(np.asarray(shape["nu"]))
     gamma_hat = float(np.asarray(shape["gamma"]))
