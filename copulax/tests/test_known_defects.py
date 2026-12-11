@@ -2867,6 +2867,21 @@ def _skewed_t_copula_sample(
     return np.column_stack(ranks) / (size + 1.0)
 
 
+#: Snippet of D-4a-6a: the default skewed-t copula fit of the test's sample, drawn by
+#: :func:`_skewed_t_copula_sample`, with the fitted correlation in ``result``.
+_SKEWED_T_COPULA_FIT_SNIPPET = """\
+import jax.numpy as jnp
+import numpy as np
+
+from copulax.copulas import skewed_t_copula
+from copulax.tests.test_known_defects import _skewed_t_copula_sample
+
+u = _skewed_t_copula_sample(6.0, [0.7, -0.4], 0.5, 1500, 2026)
+fitted = skewed_t_copula.fit_copula(jnp.asarray(u))["copula"]
+result = {"rho": float(np.asarray(fitted["sigma"])[0, 1])}
+"""
+
+
 @known_defect("D-4a-6a")
 @pytest.mark.heavy
 @pytest.mark.slow
@@ -2890,14 +2905,23 @@ def test_d_4a_6a_skewed_t_copula_correlation():
     estimate is a statistic of one fixed sample and does not change from run to
     run; its standard error at this size is about 0.035 (0.06 to 0.08 at 400
     draws). The sample has 1,500 draws because the default fit's memory grows by
-    about 1.4 GB for every 400: it holds about 6.2 GB at this size and would need
-    about 7.9 GB at 2,000.
+    about 1.4 GB for every 400 draws: run to its end at this size, the fit takes 20
+    minutes and peaks at 6.2 GB, and by that growth it would need about 7.9 GB at
+    2,000. The test does not pay that. ``fit_copula`` returns about 6 s after it is
+    called, before its optimisation of ν and γ has finished, and P, set before that
+    optimisation starts, can be read at once. In the test process the optimisation
+    would then go on behind the tests that follow, since dropping the result does
+    not stop it, so the fit runs in an interpreter of its own
+    (``_SKEWED_T_COPULA_FIT_SNIPPET`` through ``run_isolated``), which ends once
+    ρ has been read, after about 7 s and at about 4 GB. Its time limit of one hour is
+    for a fit that estimates P: such a fit has to finish before P can be read, and
+    today's fit, run to its end, takes 20 minutes.
     """
     truth = 0.5
-    u = _skewed_t_copula_sample(6.0, [0.7, -0.4], truth, 1500, 2026)
-    fitted = skewed_t_copula.fit_copula(jnp.asarray(u))["copula"]
-    rho = float(np.asarray(fitted["sigma"])[0, 1])
+    result = run_isolated(_SKEWED_T_COPULA_FIT_SNIPPET, x64=True, timeout=3600.0)
+    rho = float(result["rho"])
     _require_finite(truth, "the generating ρ")
+    _require_finite(rho, "the fitted ρ")
     assert abs(rho - truth) <= 0.14, (
         f"default skewed-t copula fit: ρ {rho:.4f}, {rho - truth:+.4f} from the "
         f"generating ρ {truth}"
