@@ -6253,7 +6253,7 @@ def test_d_4b_8_residual_shape_feasible(model):
     least 249, 246 and 245 steps ends outside it. With the default 200 steps the
     first two fits end inside the set (ν 4.70 and 4.69). The joint model's
     default start, its two-stage fit, lies near ν = 4 (ν 4.04 to 4.09 on y and
-    on three of the four copies, and outside the set on the fourth), and from
+    on three of four copies, and outside the set on the fourth), and from
     there the path can stay inside the set for hundreds of steps: with 1,000
     steps it leaves the set at step 937 on y and not at all on one copy, which
     is why the joint case starts from the closed-form point.
