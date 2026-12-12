@@ -723,6 +723,12 @@ KNOWN_DEFECTS: dict[str, str] = {
         "such a q gives NaN, so at q = −0.1 they return −0.0953, 0, 0 and −inf, and at "
         "q = 1.1 gamma, ig and gen_normal return +inf."
     ),
+    "N-64": (
+        "`asym_gen_normal.logpdf` and `cdf` at κ = 0, where the law is normal: Every "
+        "derivative in ζ, α and κ is NaN, so at x = (−1.5, 0.3, 2.0) with ζ = 0 and "
+        "α = 1 the gradient of the summed log-density is NaN where it is "
+        "(0.8, 3.34, −1.526)."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -808,7 +814,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 152
+REGISTER_ROWS = 153
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -11251,4 +11257,67 @@ def test_n_63_closed_form_ppf_domain(dist, params):
     _require_finite(values[1:4], f"{dist.name}.ppf at q = 0.25, 0.5 and 0.75")
     assert np.isnan(values[0]) and np.isnan(values[4]), (
         f"{dist.name}.ppf at q = −0.1 and 1.1: {values[0]!r} and {values[4]!r}"
+    )
+
+
+@known_defect("N-64")
+@pytest.mark.parametrize("function", ["logpdf", "cdf"])
+def test_n_64_asym_gen_normal_kappa_zero_gradient(function):
+    """The derivatives of the asymmetric generalised normal's functions at κ = 0.
+
+    N-64: ``asym_gen_normal.logpdf`` and ``cdf`` compute
+    y = −log(1 − κz)/κ, z = (x − ζ)/α, as ``jnp.where(kappa == 0, z, …)``
+    (``asym_gen_normal.py:129-133`` and ``:147``). At κ = 0 the second branch is
+    −log1p(0)/0, NaN; ``jnp.where`` discards it for the value, but reverse-mode
+    differentiation carries its NaN derivative into the sum, so every derivative is
+    NaN at the point where the law is the normal law. Correct: the derivatives of the
+    function, which is smooth in κ there. In ζ and α they are the normal law's; in κ
+    they follow from y = z + κz²/2 + O(κ²) and, since α − κ(x − ζ) = α·exp(−κy),
+    log f = log φ(y) − log α + κy: at ζ = 0, α = 1 and κ = 0 the log-density's
+    derivatives are z, z² − 1 and z − z³/2, and the distribution function Φ(y) has
+    −φ(z), −zφ(z) and φ(z)z²/2. Summed over x = (−1.5, 0.3, 2.0): (0.8, 3.34,
+    −1.526) and (−0.564896, −0.0281219, 0.270852).
+
+    Guard: a central difference in κ (steps ±1e-5) of the two functions written in
+    NumPy agrees with the κ-derivative within relative 1e-7 (measured 5.9e-10 and
+    6.4e-11). Today all six derivatives are NaN at κ = 0, and at κ = ±1e-8 the
+    library's gradients agree with these values to 1e-7. Tolerance: relative 1e-8
+    with ``atol=0.0``, for closed forms against differentiation. Not asserted:
+    ``rvs``, whose transform has the same ``jnp.where`` (``:160-164``).
+    """
+    xs = np.array([-1.5, 0.3, 2.0])
+    density = scipy.stats.norm.pdf(xs)
+    if function == "logpdf":
+        expected = np.array([np.sum(xs), np.sum(xs**2 - 1.0), np.sum(xs - xs**3 / 2.0)])
+    else:
+        expected = np.array(
+            [-np.sum(density), -np.sum(xs * density), np.sum(density * xs**2 / 2.0)]
+        )
+
+    def outside(kappa: float) -> float:
+        y = -np.log1p(-kappa * xs) / kappa
+        if function == "logpdf":
+            return float(np.sum(scipy.stats.norm.logpdf(y) - np.log1p(-kappa * xs)))
+        return float(np.sum(scipy.stats.norm.cdf(y)))
+
+    step = 1e-5
+    difference = (outside(step) - outside(-step)) / (2.0 * step)
+    _require(
+        abs(difference / expected[2] - 1.0) <= 1e-7,
+        f"the central difference {difference!r} against the κ-derivative "
+        f"{expected[2]!r}",
+    )
+
+    def summed(theta: jax.Array) -> jax.Array:
+        params = {"zeta": theta[0], "alpha": theta[1], "kappa": theta[2]}
+        values = getattr(asym_gen_normal, function)(jnp.asarray(xs), params=params)
+        return jnp.sum(values)
+
+    observed = np.asarray(jax.grad(summed)(jnp.array([0.0, 1.0, 0.0])), dtype=float)
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-8,
+        atol=0.0,
+        err_msg=f"the gradient in (ζ, α, κ) of the summed {function} at κ = 0",
     )
