@@ -3401,6 +3401,10 @@ def test_d_4a_6a_skewed_t_copula_correlation():
     sin(πτ/2) and never estimates it, and under skewness that inversion is
     biased: at ν = 6, γ = (0.7, −0.4) and ρ = 0.5 the copula's Kendall's τ is
     about 0.198, which inverts to 0.306 (a NumPy simulation of 400,000 draws). The
+    GH copula's default fit takes P by the same code (``GHCopula._fit_copula_fc_mle``,
+    ``_mv_copulas.py:1336-1352``, through the shared ``_optimize_copula_params`` at
+    ``:966``, which returns the stage-one matrix unchanged) and is not asserted
+    here. The
     correct behaviour is a consistent estimate of P: the fitted ρ is within 0.14 of
     the ρ the sample is drawn from, four times the estimate's standard error at
     this size; that ρ is 0.5. The sample is 1,500 draws of
