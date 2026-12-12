@@ -711,6 +711,12 @@ KNOWN_DEFECTS: dict[str, str] = {
         "2.2e-5), and 0 at x = 1e-8 in float32 where the value is 1e-8, so that "
         "logcdf is −inf there."
     ),
+    "N-62": (
+        "`gen_normal.stats()` in float32 at small β: The gamma functions in its "
+        "variance and kurtosis overflow, so the kurtosis is +inf at β = 0.14 and NaN "
+        "at β = 0.1, the fit's lower bound, where it is 44,204.5 and 2.8235e6, and the "
+        "variance is +inf at β = 0.08 where it is 1.648e34."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -796,7 +802,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 150
+REGISTER_ROWS = 151
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -11139,4 +11145,63 @@ def test_n_61_exponential_cdf_near_zero(x, rtol):
         rtol=rtol,
         atol=0.0,
         err_msg=f"exponential.cdf at x = {x} with λ = 1 ({point.dtype})",
+    )
+
+
+@known_defect("N-62")
+@pytest.mark.float32
+@pytest.mark.parametrize(
+    "name, beta",
+    [
+        pytest.param("kurtosis", 0.14, id="kurtosis-beta-0.14"),
+        pytest.param("kurtosis", 0.1, id="kurtosis-beta-0.1"),
+        pytest.param("variance", 0.08, id="variance-beta-0.08"),
+    ],
+)
+def test_n_62_gen_normal_stats_float32(name, beta):
+    """The variance and kurtosis of the generalised normal law in float32.
+
+    N-62: ``gen_normal.stats`` forms the variance α²Γ(3/β)/Γ(1/β) and the excess
+    kurtosis Γ(5/β)Γ(1/β)/Γ(3/β)² − 3 from the gamma functions themselves
+    (``gen_normal.py:201-207``). In float32 Γ overflows above an argument of about
+    35, so for small β the ratios become inf/inf or inf. The density is proportional
+    to exp(−|x/α|^β), so every moment exists (E|X|^k = α^k·Γ((k + 1)/β)/Γ(1/β)), and
+    at the three cases here the values lie inside the float32 range. Correct: the
+    variance and kurtosis of the law, from SciPy's ``scipy.stats.gennorm`` in
+    float64 at α = 1, which a guard ties to the closed forms computed with
+    ``scipy.special.gammaln`` (relative 1e-10).
+
+    Today, in float32: the kurtosis is +inf at β = 0.14 where it is 44,204.517, the
+    value the library returns for a moment that does not exist (the inverse gamma's
+    mean and variance, ``ig.py:141-147``); NaN at β = 0.1, the lower bound of β in
+    the fits (``gen_normal.py:306-311``), where it is 2,823,513.05; and the variance
+    is +inf at β = 0.08 where it is 1.6480e34. In float64 all three agree with SciPy
+    to 1e-13. Tolerance: relative 1e-3 with ``atol=0.0``; a float32 computation by
+    differences of ``gammaln`` near 150 carries a relative error near 1e-5.
+    """
+    params = {"mu": 0.0, "alpha": 1.0, "beta": beta}
+    reference = float(scipy.stats.gennorm(beta).stats(moments=name[0]))
+    log_gamma = scipy.special.gammaln
+    if name == "kurtosis":
+        closed = (
+            np.exp(
+                log_gamma(5.0 / beta)
+                + log_gamma(1.0 / beta)
+                - 2.0 * log_gamma(3.0 / beta)
+            )
+            - 3.0
+        )
+    else:
+        closed = np.exp(log_gamma(3.0 / beta) - log_gamma(1.0 / beta))
+    _require(
+        np.isfinite(reference) and abs(closed / reference - 1.0) <= 1e-10,
+        f"SciPy's {name} {reference!r} against the closed form {closed!r}",
+    )
+    observed = float(gen_normal.stats(params=params)[name])
+    np.testing.assert_allclose(
+        observed,
+        reference,
+        rtol=1e-3,
+        atol=0.0,
+        err_msg=f"gen_normal.stats()['{name}'] at β = {beta} in float32",
     )
