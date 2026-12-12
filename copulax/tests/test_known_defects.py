@@ -522,7 +522,9 @@ KNOWN_DEFECTS: dict[str, str] = {
     "N-24": (
         '`fit(init="sample")` of GJR_GARCH, GARCH_M and ArmaGarch with GARCH (cause as '
         "D-4a-22): Reports converged while short of the default fit, by 43 to 74 "
-        "log-likelihood units (GJR_GARCH, GARCH_M) and by 0.9 (ArmaGarch)."
+        "log-likelihood units (GJR_GARCH, GARCH_M) and by 0.9 and 44.7 (ArmaGarch, "
+        "with gradients of about half the criterion); the test holds GJR_GARCH and "
+        "GARCH_M."
     ),
     "N-25": (
         '`loglikelihood(y, init="zero")` of EGARCH and of ArmaGarch with EGARCH: '
@@ -8377,8 +8379,7 @@ def _nested_garch11(model: str, omega: float, alpha: float, beta: float) -> obje
     Parameters
     ----------
     model : str
-        ``"GJR_GARCH"`` (γ = 0), ``"GARCH_M"`` (μ = 0 and λ = 0) or ``"ArmaGarch"``
-        (an ARMA(1, 1) mean with φ = θ = 0 and μ = 0).
+        ``"GJR_GARCH"`` (γ = 0) or ``"GARCH_M"`` (μ = 0 and λ = 0).
     omega, alpha, beta : float
         The GARCH(1, 1) coefficients.
 
@@ -8398,27 +8399,15 @@ def _nested_garch11(model: str, omega: float, alpha: float, beta: float) -> obje
             beta=[beta],
             residual_params={},
         )
-    if model == "GARCH_M":
-        return GARCH_M(
-            p=1,
-            q=1,
-            residual_dist=normal,
-            mu=0.0,
-            lambda_m=0.0,
-            omega=omega,
-            alpha=[alpha],
-            beta=[beta],
-            residual_params={},
-        )
-    return ArmaGarch(
-        (1, 1),
-        GARCH,
-        (1, 1),
+    return GARCH_M(
+        p=1,
+        q=1,
         residual_dist=normal,
-        phi=[0.0],
-        theta=[0.0],
         mu=0.0,
-        var_params={"omega": omega, "alpha": [alpha], "beta": [beta]},
+        lambda_m=0.0,
+        omega=omega,
+        alpha=[alpha],
+        beta=[beta],
         residual_params={},
     )
 
@@ -8432,11 +8421,10 @@ def _nested_garch11(model: str, omega: float, alpha: float, beta: float) -> obje
         ("GJR_GARCH", 7),
         ("GARCH_M", 6),
         ("GARCH_M", 7),
-        ("ArmaGarch", 7),
     ],
 )
 def test_n_24_sample_init_converged(model, seed):
-    """Three more models fitted from the sample start.
+    """Two more models fitted from the sample start.
 
     N-24: ``fit(init="sample")`` of GJR_GARCH, GARCH_M and ArmaGarch with a GARCH
     variance reports converged True short of the maximum, as ``GARCH.fit`` does in
@@ -8444,16 +8432,24 @@ def test_n_24_sample_init_converged(model, seed):
     reached the maximum, so the correct behaviour is not converged True with a
     log-likelihood more than 0.1 below the reference, the larger of the default
     fit's log-likelihood and that of the point below. The sample start sets
-    α = β = 0, which the constraint map clips to a persistence of 1e-6, and the
-    convergence test is the largest gradient entry in the unconstrained coordinates
-    below 1e-3; the status audit of December 2026 recorded the same on its own series
-    of 500 values (GJR_GARCH 6.920, GARCH_M 6.047 and ArmaGarch 4.111 below the
-    default fit, each converged True). The series are those of D-4a-22
-    (:func:`_garch11_path`, NumPy seeds 6 and 7, 2,000 values); today, from the sample
-    start, GJR_GARCH ends 43.46 and 74.12 below its default fit and GARCH_M 43.12 and
-    72.91 below, each converged True, and ArmaGarch on seed 7 ends 0.905 below
-    (gradient 4.8e-4), converged True. ArmaGarch on seed 6 reports converged False and
-    is not a case.
+    α = β = 0, which the constraint map clips to a persistence of 1e-6. A fit reports
+    converged when ``grad_norm``, the largest absolute entry of the gradient of the
+    mean negative log-likelihood in the unconstrained coordinates at the returned
+    point, is below 1e-3 and no non-finite gradient was met; a case is kept only where
+    that number is at most a tenth of the criterion, so that the same fit cannot end
+    above the criterion on another machine. The status audit of December 2026
+    recorded the same on its own series of 500 values (GJR_GARCH 6.920, GARCH_M 6.047
+    and ArmaGarch 4.111 below the default fit, each converged True). The series are
+    those of D-4a-22 (:func:`_garch11_path`, NumPy seeds 6 and 7, 2,000 values);
+    today, from the sample start, each converged True, GJR_GARCH ends 43.46 and 74.12
+    below the reference with ``grad_norm`` 1.2e-5 and 2.1e-5, and GARCH_M 43.12 and
+    72.91 below with 7.7e-6 and 6.8e-5. The test holds these two models. ArmaGarch is
+    not a case, because none of these series gives it one that clears the criterion
+    by that margin: on seed 6 it reports converged False (``grad_norm`` 1.2e-3); on
+    seed 7 it ends 0.905 below, converged True with ``grad_norm`` 4.8e-4, half the
+    criterion; and of NumPy seeds 0 to 20 none gives converged True, a shortfall above
+    0.1 and ``grad_norm`` at most 1e-4 (seed 14 ends 44.70 below its default fit,
+    converged True, with ``grad_norm`` 4.0e-4).
 
     The reference is tied to a maximum computed without the library, through the
     point where each model is a GARCH(1, 1): the library's default GARCH fit, whose
@@ -8487,7 +8483,6 @@ def test_n_24_sample_init_converged(model, seed):
     make = {
         "GJR_GARCH": lambda: GJR_GARCH(p=1, q=1, residual_dist=normal),
         "GARCH_M": lambda: GARCH_M(p=1, q=1, residual_dist=normal),
-        "ArmaGarch": lambda: ArmaGarch((1, 1), GARCH, (1, 1), residual_dist=normal),
     }[model]
     default = jax.block_until_ready(make().fit(y))
     at_default = float(default.loglikelihood(y))
