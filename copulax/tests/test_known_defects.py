@@ -8353,6 +8353,238 @@ def test_n_23_version_unpacked_source_archive(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+def _nested_garch11(model: str, omega: float, alpha: float, beta: float) -> object:
+    """Build one of the models of N-24 at the point where it is a GARCH(1, 1).
+
+    Parameters
+    ----------
+    model : str
+        ``"GJR_GARCH"`` (γ = 0), ``"GARCH_M"`` (μ = 0 and λ = 0) or ``"ArmaGarch"``
+        (an ARMA(1, 1) mean with φ = θ = 0 and μ = 0).
+    omega, alpha, beta : float
+        The GARCH(1, 1) coefficients.
+
+    Returns
+    -------
+    object
+        The model, built from its parameters, with normal innovations.
+    """
+    if model == "GJR_GARCH":
+        return GJR_GARCH(
+            p=1,
+            q=1,
+            residual_dist=normal,
+            omega=omega,
+            alpha=[alpha],
+            gamma=[0.0],
+            beta=[beta],
+            residual_params={},
+        )
+    if model == "GARCH_M":
+        return GARCH_M(
+            p=1,
+            q=1,
+            residual_dist=normal,
+            mu=0.0,
+            lambda_m=0.0,
+            omega=omega,
+            alpha=[alpha],
+            beta=[beta],
+            residual_params={},
+        )
+    return ArmaGarch(
+        (1, 1),
+        GARCH,
+        (1, 1),
+        residual_dist=normal,
+        phi=[0.0],
+        theta=[0.0],
+        mu=0.0,
+        var_params={"omega": omega, "alpha": [alpha], "beta": [beta]},
+        residual_params={},
+    )
+
+
+@known_defect("N-24")
+@pytest.mark.heavy
+@pytest.mark.parametrize(
+    "model, seed",
+    [
+        ("GJR_GARCH", 6),
+        ("GJR_GARCH", 7),
+        ("GARCH_M", 6),
+        ("GARCH_M", 7),
+        ("ArmaGarch", 7),
+    ],
+)
+def test_n_24_sample_init_converged(model, seed):
+    """Three more models fitted from the sample start.
+
+    N-24: ``fit(init="sample")`` of GJR_GARCH, GARCH_M and ArmaGarch with a GARCH
+    variance reports converged True short of the maximum, as ``GARCH.fit`` does in
+    row D-4a-22, whose criterion this test takes: a fit that reports converged has
+    reached the maximum, so the correct behaviour is not converged True with a
+    log-likelihood more than 0.1 below the reference, the larger of the default
+    fit's log-likelihood and that of the point below. The sample start sets
+    α = β = 0, which the constraint map clips to a persistence of 1e-6, and the
+    convergence test is the largest gradient entry in the unconstrained coordinates
+    below 1e-3; the status audit of December 2026 recorded the same on its own series
+    of 500 values (GJR_GARCH 6.920, GARCH_M 6.047 and ArmaGarch 4.111 below the
+    default fit, each converged True). The series are those of D-4a-22
+    (:func:`_garch11_path`, NumPy seeds 6 and 7, 2,000 values); today, from the sample
+    start, GJR_GARCH ends 43.46 and 74.12 below its default fit and GARCH_M 43.12 and
+    72.91 below, each converged True, and ArmaGarch on seed 7 ends 0.905 below
+    (gradient 4.8e-4), converged True. ArmaGarch on seed 6 reports converged False and
+    is not a case.
+
+    The reference is tied to a maximum computed without the library, through the
+    point where each model is a GARCH(1, 1): the library's default GARCH fit, whose
+    parameters are within 0.01 of the maximum of :func:`_garch11_loglik`
+    (:func:`_garch11_maximum`) in that function's own terms, as in D-4a-22; the model's
+    log-likelihood at that point equals that of the GARCH fit to 1e-9 relative. Both
+    the default fit and that point are members of the model's family, so the larger
+    of their log-likelihoods is a lower bound for its maximum (the default GJR_GARCH
+    fit on seed 6 is 1.0e-5 below the point; the other default fits are above it).
+    """
+    eps = _garch11_path(np.random.default_rng(seed).standard_normal(_GARCH_SIZE))
+    y = jnp.asarray(eps)
+    garch = jax.block_until_ready(GARCH(p=1, q=1, residual_dist=normal).fit(y))
+    point = [
+        float(np.ravel(np.asarray(value))[0])
+        for value in (garch.omega, garch.alpha, garch.beta)
+    ]
+    shortfall = _garch11_maximum(eps, mean=False) - _garch11_loglik(
+        np.array([0.0, *point]), eps
+    )
+    _require(
+        bool(np.isfinite(shortfall)) and shortfall <= 0.01,
+        f"the default GARCH fit is {shortfall:.3g} below SciPy's maximum",
+    )
+    nested = float(_nested_garch11(model, *point).loglikelihood(y))
+    at_garch = float(garch.loglikelihood(y))
+    _require(
+        np.isfinite(nested) and abs(nested / at_garch - 1.0) < 1e-9,
+        f"{model} at the GARCH(1, 1) point: {nested!r} against GARCH's {at_garch!r}",
+    )
+    make = {
+        "GJR_GARCH": lambda: GJR_GARCH(p=1, q=1, residual_dist=normal),
+        "GARCH_M": lambda: GARCH_M(p=1, q=1, residual_dist=normal),
+        "ArmaGarch": lambda: ArmaGarch((1, 1), GARCH, (1, 1), residual_dist=normal),
+    }[model]
+    default = jax.block_until_ready(make().fit(y))
+    at_default = float(default.loglikelihood(y))
+    _require_finite(at_default, f"the default {model} fit's log-likelihood")
+    reference = max(at_default, nested)
+    sample = jax.block_until_ready(make().fit(y, init="sample"))
+    converged = bool(np.asarray(sample.converged))
+    observed = float(sample.loglikelihood(y))
+    # Written so that a non-finite log-likelihood with converged True fails.
+    assert not converged or observed >= reference - 0.1, (
+        f"{model} fit from the sample start, seed {seed}: converged True (gradient "
+        f"{float(np.asarray(sample.grad_norm)):.2e}) with log-likelihood "
+        f"{observed:.6f}, {reference - observed:.3f} below the reference "
+        f"{reference:.6f} (default fit {at_default:.6f})"
+    )
+
+
+@known_defect("N-25")
+@pytest.mark.parametrize("model", ["EGARCH", "ArmaGarch"])
+def test_n_25_egarch_zero_start(model):
+    """The EGARCH log-likelihood from the zero pre-sample start.
+
+    N-25: ``loglikelihood(y, init="zero")`` of EGARCH, and of ArmaGarch with an
+    EGARCH variance, fills the pre-sample variance with 0, floors it at 1e-12 and
+    starts the log-variance recursion at log(1e-12) = −27.6. On ordinary data the
+    first standardised residual is then of order 1e5 and the next log-variance of
+    order 1e5 too, so σ² overflows and the log-likelihood is −inf, which is not the
+    value of the recursion the library runs: rolled in NumPy from the same start, with
+    the density written in log σ² so that nothing overflows, it is finite. The data
+    are 500 standard normal values (NumPy's generator seeded 2026), the model
+    EGARCH(1, 1) with ω = −0.02, α = −0.10 (sign), γ = 0.20 (size), β = 0.95 and
+    normal innovations, built from its parameters (an ARMA(0, 0) mean with μ = 0 for
+    the joint model). On these data the first standardised residual is −4.3e5 and the
+    next log-variance 1.3e5.
+
+    What "zero" should mean for a recursion in log σ² is not yet decided, and the test
+    accepts each defensible outcome: NaN or a ``ValueError`` (a variance of 0 has no
+    logarithm); the log-likelihood of the recursion started at the floor,
+    log σ²₀ = log(1e-12) and z₀ = 0, −94546568814.6; or the log-likelihood with the
+    recursion's own state at zero, log σ²₀ = 0 and z₀ = 0, −752.739011785. The last two
+    come from a NumPy roll of the documented recursion (relative tolerance 1e-10),
+    which is tied first to the library at the ``"sample"`` start (log σ²₀ = log of the
+    sample variance, z₀ = 0), where the two agree to 4e-16 relative.
+    """
+    omega, alpha, size, beta = -0.02, -0.10, 0.20, 0.95
+    y = np.random.default_rng(2026).standard_normal(500)
+
+    def roll(log_variance: float) -> float:
+        total, z = 0.0, 0.0
+        for value in y:
+            log_variance = (
+                omega
+                + alpha * z
+                + size * (abs(z) - np.sqrt(2.0 / np.pi))
+                + beta * log_variance
+            )
+            total -= 0.5 * (np.log(2.0 * np.pi) + log_variance)
+            total -= 0.5 * value**2 * np.exp(-log_variance)
+            z = value * np.exp(-0.5 * log_variance)
+        return float(total)
+
+    if model == "EGARCH":
+        built = EGARCH(
+            p=1,
+            q=1,
+            residual_dist=normal,
+            omega=omega,
+            alpha=[alpha],
+            gamma=[size],
+            beta=[beta],
+            residual_params={},
+        )
+    else:
+        built = ArmaGarch(
+            (0, 0),
+            EGARCH,
+            (1, 1),
+            residual_dist=normal,
+            phi=[],
+            theta=[],
+            mu=0.0,
+            var_params={
+                "omega": omega,
+                "alpha": [alpha],
+                "gamma": [size],
+                "beta": [beta],
+            },
+            residual_params={},
+        )
+    control = float(built.loglikelihood(jnp.asarray(y), init="sample"))
+    reference = roll(float(np.log(np.var(y))))
+    _require(
+        np.isfinite(control) and abs(control / reference - 1.0) < 1e-12,
+        f"{model} at the sample start: {control!r} against the NumPy roll's "
+        f"{reference!r}",
+    )
+    expected = {"the floor": roll(float(np.log(1e-12))), "zero": roll(0.0)}
+    _require_finite(np.array(list(expected.values())), "the NumPy rolls")
+    returned: dict[str, object] = {}
+
+    def library_call() -> None:
+        returned["value"] = built.loglikelihood(jnp.asarray(y), init="zero")
+
+    if raised(library_call, ValueError):
+        return
+    observed = float(returned["value"])
+    assert np.isnan(observed) or any(
+        abs(observed / value - 1.0) <= 1e-10 for value in expected.values()
+    ), (
+        f'{model}.loglikelihood(y, init="zero"): {observed!r}, neither NaN nor the '
+        f"value of the recursion started at log σ² = log(1e-12) or at log σ² = 0, "
+        f"{expected}"
+    )
+
+
 @known_defect("N-26")
 @pytest.mark.float32
 @pytest.mark.parametrize("under_jit", [False, True], ids=["eager", "jit"])
@@ -8395,6 +8627,417 @@ def test_n_26_brent_root_derivative_float32(under_jit):
         f"d/dc of the root of v * v - c at c = 2 through brent in float32 "
         f"({'jitted' if under_jit else 'eager'}): {derivative!r}, where it is "
         f"{expected:.8f}"
+    )
+
+
+def _gen_normal_sample() -> np.ndarray:
+    """Return the sample of N-27 and N-28: 500 normal draws, mean 2.9, sd 2.4.
+
+    Returns
+    -------
+    numpy.ndarray
+        The draws of NumPy's generator seeded 136.
+    """
+    return np.random.default_rng(136).normal(2.9, 2.4, 500)
+
+
+@known_defect("N-27")
+@pytest.mark.heavy
+def test_n_27_gen_normal_fit_maximum():
+    """The default fit of the generalised normal law against the maximum.
+
+    N-27: ``GenNormal._fit_mle`` is one pass of an alternating scheme, and its
+    docstring says so ("single pass"): μ₀ is the sample median (the docstring says
+    the mean; ``_sample_moments`` returns the median), β solves its score equation at
+    μ₀, μ solves its own at that β, and α follows in closed form. Repeated until it
+    stops moving, the scheme reaches the maximum of the likelihood; once, it does
+    not, by an amount that depends on the sample. The correct fit is the maximum
+    likelihood estimate, which the method's name promises: its log-likelihood within
+    0.01 of the maximum. The maximum is found without the library, by Nelder-Mead
+    (SciPy, ``xatol`` and ``fatol`` 1e-10) on ``scipy.stats.gennorm`` (density
+    β/(2αΓ(1/β))·exp(−(|x − μ|/α)^β), the library's parametrisation, tied first),
+    started at the nested normal law (β = 2, α = σ̂√2, at its closed-form maximum)
+    and at the fit, and must be at least the normal's.
+
+    The sample: 500 draws of N(2.9, 2.4²) from NumPy's generator seeded 136
+    (:func:`_gen_normal_sample`). Today the fit is μ 2.884094, α 3.286729,
+    β 1.887537, 0.127525 below the maximum. On 200 such samples (seeds 0 to 199) the
+    median shortfall is 5.4e-4 and the largest 0.128, this one; the status audit of
+    December 2026 recorded 0.232 on its own normal sample of 500, 0.042 below the
+    nested normal's maximum. Tolerance 0.01: the scheme run to convergence ends at
+    the maximum to rounding (15 passes on the audit's sample), and today's fit is 13
+    times further away.
+    """
+    x = _gen_normal_sample()
+    fitted = gen_normal.fit(jnp.asarray(x)).params
+    estimate = [float(fitted[k]) for k in ("mu", "alpha", "beta")]
+    library = np.asarray(
+        gen_normal.logpdf(jnp.asarray(x), params=fitted), dtype=float
+    ).ravel()
+    outside = scipy.stats.gennorm.logpdf(
+        x, estimate[2], loc=estimate[0], scale=estimate[1]
+    )
+    _require(
+        bool(np.allclose(library, outside, rtol=1e-12, atol=0.0)),
+        "the library's log-density against scipy.stats.gennorm at the fit",
+    )
+
+    def loglik(p: np.ndarray) -> float:
+        if p[1] <= 0.0 or p[2] <= 0.0:
+            return -np.inf
+        return float(np.sum(scipy.stats.gennorm.logpdf(x, p[2], loc=p[0], scale=p[1])))
+
+    nested = [float(np.mean(x)), float(np.std(x)) * np.sqrt(2.0), 2.0]
+    maximum = -np.inf
+    for start in (nested, estimate):
+        result = scipy.optimize.minimize(
+            lambda p: -loglik(p),
+            x0=start,
+            method="Nelder-Mead",
+            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
+        )
+        _require(bool(result.success), f"the outside maximisation: {result.message}")
+        maximum = max(maximum, -float(result.fun))
+    _require(
+        maximum >= loglik(np.asarray(nested)),
+        f"the outside maximum {maximum!r} is below the nested normal's",
+    )
+    observed = loglik(np.asarray(estimate))
+    assert observed >= maximum - 0.01, (
+        f"gen_normal.fit: {estimate}, log-likelihood {observed!r}, "
+        f"{observed - maximum:+.6f} from the maximum {maximum!r}"
+    )
+
+
+@known_defect("N-28")
+@pytest.mark.heavy
+@pytest.mark.parametrize("moment", ["mean", "variance", "excess kurtosis"])
+def test_n_28_gen_normal_method_of_moments(moment):
+    """The moments of the generalised normal law fitted by ``method="mom"``.
+
+    N-28: ``gen_normal.fit`` documents ``method="mom"`` as a "closed-form method of
+    moments", and ``_fit_mom`` returns the sample median as μ, β from the score
+    equation of the likelihood at that μ, and α from the likelihood's closed form at
+    that β: no moment of the fitted law is matched. A method of moments fit of this
+    family returns the law whose mean μ, variance α²Γ(3/β)/Γ(1/β) and excess kurtosis
+    Γ(5/β)Γ(1/β)/Γ(3/β)² − 3 equal those of the sample, (1/n)Σ(x − x̄)^k as the
+    method defines them; the three formulas are tied first to ``scipy.stats.gennorm``
+    at the fit. The sample is that of N-27 (:func:`_gen_normal_sample`), whose excess
+    kurtosis lies inside the family's range (above −1.2). Today the fitted law's mean
+    is the median, 3.1185 against the sample mean 2.8700, and its variance and
+    excess kurtosis are 5.8092 and 0.1220 against the sample's 5.7472 and 0.0535.
+    Tolerances: relative 1e-8 for the mean and the variance,
+    absolute 1e-8 for the excess kurtosis, whose value can be near 0; a method of
+    moments solves one equation in β numerically and the rest in closed form.
+    """
+    x = _gen_normal_sample()
+    fitted = gen_normal.fit(jnp.asarray(x), method="mom").params
+    mu, alpha, beta = (float(fitted[k]) for k in ("mu", "alpha", "beta"))
+    law = {
+        "mean": mu,
+        "variance": float(
+            alpha**2 * scipy.special.gamma(3.0 / beta) / scipy.special.gamma(1.0 / beta)
+        ),
+        "excess kurtosis": float(
+            scipy.special.gamma(5.0 / beta)
+            * scipy.special.gamma(1.0 / beta)
+            / scipy.special.gamma(3.0 / beta) ** 2
+            - 3.0
+        ),
+    }
+    reference = scipy.stats.gennorm(beta, loc=mu, scale=alpha)
+    mean, variance, _, kurtosis = (float(v) for v in reference.stats(moments="mvsk"))
+    _require(
+        abs(law["mean"] - mean) < 1e-12
+        and abs(law["variance"] / variance - 1.0) < 1e-12
+        and abs(law["excess kurtosis"] - kurtosis) < 1e-10,
+        f"the moments {law} against scipy's {(mean, variance, kurtosis)}",
+    )
+    sample = {
+        "mean": float(np.mean(x)),
+        "variance": float(np.var(x)),
+        "excess kurtosis": float(scipy.stats.kurtosis(x, fisher=True, bias=True)),
+    }
+    _require(sample["excess kurtosis"] > -1.2, "the sample's excess kurtosis")
+    observed, expected = law[moment], sample[moment]
+    if moment == "excess kurtosis":
+        close = abs(observed - expected) <= 1e-8
+    else:
+        close = abs(observed / expected - 1.0) <= 1e-8
+    assert close, (
+        f'gen_normal.fit(method="mom") ({mu:.6f}, {alpha:.6f}, {beta:.6f}): the '
+        f"fitted law's {moment} is {observed!r}, the sample's {expected!r}"
+    )
+
+
+@known_defect("N-30")
+@pytest.mark.parametrize(
+    "family",
+    [
+        "gaussian_copula",
+        pytest.param("student_t_copula", marks=pytest.mark.heavy),
+    ],
+)
+def test_n_30_copula_fit_kendall(family):
+    """The correlation matrix of a copula fitted with ``corr_method="kendall"``.
+
+    N-30: ``fit_copula`` of the elliptical and normal-mixture copulas hands
+    ``corr_method`` on to ``copulax.multivariate.corr`` and takes what it returns as
+    the copula's correlation matrix. For an elliptical copula with correlation ρ,
+    Kendall's τ is (2/π)·arcsin ρ, so the estimate of ρ from τ̂ is sin(πτ̂/2)
+    (McNeil, Frey and Embrechts 2005, Proposition 5.37); the default
+    ``"rm_pp_kendall"`` applies it, and ``"kendall"`` returns τ̂ itself as the
+    correlation: 0.3190 where ρ = 0.5 and 0.7127 where ρ = 0.9 (errors −0.181 and
+    −0.187) on the status audit's samples of 2,000. The correct value with
+    ``"kendall"``, the estimator the name selects, is sin(πτ̂/2) with τ̂ from
+    ``scipy.stats.kendalltau`` of the same pseudo-observations; the default fit is
+    tied to it first. Absolute tolerance 1e-10: the default fit equals it to 6e-17.
+
+    The sample: 2,000 draws of a bivariate normal with correlation 0.5 from NumPy's
+    generator seeded 2026, as pseudo-observations rank / 2,001. The Student-t copula
+    takes the correlation matrix by the same code before it fits ν. Not asserted:
+    ``"spearman"`` and ``"pearson"``, which return Spearman's ρ of the
+    pseudo-observations and their Pearson correlation, the same number for ranks
+    (0.4649 here, where sin(πτ̂/2) is 0.4808; on the status audit's samples 0.4630
+    and 0.4626 where ρ = 0.5, of which the sample accounts for −0.020). The inversion
+    of Spearman's ρ is 2·sin(πρ_S/6) for the Gaussian copula and has no closed form
+    for the Student-t, so what those names should return is a choice for the repair.
+    """
+    copula = {"gaussian_copula": gaussian_copula, "student_t_copula": student_t_copula}[
+        family
+    ]
+    rng = np.random.default_rng(2026)
+    x = rng.multivariate_normal([0.0, 0.0], [[1.0, 0.5], [0.5, 1.0]], size=2000)
+    u = scipy.stats.rankdata(x, axis=0) / 2001.0
+    tau = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
+    expected = float(np.sin(0.5 * np.pi * tau))
+    default = jax.block_until_ready(copula.fit_copula(jnp.asarray(u)))
+    default_rho = float(np.asarray(default["copula"]["sigma"])[0, 1])
+    _require(
+        abs(default_rho - expected) < 1e-12,
+        f"the default fit's correlation {default_rho!r} against sin(πτ/2) "
+        f"= {expected!r}",
+    )
+    fitted = jax.block_until_ready(
+        copula.fit_copula(jnp.asarray(u), corr_method="kendall")
+    )
+    observed = float(np.asarray(fitted["copula"]["sigma"])[0, 1])
+    assert abs(observed - expected) <= 1e-10, (
+        f'{family}.fit_copula(u, corr_method="kendall"): correlation {observed!r}, '
+        f"where sin(πτ̂/2) = {expected!r} (τ̂ = {tau!r})"
+    )
+
+
+@known_defect("N-31")
+@pytest.mark.heavy
+def test_n_31_skewed_t_mle_fit_maximum():
+    """The ``mle`` fit of the skewed-t law against the maximum.
+
+    N-31: ``skewed_t.fit(method="mle")``, documented as "projected-gradient maximum
+    likelihood", stops far below the maximum of the likelihood at its default budget
+    (``lr=0.1``, ``maxiter=100``), with no warning. The correct fit is the maximum
+    likelihood estimate: its log-likelihood within 0.01 of the maximum. The maximum is
+    found without the library, by Nelder-Mead (SciPy, ``xatol`` and ``fatol`` 1e-10)
+    on :func:`_skewed_t_logpdf`, started at the parameters the sample was drawn from
+    and at the default (``em``) fit, and must be at least as high as both. The
+    library's log-density is tied to :func:`_skewed_t_logpdf` at the truth first
+    (relative 1e-8; they agree to 1.3e-9). At the ``mle`` fit the two differ by up to
+    2.4e-5 per point, all of it the error of ``log_kv``'s large-argument series at
+    order 5.87 and arguments above 89 (row N-39), so every log-likelihood compared
+    here is computed with :func:`_skewed_t_logpdf`.
+
+    The sample: 500 draws of the law at ν = 4.5, μ = 3, σ = 2.5, γ = 2.5, as
+    μ + γW + σ√W·Z with W = 1/G, G gamma with shape and rate ν/2, from NumPy's
+    generator seeded 1 (the 500 values of G first, then Z). Today the fit is ν 10.74,
+    μ −4.94, σ 1.074, γ 10.82, 33.81 below the maximum (−1435.152116) and 32.53 below
+    the parameters the sample was drawn from; with ``maxiter=1000`` it ends 3.2e-5
+    below the maximum. On eight such samples (seeds 0 to 7) it ended between 0.25 and
+    254.5 below the maximum, and below the law's own parameters on five; the status
+    audit of December 2026 recorded 6.03 below the ``em`` fit on its own sample of
+    500. Row D-4b-9b is the same failure, a default budget that stalls, in the default
+    method ``em``. Tolerance 0.01: the fit run to convergence comes within 3.2e-5 of
+    the maximum, and today's ends 3,381 times further away.
+    """
+    truth = [4.5, 3.0, 2.5, 2.5]
+    rng = np.random.default_rng(1)
+    w = 1.0 / rng.gamma(0.5 * truth[0], 2.0 / truth[0], 500)
+    x = truth[1] + truth[3] * w + truth[2] * np.sqrt(w) * rng.standard_normal(500)
+
+    def loglik(p: np.ndarray) -> float:
+        if p[0] <= 0.0 or p[2] <= 0.0:
+            return -np.inf
+        value = float(np.sum(_skewed_t_logpdf(x, *p)))
+        return value if np.isfinite(value) else -np.inf
+
+    law = dict(zip(("nu", "mu", "sigma", "gamma"), truth, strict=True))
+    library = np.asarray(skewed_t.logpdf(jnp.asarray(x), params=law), dtype=float)
+    _require(
+        bool(
+            np.allclose(
+                library.ravel(), _skewed_t_logpdf(x, *truth), rtol=1e-8, atol=0.0
+            )
+        ),
+        "the library's log-density against _skewed_t_logpdf at the truth",
+    )
+    fitted = skewed_t.fit(jnp.asarray(x), method="mle").params
+    estimate = [float(fitted[k]) for k in ("nu", "mu", "sigma", "gamma")]
+    default = skewed_t.fit(jnp.asarray(x)).params
+    em_point = [float(default[k]) for k in ("nu", "mu", "sigma", "gamma")]
+    bounds = [loglik(np.asarray(truth)), loglik(np.asarray(em_point))]
+    maximum = -np.inf
+    for start in (truth, em_point):
+        result = scipy.optimize.minimize(
+            lambda p: -loglik(p),
+            x0=start,
+            method="Nelder-Mead",
+            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
+        )
+        _require(bool(result.success), f"the outside maximisation: {result.message}")
+        maximum = max(maximum, -float(result.fun))
+    _require(
+        bool(np.all(np.isfinite(bounds))) and maximum >= max(bounds),
+        f"the outside maximum {maximum!r} is below the truth's or the em fit's "
+        f"log-likelihood {bounds}",
+    )
+    observed = loglik(np.asarray(estimate))
+    assert observed >= maximum - 0.01, (
+        f'skewed_t.fit(method="mle"): {estimate}, log-likelihood {observed!r}, '
+        f"{observed - maximum:+.6f} from the maximum {maximum!r}"
+    )
+
+
+@known_defect("N-32")
+@pytest.mark.heavy
+def test_n_32_mvt_gh_em_below_ldmle():
+    """The default fit of the multivariate GH law against the ``ldmle`` fit.
+
+    N-32: ``mvt_gh.fit`` documents its default method ``em`` as the ECME algorithm
+    (McNeil, Frey and Embrechts 2005, Section 3.4.2), a maximum likelihood method,
+    "generally more robust and faster-converging than LDMLE", and ``ldmle`` as a
+    maximum likelihood fit that takes μ and Σ from sample moments. On the sample below
+    the ``em`` fit ends below the ``ldmle`` fit of the same data. Every member of the
+    family is a lower bound for the maximum of the likelihood, so the ``em`` fit has
+    not reached it. The correct fit has a log-likelihood at least that of the
+    ``ldmle`` fit, less 0.01. Both log-likelihoods are computed without the library,
+    with :func:`_mvt_gh_logpdf` at x − μ (it has location 0), which is tied first to
+    the library's log-density at both fits (relative 1e-12; they agree to 5e-15).
+
+    The sample: 500 draws in two dimensions of the law at λ = −1/2, χ = ψ = 1,
+    μ = γ = 0, Σ = I, as √W·Z with W inverse Gaussian of mean 1 and shape 1 (NumPy's
+    ``wald``, which is the GIG law at λ = −1/2, χ = ψ = 1) and Z standard normal, from
+    NumPy's generator seeded 5 (the 500 values of W first). Today ``em`` ends at
+    −1311.2033 and ``ldmle`` at −1310.5992, 0.604 above; ``em`` with ``maxiter=300``
+    ends 0.398 below ``ldmle`` and with ``maxiter=1000`` 0.017 above, so its default
+    budget stalls, as rows D-4b-9a to D-4b-9c record for univariate fits. On eight such
+    samples (seeds 0 to 7) ``em`` ended below ``ldmle`` on six, by 0.02 to 0.60; the
+    status audit of December 2026 recorded 2.31 below on its own sample of 500 in two
+    dimensions (and 6.11 above in five).
+    """
+    rng = np.random.default_rng(5)
+    w = rng.wald(1.0, 1.0, 500)
+    x = np.sqrt(w)[:, None] * rng.standard_normal((500, 2))
+    logliks = {}
+    for method in ("em", "ldmle"):
+        fitted = mvt_gh.fit(jnp.asarray(x), method=method)
+        p = {k: np.asarray(v, dtype=float) for k, v in fitted.params.items()}
+        outside = _mvt_gh_logpdf(
+            x - np.ravel(p["mu"]),
+            float(p["lamb"]),
+            float(p["chi"]),
+            float(p["psi"]),
+            p["sigma"],
+            np.ravel(p["gamma"]),
+        )
+        library = np.asarray(
+            mvt_gh.logpdf(jnp.asarray(x), params=fitted.params), dtype=float
+        ).ravel()
+        _require(
+            bool(np.allclose(library, outside, rtol=1e-12, atol=0.0)),
+            f"the library's log-density against _mvt_gh_logpdf at the {method} fit",
+        )
+        logliks[method] = float(np.sum(outside))
+    _require_finite(np.array(list(logliks.values())), "the log-likelihoods")
+    assert logliks["em"] >= logliks["ldmle"] - 0.01, (
+        f"mvt_gh.fit (em): log-likelihood {logliks['em']!r}, "
+        f"{logliks['em'] - logliks['ldmle']:+.6f} from the ldmle fit's "
+        f"{logliks['ldmle']!r}"
+    )
+
+
+@known_defect("N-33")
+@pytest.mark.heavy
+@pytest.mark.parametrize("seed", [6, 7])
+def test_n_33_nig_fit_maximum(seed):
+    """The default fit of the NIG law against the maximum.
+
+    N-33: ``nig.fit`` (default method ``em``, documented as "iterated Karlis (2002) EM
+    step", ``maxiter=100``) stops short of the maximum of the likelihood, with no
+    warning. The correct fit is the maximum likelihood estimate: its log-likelihood
+    within 0.01 of the maximum, found without the library by Nelder-Mead (SciPy,
+    ``xatol`` and ``fatol`` 1e-10) on ``scipy.stats.norminvgauss`` (a = αδ, b = βδ,
+    loc μ, scale δ), started at the parameters the sample was drawn from and at the
+    fit, and at least as high as the former. The library's log-density is tied to
+    SciPy's at the truth first (relative 1e-8). At the fit on the second sample the
+    two differ by up to 5.3e-8 per point, all of it the error of ``log_kv``'s
+    large-argument series at order 1 (row N-39), so every log-likelihood compared here
+    is computed with SciPy.
+
+    The samples: 500 draws of the law at α = 1, β = 0.6, δ = 2.5, μ = 3, as
+    μ + βW + √W·Z with W inverse Gaussian of mean δ/√(α² − β²) and shape δ² (NumPy's
+    ``wald``) and Z standard normal, from NumPy's generator seeded 6 and 7 (the 500
+    values of W first). Today the fit ends 0.220 and 0.799 below the maximums
+    (−1055.992318 and −1084.134613). With ``maxiter=1000`` it reaches the first and
+    still ends 0.787 below the second, which ``method="mle"`` with ``maxiter=1000``
+    reaches. On eight such samples (seeds 0 to 7) the default fit ended between 0.001
+    and 0.799 below the maximum; the status audit of December 2026 recorded 0.162 below
+    the ``mle`` fit on its own sample of 500. Rows D-4b-9a to D-4b-9c record default
+    budgets that stall in the gh, skewed-t and GIG fits; on the second sample a larger
+    budget is not enough. Tolerance 0.01: ``mle`` with ``maxiter=1000`` reaches both
+    maximums to 1e-6, and today's fit ends 22 and 80 times further away.
+    """
+    alpha, beta, delta, mu = 1.0, 0.6, 2.5, 3.0
+    rng = np.random.default_rng(seed)
+    w = rng.wald(delta / np.sqrt(alpha**2 - beta**2), delta**2, 500)
+    x = mu + beta * w + np.sqrt(w) * rng.standard_normal(500)
+
+    def loglik(p: np.ndarray) -> float:
+        a, b, d, m = p
+        if d <= 0.0 or a <= abs(b):
+            return -np.inf
+        return float(
+            np.sum(scipy.stats.norminvgauss.logpdf(x, a * d, b * d, loc=m, scale=d))
+        )
+
+    law = {"alpha": alpha, "beta": beta, "delta": delta, "mu": mu}
+    library = np.asarray(nig.logpdf(jnp.asarray(x), params=law), dtype=float).ravel()
+    outside = scipy.stats.norminvgauss.logpdf(
+        x, alpha * delta, beta * delta, loc=mu, scale=delta
+    )
+    _require(
+        bool(np.allclose(library, outside, rtol=1e-8, atol=0.0)),
+        "the library's log-density against scipy.stats.norminvgauss at the truth",
+    )
+    fitted = nig.fit(jnp.asarray(x)).params
+    estimate = [float(fitted[k]) for k in ("alpha", "beta", "delta", "mu")]
+    truth = loglik(np.array([alpha, beta, delta, mu]))
+    maximum = -np.inf
+    for start in ([alpha, beta, delta, mu], estimate):
+        result = scipy.optimize.minimize(
+            lambda p: -loglik(p),
+            x0=start,
+            method="Nelder-Mead",
+            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
+        )
+        _require(bool(result.success), f"the outside maximisation: {result.message}")
+        maximum = max(maximum, -float(result.fun))
+    _require(
+        np.isfinite(truth) and maximum >= truth,
+        f"the outside maximum {maximum!r} is below the truth's {truth!r}",
+    )
+    observed = loglik(np.asarray(estimate))
+    assert observed >= maximum - 0.01, (
+        f"nig.fit on the sample of seed {seed}: {estimate}, log-likelihood "
+        f"{observed!r}, {observed - maximum:+.6f} from the maximum {maximum!r}"
     )
 
 
@@ -8705,6 +9348,254 @@ def test_n_38_copula_fit_few_observations():
     )
 
 
+@known_defect("N-39")
+@pytest.mark.parametrize("v, x", [(1.6, 50.0), (3.2, 50.0), (10.0, 500.0)])
+def test_n_39_log_kv_large_argument(v, x):
+    """``log_kv`` where it takes its large-argument series.
+
+    N-39: for orders below 15 and x above max(40, 2v² + 20), ``log_kv`` returns the
+    logarithm of the large-argument (Hankel) series of K_v(x), DLMF 10.40.2, cut after
+    four terms (``_log_kv_large_x`` in ``copulax/_src/special.py``). The first term
+    left out, a₄/(8x)⁴ with a₄ = (4v² − 1)(4v² − 9)(4v² − 25)(4v² − 49)/4!, is 1.1e-8 at
+    (1.6, 50), −2.7e-7 at (3.2, 50) and 3.3e-6 at (10, 500), and the library's error
+    is of that size: 1.01e-8, 2.37e-7 and 3.07e-6 in absolute terms, 1.9e-10, 4.6e-9
+    and 6.1e-9 relative. The correct value is log K_v(x), here log(kve(v, x)) − x from
+    ``scipy.special.kve``, which does not overflow. The session enables 64-bit mode
+    before ``copulax.special`` is imported, so the import-time constants of row B3-1
+    are not in play; the guard checks that at (3.2, 10), on the quadrature branch.
+
+    Relative tolerance 1e-11: on the grid v ∈ {0.5, 1.6, 3.2, 10, 25},
+    x ∈ {0.1, 1, 10, 30, 50, 100, 500} every other point is within 3.5e-12 relative
+    of SciPy (the largest, at v = 25, where the uniform expansion takes over), and the
+    three points here are 19, 460 and 610 times outside it.
+    """
+    control = float(log_kv(jnp.asarray(3.2), jnp.asarray(10.0)))
+    reference = float(np.log(scipy.special.kve(3.2, 10.0)) - 10.0)
+    _require(
+        abs(control / reference - 1.0) < 1e-14,
+        f"log_kv(3.2, 10) is {control!r} against SciPy's {reference!r}: the session's "
+        "Bessel constants are not at float64 accuracy",
+    )
+    expected = float(np.log(scipy.special.kve(v, x)) - x)
+    _require_finite(expected, "SciPy's log K_v(x)")
+    observed = float(log_kv(jnp.asarray(v), jnp.asarray(x)))
+    assert abs(observed / expected - 1.0) <= 1e-11, (
+        f"log_kv({v}, {x}) = {observed!r}, where log K_v(x) = {expected!r} "
+        f"(relative error {abs(observed / expected - 1.0):.2e})"
+    )
+
+
+@known_defect("N-40")
+def test_n_40_skewed_t_cdf_neighbour_dependence():
+    """The far-tail skewed-t cdf at one point, alone and with another point.
+
+    N-40: ``skewed_t.cdf`` integrates the density between breakpoints that include the
+    other points of the call, so the value it returns at a point depends on what else
+    was asked for in the same array. At the quantile x = 248.0384 for q = 1 − 1e-5 of
+    the law of row B2-3 (ν = 4.5, μ = 0, σ = 1, γ = 1) it returns, alone, a value
+    5.23e-11 above q (B2-3), and 2.3e-12 less with x = 32.34 in the same call. A
+    function of x returns the same value at x whatever else it is given; the
+    tolerance, 1e-14, is about 90 spacings of the numbers near 1, room for a
+    different order of the same additions. Row B2-3 holds the size of the error, which
+    its test measures on points evaluated one at a time; this row holds its
+    dependence on the call, which a correction of B2-3 that stays above 1e-14 would
+    leave.
+    """
+    params = {"nu": 4.5, "mu": 0.0, "sigma": 1.0, "gamma": 1.0}
+    point = 248.03844829747283
+    alone = float(jnp.ravel(skewed_t.cdf(jnp.asarray([point]), params=params))[0])
+    paired = float(
+        jnp.ravel(skewed_t.cdf(jnp.asarray([point, 32.34]), params=params))[0]
+    )
+    _require_finite(np.array([alone, paired]), "the two values of the cdf")
+    assert abs(paired - alone) <= 1e-14, (
+        f"skewed_t.cdf at x = {point}: {alone!r} alone, {paired!r} with x = 32.34 in "
+        f"the same call (difference {paired - alone:+.4e})"
+    )
+
+
+@known_defect("N-41")
+@pytest.mark.parametrize("x", [-5.5, -6.0, -8.0])
+def test_n_41_gen_normal_lower_tail_cdf(x):
+    """The lower tail of the generalised normal cdf.
+
+    N-41: ``gen_normal.cdf`` computes 0.5·(1 + sign(z)·P(1/β, |z|^β)) with z = (x − μ)/α
+    and P the regularised lower incomplete gamma function (``gen_normal.py``), which
+    for z < 0 is 0.5·(1 − P) and loses its digits as P approaches 1: with μ = 0,
+    α = 1, β = 2 the relative error is 9.4e-10 at x = −4, 1.5e-5 at x = −5, 4.1e-3 at
+    x = −5.5, and the value is 2⁻⁵⁴ = 5.55e-17 down to x = −5.921587 and exactly 0
+    below. Row B2-6 is the same cancellation seen through the quantile. The correct
+    value is that of the law, here 0.5·erfc(−x) for β = 2 (the law is then the normal
+    with variance 1/2), equal to SciPy's ``gennorm(2).cdf``; the two are tied first.
+    Today: 3.6637e-15 against 3.6789e-15 at x = −5.5, and 0 against 1.076e-17 at
+    x = −6 and 5.612e-30 at x = −8. The form the status audit of December 2026
+    suggests, 0.5·Q(1/β, |z|^β) for z < 0 with Q the upper function, equal in exact
+    arithmetic, is one way to reach it; the test holds the value, not the form.
+
+    Relative tolerance 1e-10: at x = −1 and −2, before the cancellation shows, the
+    library agrees with SciPy to 2.5e-14 and 4.9e-15 relative.
+    """
+    params = {"mu": 0.0, "alpha": 1.0, "beta": 2.0}
+    expected = float(scipy.stats.gennorm(2.0).cdf(x))
+    closed = float(0.5 * scipy.special.erfc(-x))
+    _require(
+        expected > 0.0 and abs(expected / closed - 1.0) < 1e-13,
+        f"SciPy's gennorm(2).cdf({x}) = {expected!r} against 0.5·erfc(−x) = {closed!r}",
+    )
+    observed = float(jnp.ravel(gen_normal.cdf(jnp.asarray([x]), params=params))[0])
+    assert abs(observed / expected - 1.0) <= 1e-10, (
+        f"gen_normal.cdf({x}) with μ = 0, α = 1, β = 2: {observed!r}, where the law "
+        f"gives {expected!r}"
+    )
+
+
+def _negative_theta_call(
+    family: str, function: str, theta: float, dim: int
+) -> Callable[[], object]:
+    """Return the library call of N-42 for one family, function, θ and dimension.
+
+    Parameters
+    ----------
+    family : str
+        ``"frank"`` or ``"amh"``.
+    function : str
+        ``"copula_logpdf"``, ``"copula_cdf"`` or ``"copula_rvs"``.
+    theta : float
+        The copula parameter.
+    dim : int
+        The dimension.
+
+    Returns
+    -------
+    Callable
+        The call, with no arguments; it returns the library's array.
+    """
+    copula = {"frank": frank_copula, "amh": amh_copula}[family]
+    params = {"copula": {"theta": jnp.asarray(theta)}}
+    u = jnp.asarray([[0.3, 0.5, 0.7], [0.2, 0.6, 0.4], [0.8, 0.1, 0.5]])[:, :dim]
+    if function == "copula_rvs":
+        return lambda: copula.copula_rvs(
+            size=200, params=params, key=jax.random.PRNGKey(0), dim=dim
+        )
+    return lambda: getattr(copula, function)(u, params=params)
+
+
+@known_defect("N-42")
+@pytest.mark.parametrize("function", ["copula_logpdf", "copula_cdf", "copula_rvs"])
+@pytest.mark.parametrize("family, theta", [("frank", -3.0), ("amh", -0.7)])
+def test_n_42_negative_theta_three_dimensions(family, theta, function):
+    """The Frank and AMH copulas at θ < 0 in three dimensions.
+
+    N-42: the generators of the Frank and the Ali-Mikhail-Haq copula are completely
+    monotone only for θ > 0 (Frank) and θ ∈ [0, 1) (AMH), so for θ < 0 they define a
+    copula in two dimensions and none in three or more (the AMH class says so in its
+    note; nothing checks it, and the Frank class says nothing). At d = 3 the library
+    returns finite numbers: the mean of exp(``copula_logpdf``) over 200,000 uniform
+    points is 1.1707 ± 0.0018 for Frank at θ = −3 and 1.0189 ± 0.0008 for AMH at
+    θ = −0.7, where a density's is 1 (1.0005 and 1.0003 at θ = 3 and 0.7), and the
+    draws' margins are not uniform (Kolmogorov-Smirnov statistics 0.57 and 0.14 on
+    4,000 draws). The correct behaviour: NaN from the three functions for θ < 0 when
+    d ≥ 3, or an error where the dimension is known before tracing; the test accepts
+    a ``ValueError`` or values none of which is finite.
+
+    Guards, so that the call itself is shown to work: the same call with the same θ
+    in two dimensions, and with θ = 3 (Frank) or 0.7 (AMH) in three, returns finite
+    values. Not asserted here: the values at θ < 0 in two dimensions, where the draws
+    are rows D-4a-4b (Frank) and D-4b-1 (AMH).
+    """
+    for label, control_theta, dim in (
+        ("two dimensions", theta, 2),
+        ("a positive θ", -theta, 3),
+    ):
+        _require_finite(
+            np.asarray(
+                _negative_theta_call(family, function, control_theta, dim)(),
+                dtype=float,
+            ),
+            f"{family} {function} with {label}",
+        )
+    returned: dict[str, object] = {}
+    call = _negative_theta_call(family, function, theta, 3)
+
+    def library_call() -> None:
+        returned["value"] = call()
+
+    if raised(library_call, ValueError):
+        return
+    values = np.asarray(returned["value"], dtype=float)
+    assert not np.any(np.isfinite(values)), (
+        f"{family} {function} at θ = {theta} in three dimensions: "
+        f"{int(np.sum(np.isfinite(values)))} of {values.size} values finite, e.g. "
+        f"{values.ravel()[:3].tolist()}"
+    )
+
+
+@known_defect("N-43")
+@pytest.mark.parametrize("nu, skew", [(1.45, -0.15), (3.0, 0.2)])
+def test_n_43_standardised_skewed_t_outside_set(nu, skew):
+    """The skewed-t innovation law where no law of mean 0 and variance 1 exists.
+
+    N-43: the time-series models standardise their innovation law to mean 0 and
+    variance 1. For the skewed-t law X = μ + Wγ + √W σZ with W ~ InvGamma(ν/2, ν/2),
+    E[W] = ν/(ν − 2) and Var(W) = 2ν²/((ν − 2)²(ν − 4)), that needs μ = −γE[W] and
+    σ² = (1 − γ²Var(W))/E[W] > 0, which exist for ν > 2 when γ = 0 and for ν > 4 with
+    γ²Var(W) < 1 otherwise. ``SkewedT._standardise_params`` floors ν − 2, ν − 4, ν and
+    σ² at 1e-12 instead, so outside that set it returns finite parameters (at
+    ν = 1.45, γ = −0.15: μ = 2.2e11, σ = 1e-6; at ν = 3, γ = 0.2: μ = −0.6,
+    σ = 1e-6) and a finite log-likelihood for a law that does not exist. The
+    correct behaviour: NaN, or a ``ValueError`` where the parameters are known before
+    tracing; the test accepts either. The call is the log-likelihood of an ARMA(0, 0)
+    model built from parameters, on 200 standard normal values (NumPy's generator
+    seeded 0); today 2.98e8 at (1.45, −0.15) and −1.27e13 at (3, 0.2).
+
+    Guard: at ν = 6, γ = 0.2, inside the set, the same call returns the closed form
+    of :func:`_skewed_t_logpdf` at μ = −0.3, σ = √(0.91/1.5), to 1e-10 relative.
+    Row D-4b-8 is the fits that leave the set; this row is the value returned there,
+    which a model built from parameters reaches without a fit.
+    """
+    y = np.random.default_rng(0).standard_normal(200)
+
+    def model(nu_value: float, skew_value: float) -> ARMA:
+        return ARMA(
+            p=0,
+            q=0,
+            residual_dist=skewed_t,
+            phi=[],
+            theta=[],
+            mu=0.0,
+            sigma_eps=1.0,
+            residual_params={"nu": nu_value, "gamma": skew_value},
+        )
+
+    mean_w = 6.0 / 4.0
+    var_w = 2.0 * 36.0 / (16.0 * 2.0)
+    reference = float(
+        np.sum(
+            _skewed_t_logpdf(
+                y, 6.0, -0.2 * mean_w, np.sqrt((1.0 - 0.04 * var_w) / mean_w), 0.2
+            )
+        )
+    )
+    control = float(model(6.0, 0.2).loglikelihood(jnp.asarray(y)))
+    _require(
+        np.isfinite(reference) and abs(control / reference - 1.0) < 1e-10,
+        f"the log-likelihood at ν = 6, γ = 0.2 is {control!r} against the closed "
+        f"form's {reference!r}",
+    )
+    returned: dict[str, object] = {}
+
+    def library_call() -> None:
+        returned["value"] = model(nu, skew).loglikelihood(jnp.asarray(y))
+
+    if raised(library_call, ValueError):
+        return
+    observed = float(returned["value"])
+    assert not np.isfinite(observed), (
+        f"ARMA(0, 0) with skewed-t innovations at ν = {nu}, γ = {skew}, where no law "
+        f"of mean 0 and variance 1 exists: log-likelihood {observed!r}"
+    )
+
+
 @known_defect("N-44")
 @pytest.mark.parametrize("case", ["cov-nu3", "cov-nu4", "mean-nu1.5", "var2-nu3"])
 def test_n_44_mvt_skewed_t_stats_heavy_tails(case):
@@ -8907,254 +9798,6 @@ def test_n_45_egarch_unconditional_variance(innovations):
     )
 
 
-@known_defect("N-39")
-@pytest.mark.parametrize("v, x", [(1.6, 50.0), (3.2, 50.0), (10.0, 500.0)])
-def test_n_39_log_kv_large_argument(v, x):
-    """``log_kv`` where it takes its large-argument series.
-
-    N-39: for orders below 15 and x above max(40, 2v² + 20), ``log_kv`` returns the
-    logarithm of the large-argument (Hankel) series of K_v(x), DLMF 10.40.2, cut after
-    four terms (``_log_kv_large_x`` in ``copulax/_src/special.py``). The first term
-    left out, a₄/(8x)⁴ with a₄ = (4v² − 1)(4v² − 9)(4v² − 25)(4v² − 49)/4!, is 1.1e-8 at
-    (1.6, 50), −2.7e-7 at (3.2, 50) and 3.3e-6 at (10, 500), and the library's error
-    is of that size: 1.01e-8, 2.37e-7 and 3.07e-6 in absolute terms, 1.9e-10, 4.6e-9
-    and 6.1e-9 relative. The correct value is log K_v(x), here log(kve(v, x)) − x from
-    ``scipy.special.kve``, which does not overflow. The session enables 64-bit mode
-    before ``copulax.special`` is imported, so the import-time constants of row B3-1
-    are not in play; the guard checks that at (3.2, 10), on the quadrature branch.
-
-    Relative tolerance 1e-11: on the grid v ∈ {0.5, 1.6, 3.2, 10, 25},
-    x ∈ {0.1, 1, 10, 30, 50, 100, 500} every other point is within 3.5e-12 relative
-    of SciPy (the largest, at v = 25, where the uniform expansion takes over), and the
-    three points here are 19, 460 and 610 times outside it.
-    """
-    control = float(log_kv(jnp.asarray(3.2), jnp.asarray(10.0)))
-    reference = float(np.log(scipy.special.kve(3.2, 10.0)) - 10.0)
-    _require(
-        abs(control / reference - 1.0) < 1e-14,
-        f"log_kv(3.2, 10) is {control!r} against SciPy's {reference!r}: the session's "
-        "Bessel constants are not at float64 accuracy",
-    )
-    expected = float(np.log(scipy.special.kve(v, x)) - x)
-    _require_finite(expected, "SciPy's log K_v(x)")
-    observed = float(log_kv(jnp.asarray(v), jnp.asarray(x)))
-    assert abs(observed / expected - 1.0) <= 1e-11, (
-        f"log_kv({v}, {x}) = {observed!r}, where log K_v(x) = {expected!r} "
-        f"(relative error {abs(observed / expected - 1.0):.2e})"
-    )
-
-
-@known_defect("N-40")
-def test_n_40_skewed_t_cdf_depends_on_neighbours():
-    """The far-tail skewed-t cdf at one point, alone and with another point.
-
-    N-40: ``skewed_t.cdf`` integrates the density between breakpoints that include the
-    other points of the call, so the value it returns at a point depends on what else
-    was asked for in the same array. At the quantile x = 248.0384 for q = 1 − 1e-5 of
-    the law of row B2-3 (ν = 4.5, μ = 0, σ = 1, γ = 1) it returns, alone, a value
-    5.23e-11 above q (B2-3), and 2.3e-12 less with x = 32.34 in the same call. A
-    function of x returns the same value at x whatever else it is given; the
-    tolerance, 1e-14, is about 90 spacings of the numbers near 1, room for a
-    different order of the same additions. Row B2-3 holds the size of the error, which
-    its test measures on points evaluated one at a time; this row holds its
-    dependence on the call, which a correction of B2-3 that stays above 1e-14 would
-    leave.
-    """
-    params = {"nu": 4.5, "mu": 0.0, "sigma": 1.0, "gamma": 1.0}
-    point = 248.03844829747283
-    alone = float(jnp.ravel(skewed_t.cdf(jnp.asarray([point]), params=params))[0])
-    paired = float(
-        jnp.ravel(skewed_t.cdf(jnp.asarray([point, 32.34]), params=params))[0]
-    )
-    _require_finite(np.array([alone, paired]), "the two values of the cdf")
-    assert abs(paired - alone) <= 1e-14, (
-        f"skewed_t.cdf at x = {point}: {alone!r} alone, {paired!r} with x = 32.34 in "
-        f"the same call (difference {paired - alone:+.4e})"
-    )
-
-
-@known_defect("N-41")
-@pytest.mark.parametrize("x", [-5.5, -6.0, -8.0])
-def test_n_41_gen_normal_lower_tail_cdf(x):
-    """The lower tail of the generalised normal cdf.
-
-    N-41: ``gen_normal.cdf`` computes 0.5·(1 + sign(z)·P(1/β, |z|^β)) with z = (x − μ)/α
-    and P the regularised lower incomplete gamma function (``gen_normal.py``), which
-    for z < 0 is 0.5·(1 − P) and loses its digits as P approaches 1: with μ = 0,
-    α = 1, β = 2 the relative error is 9.4e-10 at x = −4, 1.5e-5 at x = −5, 4.1e-3 at
-    x = −5.5, and the value is 2⁻⁵⁴ = 5.55e-17 down to x = −5.921587 and exactly 0
-    below. Row B2-6 is the same cancellation seen through the quantile. The correct
-    value is that of the law, here 0.5·erfc(−x) for β = 2 (the law is then the normal
-    with variance 1/2), equal to SciPy's ``gennorm(2).cdf``; the two are tied first.
-    Today: 3.6637e-15 against 3.6789e-15 at x = −5.5, and 0 against 1.076e-17 at
-    x = −6 and 5.612e-30 at x = −8. The form the status audit of December 2026
-    suggests, 0.5·Q(1/β, |z|^β) for z < 0 with Q the upper function, equal in exact
-    arithmetic, is one way to reach it; the test holds the value, not the form.
-
-    Relative tolerance 1e-10: at x = −1 and −2, before the cancellation shows, the
-    library agrees with SciPy to 2.5e-14 and 4.9e-15 relative.
-    """
-    params = {"mu": 0.0, "alpha": 1.0, "beta": 2.0}
-    expected = float(scipy.stats.gennorm(2.0).cdf(x))
-    closed = float(0.5 * scipy.special.erfc(-x))
-    _require(
-        expected > 0.0 and abs(expected / closed - 1.0) < 1e-13,
-        f"SciPy's gennorm(2).cdf({x}) = {expected!r} against 0.5·erfc(−x) = {closed!r}",
-    )
-    observed = float(jnp.ravel(gen_normal.cdf(jnp.asarray([x]), params=params))[0])
-    assert abs(observed / expected - 1.0) <= 1e-10, (
-        f"gen_normal.cdf({x}) with μ = 0, α = 1, β = 2: {observed!r}, where the law "
-        f"gives {expected!r}"
-    )
-
-
-def _negative_theta_call(
-    family: str, function: str, theta: float, dim: int
-) -> Callable[[], object]:
-    """Return the library call of N-42 for one family, function, θ and dimension.
-
-    Parameters
-    ----------
-    family : str
-        ``"frank"`` or ``"amh"``.
-    function : str
-        ``"copula_logpdf"``, ``"copula_cdf"`` or ``"copula_rvs"``.
-    theta : float
-        The copula parameter.
-    dim : int
-        The dimension.
-
-    Returns
-    -------
-    Callable
-        The call, with no arguments; it returns the library's array.
-    """
-    copula = {"frank": frank_copula, "amh": amh_copula}[family]
-    params = {"copula": {"theta": jnp.asarray(theta)}}
-    u = jnp.asarray([[0.3, 0.5, 0.7], [0.2, 0.6, 0.4], [0.8, 0.1, 0.5]])[:, :dim]
-    if function == "copula_rvs":
-        return lambda: copula.copula_rvs(
-            size=200, params=params, key=jax.random.PRNGKey(0), dim=dim
-        )
-    return lambda: getattr(copula, function)(u, params=params)
-
-
-@known_defect("N-42")
-@pytest.mark.parametrize("function", ["copula_logpdf", "copula_cdf", "copula_rvs"])
-@pytest.mark.parametrize("family, theta", [("frank", -3.0), ("amh", -0.7)])
-def test_n_42_negative_theta_three_dimensions(family, theta, function):
-    """The Frank and AMH copulas at θ < 0 in three dimensions.
-
-    N-42: the generators of the Frank and the Ali-Mikhail-Haq copula are completely
-    monotone only for θ > 0 (Frank) and θ ∈ [0, 1) (AMH), so for θ < 0 they define a
-    copula in two dimensions and none in three or more (the AMH class says so in its
-    note; nothing checks it, and the Frank class says nothing). At d = 3 the library
-    returns finite numbers: the mean of exp(``copula_logpdf``) over 200,000 uniform
-    points is 1.1707 ± 0.0018 for Frank at θ = −3 and 1.0189 ± 0.0008 for AMH at
-    θ = −0.7, where a density's is 1 (1.0005 and 1.0003 at θ = 3 and 0.7), and the
-    draws' margins are not uniform (Kolmogorov-Smirnov statistics 0.57 and 0.14 on
-    4,000 draws). The correct behaviour: NaN from the three functions for θ < 0 when
-    d ≥ 3, or an error where the dimension is known before tracing; the test accepts
-    a ``ValueError`` or values none of which is finite.
-
-    Guards, so that the call itself is shown to work: the same call with the same θ
-    in two dimensions, and with θ = 3 (Frank) or 0.7 (AMH) in three, returns finite
-    values. Not asserted here: the values at θ < 0 in two dimensions, where the draws
-    are rows D-4a-4b (Frank) and D-4b-1 (AMH).
-    """
-    for label, control_theta, dim in (
-        ("two dimensions", theta, 2),
-        ("a positive θ", -theta, 3),
-    ):
-        _require_finite(
-            np.asarray(
-                _negative_theta_call(family, function, control_theta, dim)(),
-                dtype=float,
-            ),
-            f"{family} {function} with {label}",
-        )
-    returned: dict[str, object] = {}
-    call = _negative_theta_call(family, function, theta, 3)
-
-    def library_call() -> None:
-        returned["value"] = call()
-
-    if raised(library_call, ValueError):
-        return
-    values = np.asarray(returned["value"], dtype=float)
-    assert not np.any(np.isfinite(values)), (
-        f"{family} {function} at θ = {theta} in three dimensions: "
-        f"{int(np.sum(np.isfinite(values)))} of {values.size} values finite, e.g. "
-        f"{values.ravel()[:3].tolist()}"
-    )
-
-
-@known_defect("N-43")
-@pytest.mark.parametrize("nu, skew", [(1.45, -0.15), (3.0, 0.2)])
-def test_n_43_standardised_skewed_t_outside_its_set(nu, skew):
-    """The skewed-t innovation law where no law of mean 0 and variance 1 exists.
-
-    N-43: the time-series models standardise their innovation law to mean 0 and
-    variance 1. For the skewed-t law X = μ + Wγ + √W σZ with W ~ InvGamma(ν/2, ν/2),
-    E[W] = ν/(ν − 2) and Var(W) = 2ν²/((ν − 2)²(ν − 4)), that needs μ = −γE[W] and
-    σ² = (1 − γ²Var(W))/E[W] > 0, which exist for ν > 2 when γ = 0 and for ν > 4 with
-    γ²Var(W) < 1 otherwise. ``SkewedT._standardise_params`` floors ν − 2, ν − 4, ν and
-    σ² at 1e-12 instead, so outside that set it returns finite parameters (at
-    ν = 1.45, γ = −0.15: μ = 2.2e11, σ = 1e-6; at ν = 3, γ = 0.2: μ = −0.6,
-    σ = 1e-6) and a finite log-likelihood for a law that does not exist. The
-    correct behaviour: NaN, or a ``ValueError`` where the parameters are known before
-    tracing; the test accepts either. The call is the log-likelihood of an ARMA(0, 0)
-    model built from parameters, on 200 standard normal values (NumPy's generator
-    seeded 0); today 2.98e8 at (1.45, −0.15) and −1.27e13 at (3, 0.2).
-
-    Guard: at ν = 6, γ = 0.2, inside the set, the same call returns the closed form
-    of :func:`_skewed_t_logpdf` at μ = −0.3, σ = √(0.91/1.5), to 1e-10 relative.
-    Row D-4b-8 is the fits that leave the set; this row is the value returned there,
-    which a model built from parameters reaches without a fit.
-    """
-    y = np.random.default_rng(0).standard_normal(200)
-
-    def model(nu_value: float, skew_value: float) -> ARMA:
-        return ARMA(
-            p=0,
-            q=0,
-            residual_dist=skewed_t,
-            phi=[],
-            theta=[],
-            mu=0.0,
-            sigma_eps=1.0,
-            residual_params={"nu": nu_value, "gamma": skew_value},
-        )
-
-    mean_w = 6.0 / 4.0
-    var_w = 2.0 * 36.0 / (16.0 * 2.0)
-    reference = float(
-        np.sum(
-            _skewed_t_logpdf(
-                y, 6.0, -0.2 * mean_w, np.sqrt((1.0 - 0.04 * var_w) / mean_w), 0.2
-            )
-        )
-    )
-    control = float(model(6.0, 0.2).loglikelihood(jnp.asarray(y)))
-    _require(
-        np.isfinite(reference) and abs(control / reference - 1.0) < 1e-10,
-        f"the log-likelihood at ν = 6, γ = 0.2 is {control!r} against the closed "
-        f"form's {reference!r}",
-    )
-    returned: dict[str, object] = {}
-
-    def library_call() -> None:
-        returned["value"] = model(nu, skew).loglikelihood(jnp.asarray(y))
-
-    if raised(library_call, ValueError):
-        return
-    observed = float(returned["value"])
-    assert not np.isfinite(observed), (
-        f"ARMA(0, 0) with skewed-t innovations at ν = {nu}, γ = {skew}, where no law "
-        f"of mean 0 and variance 1 exists: log-likelihood {observed!r}"
-    )
-
-
 @known_defect("N-46")
 @pytest.mark.parametrize("nu", [1.5, 2.0, 2.5])
 def test_n_46_skewed_t_cdf_negative_gamma(nu):
@@ -9184,647 +9827,4 @@ def test_n_46_skewed_t_cdf_negative_gamma(nu):
     assert observed >= 1.0 - 1e-12, (
         f"skewed_t.cdf(50) at ν = {nu}, μ = 0, σ = 1, γ = −0.5: {observed!r}, "
         f"{1.0 - observed:.3e} below 1, where F(50) ≥ Φ(10) = 1 − 7.6e-24"
-    )
-
-
-def _nested_garch11(model: str, omega: float, alpha: float, beta: float) -> object:
-    """Build one of the models of N-24 at the point where it is a GARCH(1, 1).
-
-    Parameters
-    ----------
-    model : str
-        ``"GJR_GARCH"`` (γ = 0), ``"GARCH_M"`` (μ = 0 and λ = 0) or ``"ArmaGarch"``
-        (an ARMA(1, 1) mean with φ = θ = 0 and μ = 0).
-    omega, alpha, beta : float
-        The GARCH(1, 1) coefficients.
-
-    Returns
-    -------
-    object
-        The model, built from its parameters, with normal innovations.
-    """
-    if model == "GJR_GARCH":
-        return GJR_GARCH(
-            p=1,
-            q=1,
-            residual_dist=normal,
-            omega=omega,
-            alpha=[alpha],
-            gamma=[0.0],
-            beta=[beta],
-            residual_params={},
-        )
-    if model == "GARCH_M":
-        return GARCH_M(
-            p=1,
-            q=1,
-            residual_dist=normal,
-            mu=0.0,
-            lambda_m=0.0,
-            omega=omega,
-            alpha=[alpha],
-            beta=[beta],
-            residual_params={},
-        )
-    return ArmaGarch(
-        (1, 1),
-        GARCH,
-        (1, 1),
-        residual_dist=normal,
-        phi=[0.0],
-        theta=[0.0],
-        mu=0.0,
-        var_params={"omega": omega, "alpha": [alpha], "beta": [beta]},
-        residual_params={},
-    )
-
-
-@known_defect("N-24")
-@pytest.mark.heavy
-@pytest.mark.parametrize(
-    "model, seed",
-    [
-        ("GJR_GARCH", 6),
-        ("GJR_GARCH", 7),
-        ("GARCH_M", 6),
-        ("GARCH_M", 7),
-        ("ArmaGarch", 7),
-    ],
-)
-def test_n_24_sample_init_converged(model, seed):
-    """Three more models fitted from the sample start.
-
-    N-24: ``fit(init="sample")`` of GJR_GARCH, GARCH_M and ArmaGarch with a GARCH
-    variance reports converged True short of the maximum, as ``GARCH.fit`` does in
-    row D-4a-22, whose criterion this test takes: a fit that reports converged has
-    reached the maximum, so the correct behaviour is not converged True with a
-    log-likelihood more than 0.1 below the reference, the larger of the default
-    fit's log-likelihood and that of the point below. The sample start sets
-    α = β = 0, which the constraint map clips to a persistence of 1e-6, and the
-    convergence test is the largest gradient entry in the unconstrained coordinates
-    below 1e-3; the status audit of December 2026 recorded the same on its own series
-    of 500 values (GJR_GARCH 6.920, GARCH_M 6.047 and ArmaGarch 4.111 below the
-    default fit, each converged True). The series are those of D-4a-22
-    (:func:`_garch11_path`, NumPy seeds 6 and 7, 2,000 values); today, from the sample
-    start, GJR_GARCH ends 43.46 and 74.12 below its default fit and GARCH_M 43.12 and
-    72.91 below, each converged True, and ArmaGarch on seed 7 ends 0.905 below
-    (gradient 4.8e-4), converged True. ArmaGarch on seed 6 reports converged False and
-    is not a case.
-
-    The reference is tied to a maximum computed without the library, through the
-    point where each model is a GARCH(1, 1): the library's default GARCH fit, whose
-    parameters are within 0.01 of the maximum of :func:`_garch11_loglik`
-    (:func:`_garch11_maximum`) in that function's own terms, as in D-4a-22; the model's
-    log-likelihood at that point equals that of the GARCH fit to 1e-9 relative. Both
-    the default fit and that point are members of the model's family, so the larger
-    of their log-likelihoods is a lower bound for its maximum (the default GJR_GARCH
-    fit on seed 6 is 1.0e-5 below the point; the other default fits are above it).
-    """
-    eps = _garch11_path(np.random.default_rng(seed).standard_normal(_GARCH_SIZE))
-    y = jnp.asarray(eps)
-    garch = jax.block_until_ready(GARCH(p=1, q=1, residual_dist=normal).fit(y))
-    point = [
-        float(np.ravel(np.asarray(value))[0])
-        for value in (garch.omega, garch.alpha, garch.beta)
-    ]
-    shortfall = _garch11_maximum(eps, mean=False) - _garch11_loglik(
-        np.array([0.0, *point]), eps
-    )
-    _require(
-        bool(np.isfinite(shortfall)) and shortfall <= 0.01,
-        f"the default GARCH fit is {shortfall:.3g} below SciPy's maximum",
-    )
-    nested = float(_nested_garch11(model, *point).loglikelihood(y))
-    at_garch = float(garch.loglikelihood(y))
-    _require(
-        np.isfinite(nested) and abs(nested / at_garch - 1.0) < 1e-9,
-        f"{model} at the GARCH(1, 1) point: {nested!r} against GARCH's {at_garch!r}",
-    )
-    make = {
-        "GJR_GARCH": lambda: GJR_GARCH(p=1, q=1, residual_dist=normal),
-        "GARCH_M": lambda: GARCH_M(p=1, q=1, residual_dist=normal),
-        "ArmaGarch": lambda: ArmaGarch((1, 1), GARCH, (1, 1), residual_dist=normal),
-    }[model]
-    default = jax.block_until_ready(make().fit(y))
-    at_default = float(default.loglikelihood(y))
-    _require_finite(at_default, f"the default {model} fit's log-likelihood")
-    reference = max(at_default, nested)
-    sample = jax.block_until_ready(make().fit(y, init="sample"))
-    converged = bool(np.asarray(sample.converged))
-    observed = float(sample.loglikelihood(y))
-    # Written so that a non-finite log-likelihood with converged True fails.
-    assert not converged or observed >= reference - 0.1, (
-        f"{model} fit from the sample start, seed {seed}: converged True (gradient "
-        f"{float(np.asarray(sample.grad_norm)):.2e}) with log-likelihood "
-        f"{observed:.6f}, {reference - observed:.3f} below the reference "
-        f"{reference:.6f} (default fit {at_default:.6f})"
-    )
-
-
-@known_defect("N-25")
-@pytest.mark.parametrize("model", ["EGARCH", "ArmaGarch"])
-def test_n_25_egarch_zero_start(model):
-    """The EGARCH log-likelihood from the zero pre-sample start.
-
-    N-25: ``loglikelihood(y, init="zero")`` of EGARCH, and of ArmaGarch with an
-    EGARCH variance, fills the pre-sample variance with 0, floors it at 1e-12 and
-    starts the log-variance recursion at log(1e-12) = −27.6. On ordinary data the
-    first standardised residual is then of order 1e5 and the next log-variance of
-    order 1e5 too, so σ² overflows and the log-likelihood is −inf, which is not the
-    value of the recursion the library runs: rolled in NumPy from the same start, with
-    the density written in log σ² so that nothing overflows, it is finite. The data
-    are 500 standard normal values (NumPy's generator seeded 2026), the model
-    EGARCH(1, 1) with ω = −0.02, α = −0.10 (sign), γ = 0.20 (size), β = 0.95 and
-    normal innovations, built from its parameters (an ARMA(0, 0) mean with μ = 0 for
-    the joint model). On these data the first standardised residual is −4.3e5 and the
-    next log-variance 1.3e5.
-
-    What "zero" should mean for a recursion in log σ² is not yet decided, and the test
-    accepts each defensible outcome: NaN or a ``ValueError`` (a variance of 0 has no
-    logarithm); the log-likelihood of the recursion started at the floor,
-    log σ²₀ = log(1e-12) and z₀ = 0, −94546568814.6; or the log-likelihood with the
-    recursion's own state at zero, log σ²₀ = 0 and z₀ = 0, −752.739011785. The last two
-    come from a NumPy roll of the documented recursion (relative tolerance 1e-10),
-    which is tied first to the library at the ``"sample"`` start (log σ²₀ = log of the
-    sample variance, z₀ = 0), where the two agree to 4e-16 relative.
-    """
-    omega, alpha, size, beta = -0.02, -0.10, 0.20, 0.95
-    y = np.random.default_rng(2026).standard_normal(500)
-
-    def roll(log_variance: float) -> float:
-        total, z = 0.0, 0.0
-        for value in y:
-            log_variance = (
-                omega
-                + alpha * z
-                + size * (abs(z) - np.sqrt(2.0 / np.pi))
-                + beta * log_variance
-            )
-            total -= 0.5 * (np.log(2.0 * np.pi) + log_variance)
-            total -= 0.5 * value**2 * np.exp(-log_variance)
-            z = value * np.exp(-0.5 * log_variance)
-        return float(total)
-
-    if model == "EGARCH":
-        built = EGARCH(
-            p=1,
-            q=1,
-            residual_dist=normal,
-            omega=omega,
-            alpha=[alpha],
-            gamma=[size],
-            beta=[beta],
-            residual_params={},
-        )
-    else:
-        built = ArmaGarch(
-            (0, 0),
-            EGARCH,
-            (1, 1),
-            residual_dist=normal,
-            phi=[],
-            theta=[],
-            mu=0.0,
-            var_params={
-                "omega": omega,
-                "alpha": [alpha],
-                "gamma": [size],
-                "beta": [beta],
-            },
-            residual_params={},
-        )
-    control = float(built.loglikelihood(jnp.asarray(y), init="sample"))
-    reference = roll(float(np.log(np.var(y))))
-    _require(
-        np.isfinite(control) and abs(control / reference - 1.0) < 1e-12,
-        f"{model} at the sample start: {control!r} against the NumPy roll's "
-        f"{reference!r}",
-    )
-    expected = {"the floor": roll(float(np.log(1e-12))), "zero": roll(0.0)}
-    _require_finite(np.array(list(expected.values())), "the NumPy rolls")
-    returned: dict[str, object] = {}
-
-    def library_call() -> None:
-        returned["value"] = built.loglikelihood(jnp.asarray(y), init="zero")
-
-    if raised(library_call, ValueError):
-        return
-    observed = float(returned["value"])
-    assert np.isnan(observed) or any(
-        abs(observed / value - 1.0) <= 1e-10 for value in expected.values()
-    ), (
-        f'{model}.loglikelihood(y, init="zero"): {observed!r}, neither NaN nor the '
-        f"value of the recursion started at log σ² = log(1e-12) or at log σ² = 0, "
-        f"{expected}"
-    )
-
-
-def _gen_normal_sample() -> np.ndarray:
-    """Return the sample of N-27 and N-28: 500 normal draws, mean 2.9, sd 2.4.
-
-    Returns
-    -------
-    numpy.ndarray
-        The draws of NumPy's generator seeded 136.
-    """
-    return np.random.default_rng(136).normal(2.9, 2.4, 500)
-
-
-@known_defect("N-27")
-@pytest.mark.heavy
-def test_n_27_gen_normal_fit_maximum():
-    """The default fit of the generalised normal law against the maximum.
-
-    N-27: ``GenNormal._fit_mle`` is one pass of an alternating scheme, and its
-    docstring says so ("single pass"): μ₀ is the sample median (the docstring says
-    the mean; ``_sample_moments`` returns the median), β solves its score equation at
-    μ₀, μ solves its own at that β, and α follows in closed form. Repeated until it
-    stops moving, the scheme reaches the maximum of the likelihood; once, it does
-    not, by an amount that depends on the sample. The correct fit is the maximum
-    likelihood estimate, which the method's name promises: its log-likelihood within
-    0.01 of the maximum. The maximum is found without the library, by Nelder-Mead
-    (SciPy, ``xatol`` and ``fatol`` 1e-10) on ``scipy.stats.gennorm`` (density
-    β/(2αΓ(1/β))·exp(−(|x − μ|/α)^β), the library's parametrisation, tied first),
-    started at the nested normal law (β = 2, α = σ̂√2, at its closed-form maximum)
-    and at the fit, and must be at least the normal's.
-
-    The sample: 500 draws of N(2.9, 2.4²) from NumPy's generator seeded 136
-    (:func:`_gen_normal_sample`). Today the fit is μ 2.884094, α 3.286729,
-    β 1.887537, 0.127525 below the maximum. On 200 such samples (seeds 0 to 199) the
-    median shortfall is 5.4e-4 and the largest 0.128, this one; the status audit of
-    December 2026 recorded 0.232 on its own normal sample of 500, 0.042 below the
-    nested normal's maximum. Tolerance 0.01: the scheme run to convergence ends at
-    the maximum to rounding (15 passes on the audit's sample), and today's fit is 13
-    times further away.
-    """
-    x = _gen_normal_sample()
-    fitted = gen_normal.fit(jnp.asarray(x)).params
-    estimate = [float(fitted[k]) for k in ("mu", "alpha", "beta")]
-    library = np.asarray(
-        gen_normal.logpdf(jnp.asarray(x), params=fitted), dtype=float
-    ).ravel()
-    outside = scipy.stats.gennorm.logpdf(
-        x, estimate[2], loc=estimate[0], scale=estimate[1]
-    )
-    _require(
-        bool(np.allclose(library, outside, rtol=1e-12, atol=0.0)),
-        "the library's log-density against scipy.stats.gennorm at the fit",
-    )
-
-    def loglik(p: np.ndarray) -> float:
-        if p[1] <= 0.0 or p[2] <= 0.0:
-            return -np.inf
-        return float(np.sum(scipy.stats.gennorm.logpdf(x, p[2], loc=p[0], scale=p[1])))
-
-    nested = [float(np.mean(x)), float(np.std(x)) * np.sqrt(2.0), 2.0]
-    maximum = -np.inf
-    for start in (nested, estimate):
-        result = scipy.optimize.minimize(
-            lambda p: -loglik(p),
-            x0=start,
-            method="Nelder-Mead",
-            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
-        )
-        _require(bool(result.success), f"the outside maximisation: {result.message}")
-        maximum = max(maximum, -float(result.fun))
-    _require(
-        maximum >= loglik(np.asarray(nested)),
-        f"the outside maximum {maximum!r} is below the nested normal's",
-    )
-    observed = loglik(np.asarray(estimate))
-    assert observed >= maximum - 0.01, (
-        f"gen_normal.fit: {estimate}, log-likelihood {observed!r}, "
-        f"{observed - maximum:+.6f} from the maximum {maximum!r}"
-    )
-
-
-@known_defect("N-28")
-@pytest.mark.heavy
-@pytest.mark.parametrize("moment", ["mean", "variance", "excess kurtosis"])
-def test_n_28_gen_normal_method_of_moments(moment):
-    """The moments of the generalised normal law fitted by ``method="mom"``.
-
-    N-28: ``gen_normal.fit`` documents ``method="mom"`` as a "closed-form method of
-    moments", and ``_fit_mom`` returns the sample median as μ, β from the score
-    equation of the likelihood at that μ, and α from the likelihood's closed form at
-    that β: no moment of the fitted law is matched. A method of moments fit of this
-    family returns the law whose mean μ, variance α²Γ(3/β)/Γ(1/β) and excess kurtosis
-    Γ(5/β)Γ(1/β)/Γ(3/β)² − 3 equal those of the sample, (1/n)Σ(x − x̄)^k as the
-    method defines them; the three formulas are tied first to ``scipy.stats.gennorm``
-    at the fit. The sample is that of N-27 (:func:`_gen_normal_sample`), whose excess
-    kurtosis lies inside the family's range (above −1.2). Today the fitted law's mean
-    is the median, 3.1185 against the sample mean 2.8700, and its variance and
-    excess kurtosis are 5.8092 and 0.1220 against the sample's 5.7472 and 0.0535.
-    Tolerances: relative 1e-8 for the mean and the variance,
-    absolute 1e-8 for the excess kurtosis, whose value can be near 0; a method of
-    moments solves one equation in β numerically and the rest in closed form.
-    """
-    x = _gen_normal_sample()
-    fitted = gen_normal.fit(jnp.asarray(x), method="mom").params
-    mu, alpha, beta = (float(fitted[k]) for k in ("mu", "alpha", "beta"))
-    law = {
-        "mean": mu,
-        "variance": float(
-            alpha**2 * scipy.special.gamma(3.0 / beta) / scipy.special.gamma(1.0 / beta)
-        ),
-        "excess kurtosis": float(
-            scipy.special.gamma(5.0 / beta)
-            * scipy.special.gamma(1.0 / beta)
-            / scipy.special.gamma(3.0 / beta) ** 2
-            - 3.0
-        ),
-    }
-    reference = scipy.stats.gennorm(beta, loc=mu, scale=alpha)
-    mean, variance, _, kurtosis = (float(v) for v in reference.stats(moments="mvsk"))
-    _require(
-        abs(law["mean"] - mean) < 1e-12
-        and abs(law["variance"] / variance - 1.0) < 1e-12
-        and abs(law["excess kurtosis"] - kurtosis) < 1e-10,
-        f"the moments {law} against scipy's {(mean, variance, kurtosis)}",
-    )
-    sample = {
-        "mean": float(np.mean(x)),
-        "variance": float(np.var(x)),
-        "excess kurtosis": float(scipy.stats.kurtosis(x, fisher=True, bias=True)),
-    }
-    _require(sample["excess kurtosis"] > -1.2, "the sample's excess kurtosis")
-    observed, expected = law[moment], sample[moment]
-    if moment == "excess kurtosis":
-        close = abs(observed - expected) <= 1e-8
-    else:
-        close = abs(observed / expected - 1.0) <= 1e-8
-    assert close, (
-        f'gen_normal.fit(method="mom") ({mu:.6f}, {alpha:.6f}, {beta:.6f}): the '
-        f"fitted law's {moment} is {observed!r}, the sample's {expected!r}"
-    )
-
-
-@known_defect("N-30")
-@pytest.mark.parametrize(
-    "family",
-    [
-        "gaussian_copula",
-        pytest.param("student_t_copula", marks=pytest.mark.heavy),
-    ],
-)
-def test_n_30_copula_fit_kendall(family):
-    """The correlation matrix of a copula fitted with ``corr_method="kendall"``.
-
-    N-30: ``fit_copula`` of the elliptical and normal-mixture copulas hands
-    ``corr_method`` on to ``copulax.multivariate.corr`` and takes what it returns as
-    the copula's correlation matrix. For an elliptical copula with correlation ρ,
-    Kendall's τ is (2/π)·arcsin ρ, so the estimate of ρ from τ̂ is sin(πτ̂/2)
-    (McNeil, Frey and Embrechts 2005, Proposition 5.37); the default
-    ``"rm_pp_kendall"`` applies it, and ``"kendall"`` returns τ̂ itself as the
-    correlation: 0.3190 where ρ = 0.5 and 0.7127 where ρ = 0.9 (errors −0.181 and
-    −0.187) on the status audit's samples of 2,000. The correct value with
-    ``"kendall"``, the estimator the name selects, is sin(πτ̂/2) with τ̂ from
-    ``scipy.stats.kendalltau`` of the same pseudo-observations; the default fit is
-    tied to it first. Absolute tolerance 1e-10: the default fit equals it to 6e-17.
-
-    The sample: 2,000 draws of a bivariate normal with correlation 0.5 from NumPy's
-    generator seeded 2026, as pseudo-observations rank / 2,001. The Student-t copula
-    takes the correlation matrix by the same code before it fits ν. Not asserted:
-    ``"spearman"`` and ``"pearson"``, which return Spearman's ρ of the
-    pseudo-observations and their Pearson correlation, the same number for ranks
-    (0.4649 here, where sin(πτ̂/2) is 0.4808; on the status audit's samples 0.4630
-    and 0.4626 where ρ = 0.5, of which the sample accounts for −0.020). The inversion
-    of Spearman's ρ is 2·sin(πρ_S/6) for the Gaussian copula and has no closed form
-    for the Student-t, so what those names should return is a choice for the repair.
-    """
-    copula = {"gaussian_copula": gaussian_copula, "student_t_copula": student_t_copula}[
-        family
-    ]
-    rng = np.random.default_rng(2026)
-    x = rng.multivariate_normal([0.0, 0.0], [[1.0, 0.5], [0.5, 1.0]], size=2000)
-    u = scipy.stats.rankdata(x, axis=0) / 2001.0
-    tau = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
-    expected = float(np.sin(0.5 * np.pi * tau))
-    default = jax.block_until_ready(copula.fit_copula(jnp.asarray(u)))
-    default_rho = float(np.asarray(default["copula"]["sigma"])[0, 1])
-    _require(
-        abs(default_rho - expected) < 1e-12,
-        f"the default fit's correlation {default_rho!r} against sin(πτ/2) "
-        f"= {expected!r}",
-    )
-    fitted = jax.block_until_ready(
-        copula.fit_copula(jnp.asarray(u), corr_method="kendall")
-    )
-    observed = float(np.asarray(fitted["copula"]["sigma"])[0, 1])
-    assert abs(observed - expected) <= 1e-10, (
-        f'{family}.fit_copula(u, corr_method="kendall"): correlation {observed!r}, '
-        f"where sin(πτ̂/2) = {expected!r} (τ̂ = {tau!r})"
-    )
-
-
-@known_defect("N-31")
-@pytest.mark.heavy
-def test_n_31_skewed_t_mle_fit_maximum():
-    """The ``mle`` fit of the skewed-t law against the maximum.
-
-    N-31: ``skewed_t.fit(method="mle")``, documented as "projected-gradient maximum
-    likelihood", stops far below the maximum of the likelihood at its default budget
-    (``lr=0.1``, ``maxiter=100``), with no warning. The correct fit is the maximum
-    likelihood estimate: its log-likelihood within 0.01 of the maximum. The maximum is
-    found without the library, by Nelder-Mead (SciPy, ``xatol`` and ``fatol`` 1e-10)
-    on :func:`_skewed_t_logpdf`, started at the parameters the sample was drawn from
-    and at the default (``em``) fit, and must be at least as high as both. The
-    library's log-density is tied to :func:`_skewed_t_logpdf` at the truth first
-    (relative 1e-8; they agree to 1.3e-9). At the ``mle`` fit the two differ by up to
-    2.4e-5 per point, all of it the error of ``log_kv``'s large-argument series at
-    order 5.87 and arguments above 89 (row N-39), so every log-likelihood compared
-    here is computed with :func:`_skewed_t_logpdf`.
-
-    The sample: 500 draws of the law at ν = 4.5, μ = 3, σ = 2.5, γ = 2.5, as
-    μ + γW + σ√W·Z with W = 1/G, G gamma with shape and rate ν/2, from NumPy's
-    generator seeded 1 (the 500 values of G first, then Z). Today the fit is ν 10.74,
-    μ −4.94, σ 1.074, γ 10.82, 33.81 below the maximum (−1435.152116) and 32.53 below
-    the parameters the sample was drawn from; with ``maxiter=1000`` it ends 3.2e-5
-    below the maximum. On eight such samples (seeds 0 to 7) it ended between 0.25 and
-    254.5 below the maximum, and below the law's own parameters on five; the status
-    audit of December 2026 recorded 6.03 below the ``em`` fit on its own sample of
-    500. Row D-4b-9b is the same failure, a default budget that stalls, in the default
-    method ``em``. Tolerance 0.01: the fit run to convergence comes within 3.2e-5 of
-    the maximum, and today's ends 3,381 times further away.
-    """
-    truth = [4.5, 3.0, 2.5, 2.5]
-    rng = np.random.default_rng(1)
-    w = 1.0 / rng.gamma(0.5 * truth[0], 2.0 / truth[0], 500)
-    x = truth[1] + truth[3] * w + truth[2] * np.sqrt(w) * rng.standard_normal(500)
-
-    def loglik(p: np.ndarray) -> float:
-        if p[0] <= 0.0 or p[2] <= 0.0:
-            return -np.inf
-        value = float(np.sum(_skewed_t_logpdf(x, *p)))
-        return value if np.isfinite(value) else -np.inf
-
-    law = dict(zip(("nu", "mu", "sigma", "gamma"), truth, strict=True))
-    library = np.asarray(skewed_t.logpdf(jnp.asarray(x), params=law), dtype=float)
-    _require(
-        bool(
-            np.allclose(
-                library.ravel(), _skewed_t_logpdf(x, *truth), rtol=1e-8, atol=0.0
-            )
-        ),
-        "the library's log-density against _skewed_t_logpdf at the truth",
-    )
-    fitted = skewed_t.fit(jnp.asarray(x), method="mle").params
-    estimate = [float(fitted[k]) for k in ("nu", "mu", "sigma", "gamma")]
-    default = skewed_t.fit(jnp.asarray(x)).params
-    em_point = [float(default[k]) for k in ("nu", "mu", "sigma", "gamma")]
-    bounds = [loglik(np.asarray(truth)), loglik(np.asarray(em_point))]
-    maximum = -np.inf
-    for start in (truth, em_point):
-        result = scipy.optimize.minimize(
-            lambda p: -loglik(p),
-            x0=start,
-            method="Nelder-Mead",
-            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
-        )
-        _require(bool(result.success), f"the outside maximisation: {result.message}")
-        maximum = max(maximum, -float(result.fun))
-    _require(
-        bool(np.all(np.isfinite(bounds))) and maximum >= max(bounds),
-        f"the outside maximum {maximum!r} is below the truth's or the em fit's "
-        f"log-likelihood {bounds}",
-    )
-    observed = loglik(np.asarray(estimate))
-    assert observed >= maximum - 0.01, (
-        f'skewed_t.fit(method="mle"): {estimate}, log-likelihood {observed!r}, '
-        f"{observed - maximum:+.6f} from the maximum {maximum!r}"
-    )
-
-
-@known_defect("N-32")
-@pytest.mark.heavy
-def test_n_32_mvt_gh_em_fit_below_ldmle():
-    """The default fit of the multivariate GH law against the ``ldmle`` fit.
-
-    N-32: ``mvt_gh.fit`` documents its default method ``em`` as the ECME algorithm
-    (McNeil, Frey and Embrechts 2005, Section 3.4.2), a maximum likelihood method,
-    "generally more robust and faster-converging than LDMLE", and ``ldmle`` as a
-    maximum likelihood fit that takes μ and Σ from sample moments. On the sample below
-    the ``em`` fit ends below the ``ldmle`` fit of the same data. Every member of the
-    family is a lower bound for the maximum of the likelihood, so the ``em`` fit has
-    not reached it. The correct fit has a log-likelihood at least that of the
-    ``ldmle`` fit, less 0.01. Both log-likelihoods are computed without the library,
-    with :func:`_mvt_gh_logpdf` at x − μ (it has location 0), which is tied first to
-    the library's log-density at both fits (relative 1e-12; they agree to 5e-15).
-
-    The sample: 500 draws in two dimensions of the law at λ = −1/2, χ = ψ = 1,
-    μ = γ = 0, Σ = I, as √W·Z with W inverse Gaussian of mean 1 and shape 1 (NumPy's
-    ``wald``, which is the GIG law at λ = −1/2, χ = ψ = 1) and Z standard normal, from
-    NumPy's generator seeded 5 (the 500 values of W first). Today ``em`` ends at
-    −1311.2033 and ``ldmle`` at −1310.5992, 0.604 above; ``em`` with ``maxiter=300``
-    ends 0.398 below ``ldmle`` and with ``maxiter=1000`` 0.017 above, so its default
-    budget stalls, as rows D-4b-9a to D-4b-9c record for univariate fits. On eight such
-    samples (seeds 0 to 7) ``em`` ended below ``ldmle`` on six, by 0.02 to 0.60; the
-    status audit of December 2026 recorded 2.31 below on its own sample of 500 in two
-    dimensions (and 6.11 above in five).
-    """
-    rng = np.random.default_rng(5)
-    w = rng.wald(1.0, 1.0, 500)
-    x = np.sqrt(w)[:, None] * rng.standard_normal((500, 2))
-    logliks = {}
-    for method in ("em", "ldmle"):
-        fitted = mvt_gh.fit(jnp.asarray(x), method=method)
-        p = {k: np.asarray(v, dtype=float) for k, v in fitted.params.items()}
-        outside = _mvt_gh_logpdf(
-            x - np.ravel(p["mu"]),
-            float(p["lamb"]),
-            float(p["chi"]),
-            float(p["psi"]),
-            p["sigma"],
-            np.ravel(p["gamma"]),
-        )
-        library = np.asarray(
-            mvt_gh.logpdf(jnp.asarray(x), params=fitted.params), dtype=float
-        ).ravel()
-        _require(
-            bool(np.allclose(library, outside, rtol=1e-12, atol=0.0)),
-            f"the library's log-density against _mvt_gh_logpdf at the {method} fit",
-        )
-        logliks[method] = float(np.sum(outside))
-    _require_finite(np.array(list(logliks.values())), "the log-likelihoods")
-    assert logliks["em"] >= logliks["ldmle"] - 0.01, (
-        f"mvt_gh.fit (em): log-likelihood {logliks['em']!r}, "
-        f"{logliks['em'] - logliks['ldmle']:+.6f} from the ldmle fit's "
-        f"{logliks['ldmle']!r}"
-    )
-
-
-@known_defect("N-33")
-@pytest.mark.heavy
-@pytest.mark.parametrize("seed", [6, 7])
-def test_n_33_nig_fit_maximum(seed):
-    """The default fit of the NIG law against the maximum.
-
-    N-33: ``nig.fit`` (default method ``em``, documented as "iterated Karlis (2002) EM
-    step", ``maxiter=100``) stops short of the maximum of the likelihood, with no
-    warning. The correct fit is the maximum likelihood estimate: its log-likelihood
-    within 0.01 of the maximum, found without the library by Nelder-Mead (SciPy,
-    ``xatol`` and ``fatol`` 1e-10) on ``scipy.stats.norminvgauss`` (a = αδ, b = βδ,
-    loc μ, scale δ), started at the parameters the sample was drawn from and at the
-    fit, and at least as high as the former. The library's log-density is tied to
-    SciPy's at the truth first (relative 1e-8). At the fit on the second sample the
-    two differ by up to 5.3e-8 per point, all of it the error of ``log_kv``'s
-    large-argument series at order 1 (row N-39), so every log-likelihood compared here
-    is computed with SciPy.
-
-    The samples: 500 draws of the law at α = 1, β = 0.6, δ = 2.5, μ = 3, as
-    μ + βW + √W·Z with W inverse Gaussian of mean δ/√(α² − β²) and shape δ² (NumPy's
-    ``wald``) and Z standard normal, from NumPy's generator seeded 6 and 7 (the 500
-    values of W first). Today the fit ends 0.220 and 0.799 below the maximums
-    (−1055.992318 and −1084.134613). With ``maxiter=1000`` it reaches the first and
-    still ends 0.787 below the second, which ``method="mle"`` with ``maxiter=1000``
-    reaches. On eight such samples (seeds 0 to 7) the default fit ended between 0.001
-    and 0.799 below the maximum; the status audit of December 2026 recorded 0.162 below
-    the ``mle`` fit on its own sample of 500. Rows D-4b-9a to D-4b-9c record default
-    budgets that stall in the gh, skewed-t and GIG fits; on the second sample a larger
-    budget is not enough. Tolerance 0.01: ``mle`` with ``maxiter=1000`` reaches both
-    maximums to 1e-6, and today's fit ends 22 and 80 times further away.
-    """
-    alpha, beta, delta, mu = 1.0, 0.6, 2.5, 3.0
-    rng = np.random.default_rng(seed)
-    w = rng.wald(delta / np.sqrt(alpha**2 - beta**2), delta**2, 500)
-    x = mu + beta * w + np.sqrt(w) * rng.standard_normal(500)
-
-    def loglik(p: np.ndarray) -> float:
-        a, b, d, m = p
-        if d <= 0.0 or a <= abs(b):
-            return -np.inf
-        return float(
-            np.sum(scipy.stats.norminvgauss.logpdf(x, a * d, b * d, loc=m, scale=d))
-        )
-
-    law = {"alpha": alpha, "beta": beta, "delta": delta, "mu": mu}
-    library = np.asarray(nig.logpdf(jnp.asarray(x), params=law), dtype=float).ravel()
-    outside = scipy.stats.norminvgauss.logpdf(
-        x, alpha * delta, beta * delta, loc=mu, scale=delta
-    )
-    _require(
-        bool(np.allclose(library, outside, rtol=1e-8, atol=0.0)),
-        "the library's log-density against scipy.stats.norminvgauss at the truth",
-    )
-    fitted = nig.fit(jnp.asarray(x)).params
-    estimate = [float(fitted[k]) for k in ("alpha", "beta", "delta", "mu")]
-    truth = loglik(np.array([alpha, beta, delta, mu]))
-    maximum = -np.inf
-    for start in ([alpha, beta, delta, mu], estimate):
-        result = scipy.optimize.minimize(
-            lambda p: -loglik(p),
-            x0=start,
-            method="Nelder-Mead",
-            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
-        )
-        _require(bool(result.success), f"the outside maximisation: {result.message}")
-        maximum = max(maximum, -float(result.fun))
-    _require(
-        np.isfinite(truth) and maximum >= truth,
-        f"the outside maximum {maximum!r} is below the truth's {truth!r}",
-    )
-    observed = loglik(np.asarray(estimate))
-    assert observed >= maximum - 0.01, (
-        f"nig.fit on the sample of seed {seed}: {estimate}, log-likelihood "
-        f"{observed!r}, {observed - maximum:+.6f} from the maximum {maximum!r}"
     )
