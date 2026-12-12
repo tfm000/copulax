@@ -740,6 +740,16 @@ KNOWN_DEFECTS: dict[str, str] = {
         "relative, so log K_14.5(2e-4) is 156.719517 where it is 156.719554, and "
         "log K_v(1e-9) for v = 9e-5 is that of v = 0."
     ),
+    "N-67": (
+        "`copulax.special.igammainv` and `gamma.ppf` far in the lower tail at a large "
+        "shape: The Halley iteration stops short and its value is returned, so at "
+        "a = 100 and p = 1e-100 both give 2.7521 where the quantile is 3.9508."
+    ),
+    "N-68": (
+        "`copulax.special.trigamma` at negative arguments below about −7: It returns "
+        "6.24e8 at −10.7 and −0.0625 at −15.5, where ψ′ is 14.990 and 9.807, and the "
+        "documented domain is x > 0, so the answer should be NaN or the true value."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -825,7 +835,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 155
+REGISTER_ROWS = 157
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -11450,3 +11460,87 @@ def test_n_66_log_kv_small_argument_accuracy(v, x):
         atol=0.0,
         err_msg=f"log_kv({v}, {x})",
     )
+
+
+@known_defect("N-67")
+@pytest.mark.parametrize("function", ["igammainv", "gamma-ppf"])
+def test_n_67_igammainv_far_lower_tail(function):
+    """The inverse of the regularised lower incomplete gamma function far in its tail.
+
+    N-67: ``igammainv(a, p)`` refines a starting value by six Halley steps
+    (``_igammainv_impl``, ``special.py:822``) and returns where the steps end,
+    converged or not. At a = 100 and p = 1e-100 they end at 2.75210641, where
+    P(100, ·) is 6.5e-116, and the quantile is 3.95079881; ``gamma.ppf``, which
+    divides ``igammainv(α, q)`` by β (``gamma.py:113-116``), returns the same at
+    α = 100, β = 1. At p = 1e-50 the error is 2.7e-10 relative, and at
+    p = 1e-30, 1e-20 and 1e-10, and at p = 1e-100 for a = 10, 20, 50 and 1,000, below
+    2e-15. Correct: the quantile, SciPy's ``scipy.special.gammaincinv``, or NaN: beyond
+    the solver's reach a quantile is NaN and never a wrong finite number (the
+    project's decision of 3 December 2026, row B2-2); the test accepts both. A guard
+    ties SciPy's value to its own regularised gamma function (P(100, x) = 1e-100 to
+    relative 1e-10), and a control checks the call at p = 1e-30 against SciPy
+    (relative 1e-12). Tolerance: relative 1e-9 with ``atol=0.0``; today's error is
+    0.30.
+    """
+    a, p = 100.0, 1e-100
+    expected = float(scipy.special.gammaincinv(a, p))
+    _require(
+        np.isfinite(expected)
+        and abs(float(scipy.special.gammainc(a, expected)) / p - 1.0) <= 1e-10,
+        f"SciPy's quantile {expected!r} does not invert its own P(a, x)",
+    )
+
+    def call(probability: float) -> float:
+        if function == "igammainv":
+            return float(igammainv(jnp.asarray(a), jnp.asarray(probability)))
+        params = {"alpha": a, "beta": 1.0}
+        return float(gamma.ppf(jnp.asarray([probability]), params=params)[0])
+
+    control = call(1e-30)
+    reference = float(scipy.special.gammaincinv(a, 1e-30))
+    _require(
+        abs(control / reference - 1.0) <= 1e-12,
+        f"{function} at p = 1e-30 is {control!r} against SciPy's {reference!r}",
+    )
+    observed = call(p)
+    accepted = bool(np.isnan(observed)) or abs(observed / expected - 1.0) <= 1e-9
+    assert accepted, (
+        f"{function} at a = {a}, p = {p}: {observed!r}, where the quantile is "
+        f"{expected!r}"
+    )
+
+
+@known_defect("N-68")
+@pytest.mark.parametrize("x", [-10.7, -15.5])
+def test_n_68_trigamma_negative_argument(x):
+    """``trigamma`` at negative arguments.
+
+    N-68: ``trigamma`` differentiates ``jax.scipy.special.gammaln`` twice
+    (``special.py:799-816``) and documents x > 0. At negative non-integer arguments
+    it returns the right value down to about −5.5 (relative 2e-13), then 3.9e-6 off
+    at −7.7, 0.84 % off at −8.3, and numbers unrelated to the function below:
+    −8.65e29 at −9.9, 6.24e8 at −10.7, −0.0625 at −15.5, where ψ′ is positive
+    everywhere. Correct: NaN, the answer to an argument outside the documented domain
+    (as the library's quantiles give for a probability outside [0, 1]), or the true
+    ψ′(x), which exists for every negative non-integer; the test accepts both. The
+    reference is SciPy's ``polygamma(1, x)``, tied by a guard to the reflection
+    formula ψ′(1 − x) + ψ′(x) = π²/sin²(πx) with SciPy at the positive argument 1 − x
+    (relative 1e-12); a control checks ψ′(1/2) = π²/2 (relative 1e-13).
+    Tolerance: relative 1e-10 with ``atol=0.0``.
+    """
+    expected = float(scipy.special.polygamma(1, x))
+    reflected = float(
+        np.pi**2 / np.sin(np.pi * x) ** 2 - scipy.special.polygamma(1, 1.0 - x)
+    )
+    _require(
+        np.isfinite(expected) and abs(expected / reflected - 1.0) <= 1e-12,
+        f"SciPy's ψ′({x}) = {expected!r} against the reflection formula {reflected!r}",
+    )
+    control = float(trigamma(jnp.asarray([0.5]))[0])
+    _require(
+        abs(control / (np.pi**2 / 2.0) - 1.0) <= 1e-13,
+        f"trigamma(0.5) is {control!r}, not π²/2",
+    )
+    observed = float(trigamma(jnp.asarray([x]))[0])
+    accepted = bool(np.isnan(observed)) or abs(observed / expected - 1.0) <= 1e-10
+    assert accepted, f"trigamma({x}) = {observed!r}, where ψ′({x}) = {expected!r}"
