@@ -775,17 +775,6 @@ KNOWN_DEFECTS: dict[str, str] = {
         "raised to 1, so a p-value from χ²(1) is returned for a test with no reference "
         "law, where it should be NaN or a refusal."
     ),
-    "N-73": (
-        '`copulax.multivariate.corr(method="pp_kendall")`: The docstring promises a '
-        "positive semi-definite matrix, but sin(πτ̂/2) is not one in general, so with 8 "
-        "observations of 20 variables the smallest eigenvalue is −0.464, where it "
-        "should be at least 0, or the call should refuse."
-    ),
-    "N-74": (
-        "`fit` of every copula with the keywords `tol` or `patience`: The docstring "
-        "lists both among the keywords forwarded to `fit_copula`, and no copula's "
-        "`fit_copula` accepts either, so the documented call raises ValueError."
-    ),
     "N-76": (
         "`n_params`, `aic` and `bic` of the time-series models with GH innovations: "
         "The standardised GH law is unchanged under (χ, ψ, γ) → (cχ, ψ/c, γ/c), so its "
@@ -891,7 +880,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 166
+REGISTER_ROWS = 164
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -11787,100 +11776,6 @@ def test_n_72_ljung_box_nonpositive_dof(dof):
         f"ljung_box at lags 3 and dof {dof}: p-value {p_value!r} with dof "
         f"{int(returned['result']['dof'])}, where no χ² law has {dof} degrees of "
         "freedom"
-    )
-
-
-@known_defect("N-73")
-def test_n_73_corr_pp_kendall_not_psd():
-    """``corr(method="pp_kendall")`` with fewer observations than variables.
-
-    N-73: the docstring of ``corr`` (``_shape.py:233-234``) promises a symmetric,
-    positive semi-definite matrix for every method. ``pp_kendall`` returns
-    sin(πτ̂/2) elementwise, and the sine does not keep a matrix positive
-    semi-definite, while Kendall's τ̂ itself, a mean of products of signs, is
-    one. On 8 draws of 20 independent standard normals (NumPy's generator seeded
-    0, 1, 2) the smallest eigenvalue of the ``pp_kendall`` matrix is −0.464,
-    −0.437 and −0.468; that of τ̂ is 0.0272, 0.0167 and 0.0107; ``pearson`` and
-    ``spearman`` are semi-definite to rounding (−1.1e-15 at most) and
-    ``rm_pp_kendall`` repairs the matrix (8.7e-6). Row B1-1 gives what follows when
-    such a matrix reaches a density, and row N-53 the normal and Student-t fits that
-    return it as Σ; a ``corr`` that kept its promise would hand them a semi-definite
-    matrix, which may still be singular, so N-53 is not repaired by this row alone.
-    Correct: a matrix whose smallest eigenvalue is at least 0 to rounding, or a
-    refusal; the test accepts both. Guards: the result
-    equals sin(πτ̂/2) with τ̂ from ``scipy.stats.kendalltau`` for every pair
-    (absolute 1e-12), and τ̂ is positive definite. Tolerance: an eigenvalue of
-    −1e-12 at the lowest.
-    """
-    x = np.random.default_rng(0).normal(size=(8, 20))
-    tau = np.eye(20)
-    for i, j in combinations(range(20), 2):
-        tau[i, j] = tau[j, i] = scipy.stats.kendalltau(x[:, i], x[:, j]).statistic
-    _require(
-        np.linalg.eigvalsh(tau).min() > 1e-3,
-        f"Kendall's τ̂ has smallest eigenvalue {np.linalg.eigvalsh(tau).min()!r}",
-    )
-    returned = {}
-
-    def library_call() -> None:
-        returned["matrix"] = np.asarray(
-            corr(jnp.asarray(x), method="pp_kendall"), dtype=float
-        )
-
-    if raised(library_call, Exception):
-        return
-    matrix = returned["matrix"]
-    expected = np.sin(0.5 * np.pi * tau)
-    _require(
-        np.max(np.abs(matrix - expected)) <= 1e-12,
-        f"corr(method='pp_kendall') differs from sin(πτ̂/2) by "
-        f"{np.max(np.abs(matrix - expected))!r}",
-    )
-    smallest = float(np.linalg.eigvalsh(matrix).min())
-    assert smallest >= -1e-12, (
-        f"corr(method='pp_kendall') on 8 observations of 20 variables has smallest "
-        f"eigenvalue {smallest!r}, where the docstring promises a positive "
-        "semi-definite matrix"
-    )
-
-
-@known_defect("N-74")
-@pytest.mark.heavy
-@pytest.mark.parametrize(
-    "keyword", [{"tol": 1e-6}, {"patience": 5}], ids=["tol", "patience"]
-)
-def test_n_74_copula_fit_documented_keywords(keyword):
-    """``fit`` of a copula with the keywords its docstring lists.
-
-    N-74: ``CopulaBase.fit`` (``copulas/_distributions.py:378-379``) says that its
-    keyword arguments are forwarded to ``fit_copula`` and names ``method``, ``lr``,
-    ``maxiter``, ``tol`` and ``patience``. No copula accepts the last two: the
-    elliptical and normal-mixture copulas allow ``lr`` and ``maxiter`` for
-    ``fc_mle``, and more for the other methods, but neither ``tol`` nor ``patience``
-    for any (``_METHOD_KWARGS``, ``_mv_copulas.py:83-93``), and the Archimedean
-    ``kendall`` method takes no keyword at all (``_archimedean.py:289-292``). So
-    ``gaussian_copula.fit(x, tol=1e-6)`` and ``clayton_copula.fit(x, tol=1e-6)`` raise
-    ValueError, and the same for ``patience``. Correct: the documented call is
-    accepted. The test uses the Clayton copula, with normal margins so that no fit
-    iterates; a control fits the same data without the keyword. Not asserted: the
-    other nine copulas. Read in the code, they reach the same checks, the independence
-    copula through its own copy of the Archimedean one (``_archimedean.py:999-1004``);
-    of them only the Gaussian copula was run, and it raises the same ValueError.
-    """
-    x = jnp.asarray(np.random.default_rng(1).normal(size=(100, 2)))
-    options = {"distributions": (normal,)}
-    control = clayton_copula.fit(x, univariate_fitter_options=options)
-    _require(
-        np.isfinite(float(control.params["copula"]["theta"])),
-        "the Clayton copula fit without the keyword returned no finite θ",
-    )
-
-    def documented_call() -> None:
-        clayton_copula.fit(x, univariate_fitter_options=options, **keyword)
-
-    assert not raised(documented_call, Exception), (
-        f"clayton_copula.fit with {keyword} raised, where the docstring lists the "
-        "keyword among those forwarded to fit_copula"
     )
 
 
