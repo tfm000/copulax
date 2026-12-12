@@ -11797,8 +11797,11 @@ def test_n_73_corr_pp_kendall_not_psd():
     −0.437 and −0.468; that of τ̂ is 0.0272, 0.0167 and 0.0107; ``pearson`` and
     ``spearman`` are semi-definite to rounding (−1.1e-15 at most) and
     ``rm_pp_kendall`` repairs the matrix (8.7e-6). Row B1-1 gives what follows when
-    such a matrix reaches a density. Correct: a matrix whose smallest eigenvalue is
-    at least 0 to rounding, or a refusal; the test accepts both. Guards: the result
+    such a matrix reaches a density, and row N-53 the normal and Student-t fits that
+    return it as Σ; a ``corr`` that kept its promise would hand them a semi-definite
+    matrix, which may still be singular, so N-53 is not repaired by this row alone.
+    Correct: a matrix whose smallest eigenvalue is at least 0 to rounding, or a
+    refusal; the test accepts both. Guards: the result
     equals sin(πτ̂/2) with τ̂ from ``scipy.stats.kendalltau`` for every pair
     (absolute 1e-12), and τ̂ is positive definite. Tolerance: an eigenvalue of
     −1e-12 at the lowest.
