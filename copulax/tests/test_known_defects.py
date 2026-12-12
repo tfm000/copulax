@@ -688,6 +688,18 @@ KNOWN_DEFECTS: dict[str, str] = {
         "moment start's bracket [2.5, 200] and above the optimiser's own bound of "
         "10.00005, where it should be NaN as well, or the fit should refuse."
     ),
+    "N-58": (
+        "`gamma.fit` on a sample with one far outlier: The fit stops at its step "
+        "budget far below the maximum, so on 999 draws of shape 3 and rate 2 with the "
+        "value 1e4 added it ends 234.2 below (shape 0.616, rate 0.0554, where the "
+        "maximum is at 0.309 and 0.0269), and reaches the maximum with 1,000 steps."
+    ),
+    "N-59": (
+        "`ig.fit` on a sample with one far outlier: The fit stops at its step budget "
+        "far below the maximum, so on 999 draws of α 4 and β 2 with the value 1e4 "
+        "added it ends 178.6 below (α 7.44, β 3.75, where the maximum is at 3.63 and "
+        "1.83), and comes within 0.0004 of it with 1,000 steps."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -773,7 +785,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 146
+REGISTER_ROWS = 148
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -10832,4 +10844,179 @@ def test_n_57_student_t_copula_single_observation():
     assert np.isnan(nu), (
         f"student_t_copula.fit_copula on one observation: ν {nu!r} beside a Σ with "
         f"{int(np.isnan(sigma).sum())} of {sigma.size} entries NaN"
+    )
+
+
+def _nelder_mead_maximum(
+    loglik: Callable[[np.ndarray], float], starts: list[list[float]]
+) -> float:
+    """Return the largest log-likelihood that Nelder-Mead reaches from several starts.
+
+    SciPy's Nelder-Mead, ``xatol`` and ``fatol`` 1e-10, minimises the negated
+    log-likelihood from each start; a run that does not report success raises
+    ``RuntimeError`` through :func:`_require`.
+
+    Parameters
+    ----------
+    loglik : callable
+        Maps a parameter vector to a log-likelihood, ``-inf`` outside the parameter
+        space.
+    starts : list of list of float
+        The starting points.
+
+    Returns
+    -------
+    float
+        The largest of the maximums found.
+    """
+    best = -np.inf
+    for start in starts:
+        result = scipy.optimize.minimize(
+            lambda p: -loglik(p),
+            x0=np.asarray(start, dtype=float),
+            method="Nelder-Mead",
+            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
+        )
+        _require(bool(result.success), f"the outside maximisation: {result.message}")
+        best = max(best, -float(result.fun))
+    return best
+
+
+@known_defect("N-58")
+@pytest.mark.heavy
+def test_n_58_gamma_fit_far_outlier():
+    """The gamma fit on a sample with one far outlier, against the maximum.
+
+    N-58: ``gamma.fit`` (maximum likelihood by ``projected_gradient``, ``lr=0.1``,
+    ``maxiter=100``, from the method-of-moments start of ``gamma.py:159-166``) stops
+    far below the maximum of the likelihood when one value lies far out, with no
+    warning. The outlier sets the start: the sample mean and variance, which it
+    dominates, give shape 0.0013194 and rate 0.00011494, where the maximum is at shape
+    0.30886 and rate 0.026907. Correct: the maximum likelihood estimate, its
+    log-likelihood within 0.01 of the maximum. The maximum: SciPy's
+    ``scipy.stats.gamma.fit`` with ``floc=0``, polished by Nelder-Mead from that
+    estimate and from the library's fit (:func:`_nelder_mead_maximum`), and at least
+    the log-likelihood of SciPy's estimate. Every log-likelihood here is SciPy's, and
+    the library's log-density is tied to SciPy's at the law the sample was drawn from
+    first (relative 1e-10).
+
+    The sample: 999 draws of the gamma law with shape 3 and rate 2 (NumPy's generator
+    seeded 4, ``gamma(3, 0.5)``) and the value 1e4. Today the fit ends at shape 0.61589
+    and rate 0.055438, 234.198 below the maximum −2641.762253. With ``maxiter=1000`` it
+    reaches the maximum (to 1e-9), while the fit of the data divided by their standard
+    deviation, mapped back, ends 156.5 below: the cause is the step budget, as in rows
+    D-4b-9a to D-4b-9c, N-31, N-33 and N-34, and not the scale of row D-4a-10a, where
+    more steps do not help (on 1,000 draws of the same law times 100 the fit ends
+    0.0761 below the maximum with 100 steps and with 1,000) and the standardised fit
+    does. The Student-t fit on such a sample is the second case of row D-4b-10.
+    Tolerance 0.01: 1,000 steps reach the maximum to 1e-9, and today's fit ends 23,000
+    times further away.
+    """
+    rng = np.random.default_rng(4)
+    x = np.concatenate([rng.gamma(3.0, 0.5, 999), [1e4]])
+
+    def loglik(p: np.ndarray) -> float:
+        shape, rate = p
+        if shape <= 0.0 or rate <= 0.0:
+            return -np.inf
+        return float(np.sum(scipy.stats.gamma.logpdf(x, shape, scale=1.0 / rate)))
+
+    library = np.asarray(
+        gamma.logpdf(jnp.asarray(x), params={"alpha": 3.0, "beta": 2.0}), dtype=float
+    ).ravel()
+    _require(
+        bool(
+            np.allclose(
+                library,
+                scipy.stats.gamma.logpdf(x, 3.0, scale=0.5),
+                rtol=1e-10,
+                atol=0.0,
+            )
+        ),
+        "the library's log-density against scipy.stats.gamma at the truth",
+    )
+    shape_hat, _, scale_hat = scipy.stats.gamma.fit(x, floc=0)
+    outside = [float(shape_hat), 1.0 / float(scale_hat)]
+    fitted = gamma.fit(jnp.asarray(x)).params
+    estimate = [float(fitted["alpha"]), float(fitted["beta"])]
+    maximum = _nelder_mead_maximum(loglik, [outside, estimate])
+    _require(
+        np.isfinite(maximum) and maximum >= loglik(np.asarray(outside)),
+        f"the outside maximum {maximum!r} is below SciPy's estimate's "
+        f"{loglik(np.asarray(outside))!r}",
+    )
+    observed = loglik(np.asarray(estimate))
+    assert observed >= maximum - 0.01, (
+        f"gamma.fit on 999 draws and the value 1e4: shape and rate {estimate}, "
+        f"log-likelihood {observed!r}, {observed - maximum:+.6f} from the maximum "
+        f"{maximum!r}"
+    )
+
+
+@known_defect("N-59")
+@pytest.mark.heavy
+def test_n_59_ig_fit_far_outlier():
+    """The inverse gamma fit on a sample with one far outlier, against the maximum.
+
+    N-59: ``ig.fit`` (maximum likelihood by ``projected_gradient``, ``lr=0.1``,
+    ``maxiter=100``, from the method-of-moments start α = 2 + mean²/variance,
+    β = mean·(α − 1) of ``ig.py:171-172``) stops far below the maximum of the
+    likelihood when one value lies far out, with no warning. The outlier sets the
+    start, α 2.0011 and β 10.697, where the maximum is at α 3.6253 and β 1.8316.
+    Correct: the maximum likelihood estimate, its log-likelihood within 0.01 of the
+    maximum. The maximum: SciPy's ``scipy.stats.invgamma.fit`` with ``floc=0``
+    (shape α, scale β), polished by Nelder-Mead from that estimate and from the
+    library's fit (:func:`_nelder_mead_maximum`), and at least the log-likelihood of
+    SciPy's estimate. Every log-likelihood here is SciPy's, and the library's
+    log-density is tied to SciPy's at the law the sample was drawn from first
+    (relative 1e-10).
+
+    The sample: 999 draws of the inverse gamma law with α 4 and β 2, as 1/G with G of
+    the gamma law with shape 4 and rate 2 (NumPy's generator seeded 4,
+    ``1 / gamma(4, 0.5)``), and the value 1e4. Today the fit ends at α 7.4353 and
+    β 3.7541, 178.584 below the maximum −282.175589. With ``maxiter=1000`` it ends
+    0.00036 below, while the fit of the data divided by their standard deviation
+    returns its start, which mapped back is 14,532 below: the cause is the step budget,
+    as in row N-58, and not the scale of row N-9, where more steps do not help (on
+    1,000 draws of the same law times 0.01 the fit ends 0.6513 below the maximum with
+    100 steps and with 1,000). Tolerance 0.01: 28 times the distance 1,000 steps leave,
+    and today's fit ends 17,800 times further away.
+    """
+    rng = np.random.default_rng(4)
+    x = np.concatenate([1.0 / rng.gamma(4.0, 0.5, 999), [1e4]])
+
+    def loglik(p: np.ndarray) -> float:
+        alpha, beta = p
+        if alpha <= 0.0 or beta <= 0.0:
+            return -np.inf
+        return float(np.sum(scipy.stats.invgamma.logpdf(x, alpha, scale=beta)))
+
+    library = np.asarray(
+        ig.logpdf(jnp.asarray(x), params={"alpha": 4.0, "beta": 2.0}), dtype=float
+    ).ravel()
+    _require(
+        bool(
+            np.allclose(
+                library,
+                scipy.stats.invgamma.logpdf(x, 4.0, scale=2.0),
+                rtol=1e-10,
+                atol=0.0,
+            )
+        ),
+        "the library's log-density against scipy.stats.invgamma at the truth",
+    )
+    alpha_hat, _, beta_hat = scipy.stats.invgamma.fit(x, floc=0)
+    outside = [float(alpha_hat), float(beta_hat)]
+    fitted = ig.fit(jnp.asarray(x)).params
+    estimate = [float(fitted["alpha"]), float(fitted["beta"])]
+    maximum = _nelder_mead_maximum(loglik, [outside, estimate])
+    _require(
+        np.isfinite(maximum) and maximum >= loglik(np.asarray(outside)),
+        f"the outside maximum {maximum!r} is below SciPy's estimate's "
+        f"{loglik(np.asarray(outside))!r}",
+    )
+    observed = loglik(np.asarray(estimate))
+    assert observed >= maximum - 0.01, (
+        f"ig.fit on 999 draws and the value 1e4: α and β {estimate}, log-likelihood "
+        f"{observed!r}, {observed - maximum:+.6f} from the maximum {maximum!r}"
     )
