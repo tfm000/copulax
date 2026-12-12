@@ -734,6 +734,12 @@ KNOWN_DEFECTS: dict[str, str] = {
         "before evaluation, so log K_1(1e-40) is 69.078 where it is 92.103 and "
         "log K_0(1e-300) is 4.237 where it is 6.538."
     ),
+    "N-66": (
+        "`copulax.special.log_kv` at small argument, for orders from 10 to 15 and for "
+        "orders below 1e-4: The quadrature and the K_0 branch are off by up to 2.4e-7 "
+        "relative, so log K_14.5(2e-4) is 156.719517 where it is 156.719554, and "
+        "log K_v(1e-9) for v = 9e-5 is that of v = 0."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -819,7 +825,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 154
+REGISTER_ROWS = 155
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -11371,6 +11377,76 @@ def test_n_65_log_kv_tiny_argument(v, x):
         observed,
         expected,
         rtol=1e-12,
+        atol=0.0,
+        err_msg=f"log_kv({v}, {x})",
+    )
+
+
+@known_defect("N-66")
+@pytest.mark.parametrize(
+    "v, x",
+    [
+        pytest.param(14.5, 2e-4, id="quadrature-v-14.5-x-2e-4"),
+        pytest.param(9e-5, 1e-9, id="small-order-v-9e-5-x-1e-9"),
+    ],
+)
+def test_n_66_log_kv_small_argument_accuracy(v, x):
+    """``log_kv`` at small argument, on the quadrature and on the K_0 branch.
+
+    N-66: two regimes of ``log_kv`` outside row N-39's large-argument series lose
+    accuracy. (i) For orders 10 ≤ v < 15 just above the small-argument threshold
+    max(1e-8, 1e-5·v) the 64-node Gauss-Legendre quadrature (``_log_kv_legendre``,
+    ``special.py:272``) is off by 1.3e-8 at (10, 1.1e-4), 5.0e-8 at (12, 1.3e-4) and
+    2.35e-7 at (14.5, 2e-4), relative; at (8, 1e-4) by 1.8e-11. (ii) For v < 1e-4
+    and x < 1e-8 the branch returns log(−log(x/2) − γ), the value at v = 0
+    (``special.py:140-142``, whose docstring promises a relative error below 4e-8): at
+    x = 1e-9 it is off by 2.4e-9 at v = 1e-5, 6.0e-8 at 5e-5 and 1.95e-7 at 9e-5.
+    Correct: log K_v(x), here log(kve(v, x)) − x from ``scipy.special.kve``. A guard
+    ties it to the small-argument series, exact to O(x²) and computed in NumPy: at
+    v = 14.5, ½Γ(v)(2/x)^v·(1 + (x²/4)/(1 − v)), whose next term is near 1e-18; at
+    v = 9e-5, (π/2)·[(x/2)^{−v}/Γ(1 − v) − (x/2)^v/Γ(1 + v)]/sin(vπ) (relative 1e-12).
+    A control at (3.2, 10), on the quadrature, checks that the session's constants
+    are at float64 accuracy (row B3-1), as in N-39's test.
+
+    Today: 156.71951717508 where log K_14.5(2e-4) = 156.71955405404, and
+    3.0368357013932 where log K_9e-5(1e-9) = 3.0368362941668. Tolerance: relative
+    1e-10 with ``atol=0.0``, five times the quadrature's error at (8, 1e-4); today's
+    errors are 2,300 and 1,900 times as large.
+    """
+    control = float(log_kv(jnp.asarray(3.2), jnp.asarray(10.0)))
+    reference = float(np.log(scipy.special.kve(3.2, 10.0)) - 10.0)
+    _require(
+        abs(control / reference - 1.0) < 1e-14,
+        f"log_kv(3.2, 10) is {control!r} against SciPy's {reference!r}: the session's "
+        "Bessel constants are not at float64 accuracy",
+    )
+    expected = float(np.log(scipy.special.kve(v, x)) - x)
+    log_half = np.log(x / 2.0)
+    if v > 1.0:
+        series = float(
+            scipy.special.gammaln(v)
+            - np.log(2.0)
+            - v * log_half
+            + np.log1p((x * x / 4.0) / (1.0 - v))
+        )
+    else:
+        log_t1 = -v * log_half - scipy.special.gammaln(1.0 - v)
+        log_t2 = v * log_half - scipy.special.gammaln(1.0 + v)
+        series = float(
+            np.log(np.pi / 2.0)
+            + log_t1
+            + np.log1p(-np.exp(log_t2 - log_t1))
+            - np.log(np.sin(v * np.pi))
+        )
+    _require(
+        np.isfinite(expected) and abs(expected / series - 1.0) <= 1e-12,
+        f"SciPy's log K_{v}({x}) = {expected!r} against the series {series!r}",
+    )
+    observed = float(log_kv(jnp.asarray(v), jnp.asarray(x)))
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-10,
         atol=0.0,
         err_msg=f"log_kv({v}, {x})",
     )
