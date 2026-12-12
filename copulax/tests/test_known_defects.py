@@ -705,6 +705,12 @@ KNOWN_DEFECTS: dict[str, str] = {
         "the mode is ζ + α(1 − exp(−κ²))/κ, so at ζ = 0, α = 1, κ = −0.5 it gives 0 "
         "where the mode is −0.44240."
     ),
+    "N-61": (
+        "`exponential.cdf` near 0: It is computed as 1 − exp(−λx), which cancels, so "
+        "at λ = 1 it gives 9.99978e-13 at x = 1e-12 in float64 (relative error "
+        "2.2e-5), and 0 at x = 1e-8 in float32 where the value is 1e-8, so that "
+        "logcdf is −inf there."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -790,7 +796,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 149
+REGISTER_ROWS = 150
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -11091,4 +11097,46 @@ def test_n_60_asym_gen_normal_stats_mode(zeta, alpha, kappa):
         rtol=1e-12,
         atol=0.0,
         err_msg=f"asym_gen_normal.stats()['mode'] at {zeta}, {alpha}, {kappa}",
+    )
+
+
+@known_defect("N-61")
+@pytest.mark.parametrize(
+    "x, rtol",
+    [
+        pytest.param(1e-12, 1e-10, id="float64-x-1e-12"),
+        pytest.param(1e-8, 1e-6, id="float32-x-1e-8", marks=pytest.mark.float32),
+    ],
+)
+def test_n_61_exponential_cdf_near_zero(x, rtol):
+    """The exponential distribution function near 0.
+
+    N-61: ``exponential.cdf`` is 1 − exp(−λx) (``exponential.py:110``). exp(−λx)
+    rounds to a number below 1 whose distance from 1 is a multiple of 2⁻⁵³ in float64
+    (of 2⁻²⁴ in float32), so for small λx the difference keeps only the absolute
+    accuracy of that rounding. Correct: the value to the relative accuracy of the
+    precision, as −expm1(−λx) gives it (the quantile already uses ``log1p``,
+    ``exponential.py:128``); the reference is NumPy's −expm1 in float64 at the value
+    of x the precision holds.
+
+    Today, at λ = 1: cdf(1e-12) is 9.999778782799e-13 in float64 against
+    9.999999999995e-13, relative 2.2e-5 (1e-12 lies 0.2 of a step of 2⁻⁵³ from the
+    nearest multiple, so every rounding of exp leaves at least that error), and
+    cdf(1e-8) is 0 in float32 against 1e-8 (exp(−1e-8) rounds to 1), so ``logcdf``,
+    which is the logarithm of ``cdf`` (``_distributions.py:590-604``), is −inf where
+    it is −18.42. In float32 the error is still 19 % at x = 1e-7, 1.3 % at 1e-6 and
+    2.2e-4 at 1e-4. Tolerance: relative 1e-10 in float64 and 1e-6 in float32, with
+    ``atol=0.0``: far above the rounding of −expm1 and far below today's errors. Not
+    asserted: ``logcdf``, which follows ``cdf``.
+    """
+    point = jnp.asarray([x])
+    exact = -np.expm1(-float(np.asarray(point)[0]))
+    _require_finite(exact, "−expm1(−x)")
+    observed = float(np.asarray(exponential.cdf(point, params={"lamb": 1.0}))[0])
+    np.testing.assert_allclose(
+        observed,
+        exact,
+        rtol=rtol,
+        atol=0.0,
+        err_msg=f"exponential.cdf at x = {x} with λ = 1 ({point.dtype})",
     )
