@@ -635,6 +635,13 @@ KNOWN_DEFECTS: dict[str, str] = {
         "matrix of no elliptical law with that τ; on a normal sample of 500 a "
         "correlation is 0.405 where sin(πτ̂/2) is 0.594."
     ),
+    # More defects across the library
+    "N-49": (
+        "`GARCH.fit` on a series far from unit scale: Reports converged True 0.85 "
+        "log-likelihood units below the maximum on a series of variance 1.04 times "
+        "1,000², where the fit of the unscaled series, mapped to that scale, "
+        "attains it."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -711,7 +718,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 137
+REGISTER_ROWS = 138
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -10156,4 +10163,103 @@ def test_n_47_cov_kendall_correlation():
         f'cov(x, method="kendall") divided by its own standard deviations: '
         f"correlations {observed[upper].round(6).tolist()}, where sin(πτ̂/2) gives "
         f"{expected[upper].round(6).tolist()}; largest difference {difference:.4f}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# More defects across the library
+# ---------------------------------------------------------------------------
+
+
+@known_defect("N-49")
+@pytest.mark.heavy
+def test_n_49_garch_scaled_fit_converged():
+    """The GARCH(1, 1) fit of a series far from unit scale.
+
+    N-49: ``GARCH.fit`` on a series times 1,000 reports converged True while its
+    log-likelihood is 0.85 below the maximum. The Gaussian GARCH(1, 1) likelihood is
+    equivariant under x → c·x: at (ω·c², α, β) every conditional variance and every
+    squared residual is c² times that of x at (ω, α, β), so the log-likelihood of c·x
+    there is that of x less n·log c, and the maximum on c·x is the maximum on x less
+    n·log c, attained at the fit of x mapped. A fit that reports converged has reached
+    the maximum, so the correct behaviour is that of row D-4a-22: not converged True
+    with a log-likelihood more than 0.1 below the reference, the library's
+    log-likelihood of c·x at the unscaled fit mapped. A fit that reaches the maximum
+    and a fit that reports converged False both pass.
+
+    The series is the status audit's: 4,000 values of GARCH(1, 1) with ω = 0.05,
+    α = 0.08, β = 0.87, rolled by :func:`_garch11_path` from σ² = 1 over 4,500
+    standard normals of NumPy's generator seeded 1, the first 500 dropped; its
+    variance is 1.04. The unscaled default fit (ω 0.068586, α 0.086791, β 0.846828)
+    is tied to a maximum computed without the library: :func:`_garch11_loglik` at
+    its parameters is 8.1e-5 below that function's maximum (:func:`_garch11_maximum`
+    on the unscaled series; on the scaled one L-BFGS-B stops 0.85 short, its gradient
+    tolerance being absolute too, so the reference is mapped instead). The library's
+    log-likelihood of c·x at the mapped point equals that of the unscaled fit less
+    n·log c to a relative 1e-12 (here the two are equal).
+
+    Today at c = 1,000 the fit ends at ω/c² 0.051784, α 0.080400, β 0.869639 with
+    log-likelihood −33273.433283, 0.8485 below the reference −33272.584795, and
+    reports converged True with ``grad_norm`` 1.6e-7, about 6,300 times below the
+    criterion 1e-3. At c = 100 and 10,000 it ends 0.7829 and 0.8490 below, converged
+    True with ``grad_norm`` 2.7e-6 and 1.6e-7; at c = 10, 1e-4 below. The series
+    times 1,000 has variance 1.04e6, outside the range [0.1, 10,000) for which the
+    library emits a ``DataScaleWarning``, which says that the likelihood may be
+    poorly scaled and not that the fit failed; the test silences it, and the
+    ``ConvergenceWarning`` that a fit reporting converged False would emit. Not a
+    case: ``ARMA(1, 1)`` on a series times 10,000 reports converged True with σ̂
+    0.85 % off the mapped fit, but only 0.041 below the reference. Tolerance 0.1, as
+    in D-4a-22; today's fit ends 8.5 times further below.
+    """
+    scale = 1000.0
+    z = np.random.default_rng(1).standard_normal(4500)
+    x = _garch11_path(z, (0.05, 0.08, 0.87), first_variance=1.0)[500:]
+    unscaled = jax.block_until_ready(
+        GARCH(p=1, q=1, residual_dist=normal).fit(jnp.asarray(x))
+    )
+    point = [
+        float(np.ravel(np.asarray(value))[0])
+        for value in (unscaled.omega, unscaled.alpha, unscaled.beta)
+    ]
+    _require_finite(np.array(point), "the unscaled fit")
+    shortfall = _garch11_maximum(x, mean=False) - _garch11_loglik(
+        np.array([0.0, *point]), x
+    )
+    _require(
+        bool(np.isfinite(shortfall)) and shortfall <= 0.01,
+        f"the unscaled fit is {shortfall:.3g} below SciPy's maximum",
+    )
+    mapped = GARCH(
+        p=1,
+        q=1,
+        residual_dist=normal,
+        omega=point[0] * scale**2,
+        alpha=[point[1]],
+        beta=[point[2]],
+        residual_params={},
+    )
+    reference = float(mapped.loglikelihood(jnp.asarray(scale * x)))
+    unscaled_loglik = float(unscaled.loglikelihood(jnp.asarray(x)))
+    _require_finite(unscaled_loglik, "the unscaled fit's log-likelihood")
+    equivariant = unscaled_loglik - len(x) * np.log(scale)
+    _require(
+        np.isfinite(reference) and abs(reference / equivariant - 1.0) <= 1e-12,
+        f"the log-likelihood at the mapped fit is {reference!r}, not that of the "
+        f"unscaled fit less n·log c, {equivariant!r}",
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DataScaleWarning)
+        warnings.simplefilter("ignore", ConvergenceWarning)
+        fitted = jax.block_until_ready(
+            GARCH(p=1, q=1, residual_dist=normal).fit(jnp.asarray(scale * x))
+        )
+        jax.effects_barrier()
+    converged = bool(np.asarray(fitted.converged))
+    observed = float(fitted.loglikelihood(jnp.asarray(scale * x)))
+    # Written so that a non-finite log-likelihood with converged True fails.
+    assert not converged or observed >= reference - 0.1, (
+        f"GARCH(1, 1) fit of the series times {scale:g}: converged True (gradient "
+        f"{float(np.asarray(fitted.grad_norm)):.2e}) with log-likelihood "
+        f"{observed:.6f}, {reference - observed:.4f} below the reference "
+        f"{reference:.6f}, the unscaled fit mapped"
     )
