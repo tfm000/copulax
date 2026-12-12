@@ -627,6 +627,12 @@ KNOWN_DEFECTS: dict[str, str] = {
         "reach 1; at γ=−0.5, F(50) is 1.3e-3 (ν=1.5), 7.9e-7 (ν=2) and 1.0e-8 (ν=2.5) "
         "below 1."
     ),
+    "N-47": (
+        '`cov(x, method="kendall")`: Returns D·τ̂·D (D the sample standard '
+        "deviations), whose correlations are Kendall's τ̂ itself, the covariance "
+        "matrix of no elliptical law with that τ; on a normal sample of 500 a "
+        "correlation is 0.405 where sin(πτ̂/2) is 0.594."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -638,6 +644,17 @@ UNDECIDED: dict[str, str] = {
         "no effect under `em`, which starts from Pearson's covariance whatever is "
         "passed. Should the EM start follow `cov_method`, should `em` refuse the "
         "argument, or should the documentation say that `em` does not use it?"
+    ),
+    "N-48": (
+        '`fit_copula(u, corr_method="spearman")` of the elliptical and normal-mixture '
+        'copulas, and `cov(x, method="spearman")`: The fit takes Spearman\'s ρ of the '
+        'pseudo-observations as the copula\'s correlation, as does `"pearson"`, since '
+        "the Pearson correlation of ranks is Spearman's ρ, and `cov` returns D·ρ̂_S·D. "
+        "For the Gaussian copula ρ_S = (6/π)·arcsin(ρ/2), so the estimate of ρ is "
+        "2·sin(πρ̂_S/6); ρ_S differs from ρ by at most 0.0181 (at ρ=0.594); for the "
+        "Student-t copula the relation depends on ν and has no closed form. Should the "
+        "Gaussian copula and `cov` apply 2·sin(πρ̂_S/6) and the other copulas refuse "
+        "the two names, or should all keep Spearman's ρ as an approximation?"
     ),
 }
 
@@ -692,7 +709,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 135
+REGISTER_ROWS = 137
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -8791,8 +8808,11 @@ def test_n_30_copula_fit_kendall(family):
     correlation: 0.3190 where ρ = 0.5 and 0.7127 where ρ = 0.9 (errors −0.181 and
     −0.187) on the status audit's samples of 2,000. The correct value with
     ``"kendall"``, the estimator the name selects, is sin(πτ̂/2) with τ̂ from
-    ``scipy.stats.kendalltau`` of the same pseudo-observations; the default fit is
-    tied to it first. Absolute tolerance 1e-10: the default fit equals it to 6e-17.
+    ``scipy.stats.kendalltau`` of the same pseudo-observations, or a refusal of the
+    name; the test accepts a ``ValueError`` as well. The fit with
+    ``corr_method="pp_kendall"``, which applies the inversion and no repair of the
+    matrix, is tied to sin(πτ̂/2) first, which also shows that the fit works with
+    another name. Absolute tolerance 1e-10: that fit equals sin(πτ̂/2) exactly here.
 
     The sample: 2,000 draws of a bivariate normal with correlation 0.5 from NumPy's
     generator seeded 2026, as pseudo-observations rank / 2,001. The Student-t copula
@@ -8800,9 +8820,8 @@ def test_n_30_copula_fit_kendall(family):
     ``"spearman"`` and ``"pearson"``, which return Spearman's ρ of the
     pseudo-observations and their Pearson correlation, the same number for ranks
     (0.4649 here, where sin(πτ̂/2) is 0.4808; on the status audit's samples 0.4630
-    and 0.4626 where ρ = 0.5, of which the sample accounts for −0.020). The inversion
-    of Spearman's ρ is 2·sin(πρ_S/6) for the Gaussian copula and has no closed form
-    for the Student-t, so what those names should return is a choice for the repair.
+    and 0.4626 where ρ = 0.5, of which the sample accounts for −0.020). What those
+    two names should return is the open question of N-48.
     """
     copula = {"gaussian_copula": gaussian_copula, "student_t_copula": student_t_copula}[
         family
@@ -8812,16 +8831,23 @@ def test_n_30_copula_fit_kendall(family):
     u = scipy.stats.rankdata(x, axis=0) / 2001.0
     tau = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
     expected = float(np.sin(0.5 * np.pi * tau))
-    default = jax.block_until_ready(copula.fit_copula(jnp.asarray(u)))
-    default_rho = float(np.asarray(default["copula"]["sigma"])[0, 1])
+    guard = jax.block_until_ready(
+        copula.fit_copula(jnp.asarray(u), corr_method="pp_kendall")
+    )
+    guard_rho = float(np.asarray(guard["copula"]["sigma"])[0, 1])
     _require(
-        abs(default_rho - expected) < 1e-12,
-        f"the default fit's correlation {default_rho!r} against sin(πτ/2) "
-        f"= {expected!r}",
+        abs(guard_rho - expected) < 1e-12,
+        f'the fit with corr_method="pp_kendall": correlation {guard_rho!r} against '
+        f"sin(πτ/2) = {expected!r}",
     )
-    fitted = jax.block_until_ready(
-        copula.fit_copula(jnp.asarray(u), corr_method="kendall")
-    )
+    returned: dict[str, dict] = {}
+
+    def library_call() -> None:
+        returned["value"] = copula.fit_copula(jnp.asarray(u), corr_method="kendall")
+
+    if raised(library_call, ValueError):
+        return
+    fitted = jax.block_until_ready(returned["value"])
     observed = float(np.asarray(fitted["copula"]["sigma"])[0, 1])
     assert abs(observed - expected) <= 1e-10, (
         f'{family}.fit_copula(u, corr_method="kendall"): correlation {observed!r}, '
@@ -10011,4 +10037,77 @@ def test_n_46_skewed_t_cdf_negative_gamma(nu):
     assert observed >= 1.0 - 1e-12, (
         f"skewed_t.cdf(50) at ν = {nu}, μ = 0, σ = 1, γ = −0.5: {observed!r}, "
         f"{1.0 - observed:.3e} below 1, where F(50) ≥ Φ(10) = 1 − 7.6e-24"
+    )
+
+
+@known_defect("N-47")
+def test_n_47_cov_kendall_correlation():
+    """The correlations of ``cov(x, method="kendall")``.
+
+    N-47: ``cov`` builds D·R·D from the sample standard deviations D (divisor n − 1)
+    and the matrix R that ``corr`` returns for the method, so with ``"kendall"`` it
+    returns D·τ̂·D. A covariance matrix carries the linear correlation of the data,
+    and for elliptical data Kendall's τ fixes that correlation at sin(πτ/2): for an
+    elliptical law with correlation ρ, τ = (2/π)·arcsin ρ (McNeil, Frey and
+    Embrechts 2005, Proposition 5.37). D·τ̂·D is therefore the covariance matrix of no
+    elliptical law with Kendall's τ̂, and its correlations, τ̂ itself, are too small
+    in modulus: on the sample below 0.4051, 0.1827 and −0.1334, where sin(πτ̂/2) is
+    0.5943, 0.2831 and −0.2080 (largest difference 0.1892). The docstring of ``cov``
+    calls the result a pseudo-covariance, which names it but does not make it the
+    covariance of a law with that τ. The correct value is D·sin(πτ̂/2)·D, which
+    ``method="pp_kendall"`` returns, or a refusal of the name; the test accepts a
+    ``ValueError`` as well.
+
+    The sample: 500 draws of a three-dimensional normal with correlations 0.6, 0.3
+    and −0.2 and standard deviations 1, 2 and 0.5, from NumPy's generator seeded 0;
+    τ̂ for each pair from ``scipy.stats.kendalltau`` (the sample has no ties). The
+    test compares correlations, the matrix ``cov`` returns divided by the square roots
+    of its own diagonal, so that the divisor of the standard deviations cannot
+    matter. Neither ``"kendall"`` nor ``"pp_kendall"`` repairs a matrix that is not
+    positive definite, and no repair would act here: the eigenvalues of τ̂ are 0.496,
+    1.096 and 1.409, those of sin(πτ̂/2) 0.245, 1.155 and 1.600. Guard:
+    ``cov(x, method="pp_kendall")``, normalised the same way, equals sin(πτ̂/2) to
+    1e-12 (1.1e-16 today), which also shows that ``cov`` works with another name.
+    Tolerance: a largest absolute difference of 1e-10. Not asserted here:
+    ``mvt_gh.fit`` and ``mvt_skewed_t.fit`` with ``method="ldmle"`` and
+    ``cov_method="kendall"`` take this matrix as the fitted law's covariance (on this
+    sample to 6.2e-15), so their fits carry the same correlations.
+    """
+    rng = np.random.default_rng(0)
+    correlation = np.array([[1.0, 0.6, 0.3], [0.6, 1.0, -0.2], [0.3, -0.2, 1.0]])
+    scale = np.array([1.0, 2.0, 0.5])
+    x = rng.multivariate_normal(
+        np.zeros(3), correlation * np.outer(scale, scale), size=500
+    )
+    tau = np.eye(3)
+    for i, j in combinations(range(3), 2):
+        tau[i, j] = tau[j, i] = scipy.stats.kendalltau(x[:, i], x[:, j]).statistic
+    expected = np.sin(0.5 * np.pi * tau)
+    _require_finite(expected, "sin(πτ̂/2)")
+
+    def correlations(matrix: object) -> np.ndarray:
+        values = np.asarray(matrix, dtype=float)
+        scales = np.sqrt(np.diag(values))
+        return values / np.outer(scales, scales)
+
+    guard = correlations(cov(jnp.asarray(x), method="pp_kendall"))
+    _require(
+        float(np.abs(guard - expected).max()) <= 1e-12,
+        f'cov(x, method="pp_kendall") normalised: {guard.tolist()} against '
+        f"sin(πτ̂/2) = {expected.tolist()}",
+    )
+    returned: dict[str, object] = {}
+
+    def library_call() -> None:
+        returned["value"] = cov(jnp.asarray(x), method="kendall")
+
+    if raised(library_call, ValueError):
+        return
+    observed = correlations(returned["value"])
+    difference = float(np.abs(observed - expected).max())
+    upper = np.triu_indices(3, 1)
+    assert difference <= 1e-10, (
+        f'cov(x, method="kendall") divided by its own standard deviations: '
+        f"correlations {observed[upper].round(6).tolist()}, where sin(πτ̂/2) gives "
+        f"{expected[upper].round(6).tolist()}; largest difference {difference:.4f}"
     )
