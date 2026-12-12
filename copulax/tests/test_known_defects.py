@@ -11858,8 +11858,9 @@ def test_n_74_copula_fit_documented_keywords(keyword):
     ValueError, and the same for ``patience``. Correct: the documented call is
     accepted. The test uses the Clayton copula, with normal margins so that no fit
     iterates; a control fits the same data without the keyword. Not asserted: the
-    other nine copulas, which reach one of the same two checks (read in the code; of
-    them only the Gaussian copula was run, and it raises the same ValueError).
+    other nine copulas. Read in the code, they reach the same checks, the independence
+    copula through its own copy of the Archimedean one (``_archimedean.py:999-1004``);
+    of them only the Gaussian copula was run, and it raises the same ValueError.
     """
     x = jnp.asarray(np.random.default_rng(1).normal(size=(100, 2)))
     options = {"distributions": (normal,)}
