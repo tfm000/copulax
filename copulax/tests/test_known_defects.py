@@ -756,6 +756,18 @@ KNOWN_DEFECTS: dict[str, str] = {
         "is 1e-9, and in float32 it is 3.8 % high at χ = ψ = 1e3 and 0 at 1e4; the "
         "gh variance inherits it through Var(W)·γ²."
     ),
+    "N-70": (
+        '`DataScaler(method="zscore")` on a constant column whose mean is not exact: '
+        "The standard deviation is a rounding residue, not 0, so the clamp of a zero "
+        "scale to 1 does not act and the column is scaled to ±1 where it should be 0, "
+        "as for the constant 7.0 (ten copies of 0.1 give 1.0, of 1/3 give −1.0)."
+    ),
+    "N-71": (
+        '`DataScaler(method="zscore")` differentiated through `fit` with a constant '
+        "column: The derivative of the standard deviation at 0 is infinite, so the "
+        "gradient is NaN for that column, where the docstring promises that the clamp "
+        "of a zero scale keeps autograd free of NaN."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -841,7 +853,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 158
+REGISTER_ROWS = 160
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -11603,4 +11615,88 @@ def test_n_69_gig_variance_large_omega(scale, rtol):
         rtol=rtol,
         atol=0.0,
         err_msg=f"gig.stats variance at λ = 1/2, χ = ψ = {scale:g}",
+    )
+
+
+@known_defect("N-70")
+@pytest.mark.parametrize("value", [0.1, 1.0 / 3.0, 123456.789])
+def test_n_70_zscore_constant_column(value):
+    """``DataScaler(method="zscore")`` on a constant column.
+
+    N-70: the scaler divides by ``x.std(axis=0)`` (``data_scaler.py:231-232``) and
+    replaces only an exact 0 by 1 (``_safe_scale``, ``data_scaler.py:195-197``). The
+    mean of ten copies of 0.1 is 0.1 less 1.39e-17, so the standard deviation is
+    1.39e-17, the clamp does not act, and (x − mean)/std is exactly 1.0 for every
+    row; 1/3 gives a scale of 5.55e-17 and −1.0, 123456.789 a scale of 1.46e-11 and
+    −1.0. The docstring (``data_scaler.py:55-57``) clamps zero-variance features to a
+    scale of 1, so a constant column is scaled to 0, as it is for 7.0, whose mean is
+    exact (``test_data_scaler.py:150`` uses 7.0 and cannot see this). Correct: 0 in
+    the constant column, up to the rounding of x − mean (below 1e-11 here), and an
+    unchanged scaling of the other column. A control on a column of 7.0 gives 0 (to
+    1e-12; it is 0 today), and the varying column is guarded against (x − mean)/std
+    from NumPy with divisor n (relative 1e-12). Tolerance: |z| at most 1e-9 in the
+    constant column, far below today's 1 and above the 1.5e-11 rounding of
+    123456.789.
+    """
+    rng = np.random.default_rng(0)
+    varying = rng.normal(size=10)
+
+    def scaled(column_value: float) -> np.ndarray:
+        x = jnp.asarray(np.column_stack([varying, np.full(10, column_value)]))
+        return np.asarray(DataScaler(method="zscore").fit(x).transform(x), dtype=float)
+
+    control = scaled(7.0)
+    expected_varying = (varying - varying.mean()) / varying.std()
+    _require(
+        np.max(np.abs(control[:, 1])) <= 1e-12
+        and np.allclose(control[:, 0], expected_varying, rtol=1e-12, atol=0.0),
+        f"the column of 7.0 is scaled to {control[:, 1]!r}, the varying column to "
+        f"{control[:, 0]!r} against {expected_varying!r}",
+    )
+    observed = scaled(value)
+    largest = float(np.max(np.abs(observed[:, 1])))
+    assert largest <= 1e-9, (
+        f"a constant column of {value!r} is scaled to {observed[:, 1]!r}, where a "
+        "zero-variance feature is scaled to 0"
+    )
+
+
+@known_defect("N-71")
+def test_n_71_zscore_gradient_constant_column():
+    """The gradient through ``DataScaler(method="zscore").fit`` with a constant column.
+
+    N-71: the scale is ``x.std(axis=0)``, the square root of a variance that is 0 for
+    a constant column, and ``_safe_scale`` (``data_scaler.py:195-197``) replaces the
+    0 by 1 with a ``jnp.where`` after the root, so the backward pass multiplies the
+    root's infinite derivative at 0 by 0 and returns NaN. Through ``fit_transform``
+    or ``fit`` then ``transform``, the gradient of Σ wᵢⱼ·zᵢⱼ in x is NaN in all ten
+    rows of a column of 7.0; the minmax, robust and maxabs methods give finite
+    gradients on the same data. The docstring (``data_scaler.py:55-57``) says the
+    clamp exists so that division does not break autograd or produce NaN, and
+    ``test_data_scaler.py:197`` differentiates ``transform`` alone, with the scaler
+    fitted outside. Correct: a finite gradient in the constant column (z is
+    discontinuous there, so any finite convention keeps the promise; the derivative
+    with the clamped scale held at 1 is wᵢⱼ − mean(w·ⱼ)), and in the varying column
+    the gradient of that column scaled alone. A guard checks the latter today: the
+    varying column's gradient equals the one computed without the constant column
+    (relative 1e-12), so only the constant column is affected.
+    """
+    rng = np.random.default_rng(0)
+    varying = rng.normal(size=10)
+    x = jnp.asarray(np.column_stack([varying, np.full(10, 7.0)]))
+    weights = jnp.asarray(rng.normal(size=(10, 2)))
+
+    def loss(data: jax.Array, w: jax.Array) -> jax.Array:
+        return jnp.sum(w * DataScaler(method="zscore").fit_transform(data)[1])
+
+    gradient = np.asarray(jax.grad(loss)(x, weights), dtype=float)
+    alone = np.asarray(jax.grad(loss)(x[:, :1], weights[:, :1]), dtype=float)
+    _require(
+        np.allclose(gradient[:, 0], alone[:, 0], rtol=1e-12, atol=0.0),
+        f"the varying column's gradient {gradient[:, 0]!r} differs from the column "
+        f"scaled alone, {alone[:, 0]!r}",
+    )
+    assert np.all(np.isfinite(gradient[:, 1])), (
+        f"the gradient in a constant column of 7.0 is {gradient[:, 1]!r}, where the "
+        "docstring promises autograd without NaN"
     )
