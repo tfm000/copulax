@@ -750,6 +750,12 @@ KNOWN_DEFECTS: dict[str, str] = {
         "6.24e8 at −10.7 and −0.0625 at −15.5, where ψ′ is 14.990 and 9.807, and the "
         "documented domain is x > 0, so the answer should be NaN or the true value."
     ),
+    "N-69": (
+        '`gig.stats()["variance"]` at large χψ: It is E[X²] − E[X]², which cancels, so '
+        "at λ = 1/2 and χ = ψ = 1e7 it is 1.28 % low, at χ = ψ = 1e9 it is 0 where it "
+        "is 1e-9, and in float32 it is 3.8 % high at χ = ψ = 1e3 and 0 at 1e4; the "
+        "gh variance inherits it through Var(W)·γ²."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -835,7 +841,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 157
+REGISTER_ROWS = 158
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -11544,3 +11550,57 @@ def test_n_68_trigamma_negative_argument(x):
     observed = float(trigamma(jnp.asarray([x]))[0])
     accepted = bool(np.isnan(observed)) or abs(observed / expected - 1.0) <= 1e-10
     assert accepted, f"trigamma({x}) = {observed!r}, where ψ′({x}) = {expected!r}"
+
+
+@known_defect("N-69")
+@pytest.mark.parametrize(
+    "scale, rtol",
+    [
+        pytest.param(1e7, 1e-8, id="float64-chi-psi-1e7"),
+        pytest.param(1e3, 1e-4, id="float32-chi-psi-1e3", marks=pytest.mark.float32),
+    ],
+)
+def test_n_69_gig_variance_large_omega(scale, rtol):
+    """The variance of the GIG law when ω = √(χψ) is large.
+
+    N-69: ``gig.stats`` forms E[X] and E[X²] = (χ/ψ)·K_{λ+2}(ω)/K_λ(ω) from ``log_kv``
+    differences and returns E[X²] − E[X]² (``gig.py:309-317``). Both logs are near
+    −ω, so each ratio carries a relative error near ω·ε, and the subtraction, whose
+    result is about E[X]²/ω, multiplies it by ω: the variance is off by about ω²·ε.
+    At λ = 1/2 and χ = ψ (so ω = χ) it is off by 9.7e-7, 8.1e-6, 1.28e-2 and 6.0e-2
+    at ω = 1e5, 1e6, 1e7 and 3.2e7, is 2.2e-16 at ω = 1e8 where it is 1e-8, and is 0
+    at 1e9; λ = −1/2 and 3/2 behave the same. In float32 it is 6.9e-4 off at ω = 100,
+    3.8e-2 at 1e3, and 0 at 1e4. ``gh.stats`` takes Var(W) from here into
+    E[W]·σ² + Var(W)·γ² (``_normal_mixture.py:26-33``), so with σ = 1e-4 and γ = 1e3
+    its variance is 1.28 % low at ω = 1e7. Correct: for λ = 1/2 the variance in
+    closed form, (χ/ψ)·(1/ω + 2/ω²), from K_{1/2}(ω) = √(π/(2ω))·e^{−ω} and
+    K_{3/2}, K_{5/2} with the factors 1 + 1/ω and 1 + 3/ω + 3/ω² (DLMF 10.49.12),
+    computed in float64 at the session's inputs; a guard ties it at ω = 10 to the
+    Bessel ratios of ``scipy.special.kve`` (relative 1e-13). Today: 9.8720217556e-8
+    where it is 1.0000002e-7 (float64, ω = 1e7), and 1.04022e-3 where it is 1.002e-3
+    (float32, ω = 1e3). Tolerance: relative 1e-8 in float64 and 1e-4 in float32, with
+    ``atol=0.0``; today's errors are 1.3e6 and 380 times as large.
+    """
+    omega_check = 10.0
+    ratio_1 = scipy.special.kve(1.5, omega_check) / scipy.special.kve(0.5, omega_check)
+    ratio_2 = scipy.special.kve(2.5, omega_check) / scipy.special.kve(0.5, omega_check)
+    closed_check = 1.0 / omega_check + 2.0 / omega_check**2
+    _require(
+        abs((ratio_2 - ratio_1**2) / closed_check - 1.0) <= 1e-13,
+        f"the closed form {closed_check!r} against SciPy's Bessel ratios "
+        f"{ratio_2 - ratio_1**2!r} at ω = 10",
+    )
+    chi = jnp.asarray(scale)
+    psi = jnp.asarray(scale)
+    chi_value, psi_value = float(chi), float(psi)
+    omega = np.sqrt(chi_value * psi_value)
+    expected = (chi_value / psi_value) * (1.0 / omega + 2.0 / omega**2)
+    params = {"lamb": jnp.asarray(0.5), "chi": chi, "psi": psi}
+    observed = float(gig.stats(params=params)["variance"])
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=rtol,
+        atol=0.0,
+        err_msg=f"gig.stats variance at λ = 1/2, χ = ψ = {scale:g}",
+    )
