@@ -729,6 +729,11 @@ KNOWN_DEFECTS: dict[str, str] = {
         "α = 1 the gradient of the summed log-density is NaN where it is "
         "(0.8, 3.34, −1.526)."
     ),
+    "N-65": (
+        "`copulax.special.log_kv` for x below 1e-30: The argument is raised to 1e-30 "
+        "before evaluation, so log K_1(1e-40) is 69.078 where it is 92.103 and "
+        "log K_0(1e-300) is 4.237 where it is 6.538."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -814,7 +819,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 153
+REGISTER_ROWS = 154
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -11320,4 +11325,52 @@ def test_n_64_asym_gen_normal_kappa_zero_gradient(function):
         rtol=1e-8,
         atol=0.0,
         err_msg=f"the gradient in (ζ, α, κ) of the summed {function} at κ = 0",
+    )
+
+
+@known_defect("N-65")
+@pytest.mark.parametrize(
+    "v, x",
+    [
+        pytest.param(0.0, 1e-300, id="v-0-x-1e-300"),
+        pytest.param(0.5, 1e-40, id="v-0.5-x-1e-40"),
+        pytest.param(1.0, 1e-40, id="v-1-x-1e-40"),
+    ],
+)
+def test_n_65_log_kv_tiny_argument(v, x):
+    """``log_kv`` at arguments below 1e-30.
+
+    N-65: ``_log_kv_single`` evaluates every regime at max(x, 1e-30)
+    (``special.py:366``) and keeps x itself only for its tests x < 0 and x = 0, so
+    for 0 < x < 1e-30 it returns log K_v(1e-30). The docstring of ``log_kv`` asks only
+    x ≥ 0. Correct: log K_v(x), here log(kve(v, x)) − x from ``scipy.special.kve``,
+    which is finite at these points; a guard ties it to the small-argument forms
+    K_0(x) = −log(x/2) − γ + O(x²·log x), K_{1/2}(x) = √(π/(2x))·e^{−x} exactly, and
+    K_1(x) = 1/x + O(x·log x), whose corrections are below 1e-70 here (relative
+    1e-13).
+
+    Today: 4.236907 where log K_0(1e-300) = 6.537983, 34.764568 where
+    log K_{1/2}(1e-40) = 46.277493, and 69.077553 where log K_1(1e-40) = 92.103404.
+    For v = 1 at x = 1e-300 the value is 69.08 where it is 690.78. Tolerance: relative
+    1e-12 with ``atol=0.0``, the accuracy of the small-argument forms in float64.
+    """
+    expected = float(np.log(scipy.special.kve(v, x)) - x)
+    if v == 0.0:
+        form = float(np.log(-np.log(x / 2.0) - np.euler_gamma))
+    elif v == 0.5:
+        form = float(0.5 * np.log(np.pi / (2.0 * x)) - x)
+    else:
+        form = float(-np.log(x))
+    _require(
+        np.isfinite(expected) and abs(expected / form - 1.0) <= 1e-13,
+        f"SciPy's log K_{v}({x}) = {expected!r} against the small-argument form "
+        f"{form!r}",
+    )
+    observed = float(log_kv(jnp.asarray(v), jnp.asarray(x)))
+    np.testing.assert_allclose(
+        observed,
+        expected,
+        rtol=1e-12,
+        atol=0.0,
+        err_msg=f"log_kv({v}, {x})",
     )
