@@ -682,6 +682,12 @@ KNOWN_DEFECTS: dict[str, str] = {
         "log-density is 2.6285 at θ = 1e-8 and 155,626 at θ = 1e-10, where both are "
         "3.2361 to within 1e-6."
     ),
+    "N-57": (
+        "`student_t_copula.fit_copula` on one observation: Σ is NaN, since one "
+        "observation defines no correlation, but ν is 101.25, the midpoint of the "
+        "moment start's bracket [2.5, 200] and above the optimiser's own bound of "
+        "10.00005, where it should be NaN as well, or the fit should refuse."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -767,7 +773,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 145
+REGISTER_ROWS = 146
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -10772,4 +10778,58 @@ def test_n_56_clayton_density_gradient_independence(theta):
         rtol=1e-5,
         atol=0.0,
         err_msg=f"d/dθ of the summed Clayton log-density of 50 points at θ = {theta}",
+    )
+
+
+@known_defect("N-57")
+@pytest.mark.heavy
+def test_n_57_student_t_copula_single_observation():
+    """The Student-t copula fit on a single observation.
+
+    N-57: ``student_t_copula.fit_copula`` (default method ``fc_mle``) takes Σ from
+    Kendall's τ, which one observation does not define (no pair of observations, so
+    0/0), and Σ is NaN in every entry, as the Gaussian copula's fit returns it. ν is
+    then fitted with Σ held, from the moment start ``mom_nu_student_t``
+    (``_mom_init.py:216-239``): every comparison in its bisection is false on NaN,
+    so the bracket [2.5, 200] never moves and the start is its midpoint, 101.25.
+    Every value of the objective is NaN, so the solver keeps its start unprojected
+    (the mechanism of row D-4a-5c), and the fit returns ν = 101.250001, above the
+    solver's own bound softplus(10) + 1e-6 = 10.0000464, beside a Σ of NaN. A finite
+    ν that the data did not produce is wrong under the name of an estimate. Correct:
+    ν NaN, as Σ is, or a refusal of the call; the test accepts both. Exact, so no
+    tolerance.
+
+    Data: one point uniform on [0.1, 0.9]³ from NumPy's generator seeded 0. Control:
+    the same fit on 200 draws of a three-variate normal law with every correlation
+    0.5 (seeded 1, ranks over n + 1) returns a finite ν and Σ, so a refusal here is
+    not a fit that refuses everything. Not asserted: 500 such draws with one value
+    set to NaN take the same path (Σ NaN in 9 of 9 entries, ν 101.250001), but a fit
+    could also leave out the incomplete row, so that case has more than one correct
+    answer.
+    """
+    rng = np.random.default_rng(1)
+    shape = np.full((3, 3), 0.5) + 0.5 * np.eye(3)
+    draws = rng.standard_normal((200, 3)) @ np.linalg.cholesky(shape).T
+    control = jax.block_until_ready(
+        student_t_copula.fit_copula(
+            jnp.asarray(scipy.stats.rankdata(draws, axis=0) / 201.0)
+        )["copula"]
+    )
+    _require_finite(np.asarray(control["nu"]), "ν of the control fit")
+    _require_finite(np.asarray(control["sigma"]), "Σ of the control fit")
+
+    point = np.random.default_rng(0).uniform(0.1, 0.9, size=(1, 3))
+    returned = {}
+
+    def library_call() -> None:
+        fitted = student_t_copula.fit_copula(jnp.asarray(point))
+        returned.update(jax.block_until_ready(fitted["copula"]))
+
+    if raised(library_call, Exception):
+        return
+    nu = float(np.asarray(returned["nu"]))
+    sigma = np.asarray(returned["sigma"])
+    assert np.isnan(nu), (
+        f"student_t_copula.fit_copula on one observation: ν {nu!r} beside a Σ with "
+        f"{int(np.isnan(sigma).sum())} of {sigma.size} entries NaN"
     )
