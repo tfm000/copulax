@@ -9120,16 +9120,19 @@ def test_n_34_asym_gen_normal_fit_maximum(sample):
 
     * 500 draws of ``asym_gen_normal.rvs`` with key 7 in float32, drawn again in a
       child interpreter with 64-bit mode off and cast; their first, last, smallest and
-      largest values are checked against ``_AGN_SAVED_DRAWS`` to relative 1e-6 with no
+      largest values are checked against ``_AGN_SAVED_DRAWS`` to relative 1e-5 with no
       absolute tolerance, because the draws pass through compiled ``erf_inv``, ``log``
-      and ``exp`` and may differ in the last place (1.2e-7 relative in float32) on
-      another platform; the maximum, the bound 0.01 below it and the fit's
-      log-likelihood are all computed in the test from the draws as returned, so a
-      difference of that size reaches no saved number the assertion uses, and the
-      check only makes sure that the sample is the one described here. The truth's
-      log-likelihood is −720.887466 and the maximum −719.475578; the fit ends 0.695198
-      below it. With ``lr=0.01`` it ends 3e-6 below, with ``lr=0.02`` 1e-6, with
-      ``maxiter=1000`` at the maximum.
+      and ``exp`` and may differ in the last place on another platform. A draw is
+      2·(exp(Z/2) − 1) with Z standard normal, and one last place of exp(Z/2) moves
+      the first saved value by 4.7e-7 relative, because exp(Z/2) − 1 cancels there by
+      a factor of 4.95, and the other three by 1.4e-7 or less, so the tolerance covers
+      about twenty last places at the first value. The maximum, the bound 0.01 below
+      it and the fit's log-likelihood are all computed in the test from the draws as
+      returned, so a difference within that tolerance reaches no saved number the
+      assertion uses, and the check only makes sure that the sample is the one
+      described here. The truth's log-likelihood is −720.887466 and the maximum
+      −719.475578; the fit ends 0.695198 below it. With ``lr=0.01`` it ends 3e-6
+      below, with ``lr=0.02`` 1e-6, with ``maxiter=1000`` at the maximum.
     * the 3,000 values −2 + 2·exp(Z/2) of row N-9, Z from NumPy's generator seeded
       8: truth −4304.671623, maximum −4302.404568; the fit ends 1.071533 below (and
       1.195521 above the truth); with ``lr=0.01`` 1.1e-5 below, with
@@ -9156,8 +9159,8 @@ def test_n_34_asym_gen_normal_fit_maximum(sample):
         _require(x.size == 500, f"{x.size} draws, where 500 were asked for")
         summary = np.array([x[0], x[-1], x.min(), x.max()])
         _require(
-            bool(np.allclose(summary, _AGN_SAVED_DRAWS, rtol=1e-6, atol=0.0)),
-            "the draws do not match the saved ones to relative tolerance 1e-6 with no "
+            bool(np.allclose(summary, _AGN_SAVED_DRAWS, rtol=1e-5, atol=0.0)),
+            "the draws do not match the saved ones to relative tolerance 1e-5 with no "
             f"absolute tolerance: first {x[0]!r}, last {x[-1]!r}, smallest "
             f"{x.min()!r}, largest {x.max()!r}, saved {_AGN_SAVED_DRAWS}",
         )
