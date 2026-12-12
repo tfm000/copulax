@@ -1238,8 +1238,9 @@ def _default_path_quantile(dist: Univariate, q: float, params: dict) -> float:
     """Return the quantile of the default ``ppf`` path at one probability.
 
     The default path (``brent=False``) inverts the cdf through a monotonic cubic
-    spline built on a fixed Chebyshev grid, but it falls back to Brent's method when
-    fewer than three probabilities are asked for. The probability is therefore asked
+    spline built on a fixed Chebyshev grid, but for a family without a closed-form
+    quantile it takes Brent's method when fewer than three probabilities are asked
+    for. The probability is therefore asked
     for three times, which keeps the call on the interpolated path; the spline does
     not depend on the probabilities asked for, so the three answers are equal.
 
