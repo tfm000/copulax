@@ -84,6 +84,9 @@ from copulax.preprocessing import DataScaler
 from copulax.special import igammacinv, igammainv, kv, log_kv, stdtr, trigamma
 from copulax.tests._isolated import run_isolated
 from copulax.tests._r_reference.arma_garch_reference_data import RUGARCH_REFERENCE
+from copulax.tests._r_reference.garch_standalone_reference_data import (
+    GARCH_STANDALONE_REFERENCE,
+)
 from copulax.timeseries import (
     AR,
     ARMA,
@@ -647,6 +650,13 @@ KNOWN_DEFECTS: dict[str, str] = {
         "fractional order: The order is truncated without a signal, so p=1.7 builds "
         "and fits a model of order 1, where `fit` refuses `n_starts=1.5`."
     ),
+    "N-51": (
+        "`GARCH.standard_errors(eps, init=...)`, a method that all the variance models "
+        'share: Every name but "sample" gives the values of the backcast start, so '
+        'init="squared" returns 0.0507476 for ω where rugarch\'s standard error on '
+        "that start is 0.0509037, and a misspelt name returns values where "
+        "`loglikelihood` raises."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -723,7 +733,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 139
+REGISTER_ROWS = 140
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -10337,4 +10347,94 @@ def test_n_50_fractional_model_order(model):
     assert refused, (
         f"{model} with order 1.7: {today}, where a fractional order is not a valid "
         "setting and must raise"
+    )
+
+
+@known_defect("N-51")
+@pytest.mark.parametrize("init", ["squared", "misspelt-name"])
+def test_n_51_standard_errors_ignore_init(init):
+    """Standard errors of a variance model on a series, for a named start.
+
+    N-51: ``standard_errors(eps, init=...)`` and ``cov_matrix(eps, init=...)``, the
+    methods that ``GARCH``, ``GARCH_M``, ``EGARCH``, ``TGARCH``, ``QGARCH``,
+    ``GJR_GARCH`` and ``IGARCH`` share, pass "sample" on and turn every other name
+    into "backcast" (``_garch_base.py:935-940``). ``init="squared"``, ``"zero"`` and
+    a misspelt name all return the standard errors of the backcast start, where
+    ``loglikelihood(eps, init=...)`` of the same model uses each start and raises
+    ``ValueError`` for an unknown name. The correct value is the standard errors of
+    the start named: the square roots of the diagonal of the inverse of minus the
+    Hessian of the log-likelihood that ``loglikelihood(eps, init=...)`` computes. A
+    name that is not a start must raise.
+
+    The model: GARCH(1, 1), normal, at rugarch's estimates on the suite's reference
+    record garch11_normal (rugarch 1.5.5, 2,000 values; ω 0.159702, α 0.105922,
+    β 0.714833). rugarch's start (rec.init="all") is the library's "squared": guard,
+    the library's log-likelihood on that start equals rugarch's reported
+    −2691.907683 to relative 1e-10 (measured 3.7e-15).
+
+    Case "squared": the reference is rugarch's standard errors stored with the record,
+    ω 0.0509037, α 0.0227183, β 0.0698658. The exact Hessian (``jax.hessian``) of a
+    log-likelihood written outside the library on that start reproduces them to
+    relative 1.7e-8. Today: ω 0.0507476, α 0.0226931, β 0.0697053, relative −3.1e-3,
+    −1.1e-3 and −2.3e-3, which are the values of ``init="backcast"`` to the last
+    bit. Tolerance: relative 1e-5 with ``atol=0.0``, against the largest difference
+    of 1.7e-8 between rugarch's numerical Hessian and the exact one; today's smallest
+    error, α's, is 110 times the tolerance.
+
+    Case "misspelt-name": control, ``standard_errors(eps, init="squared")`` returns
+    finite values. Then ``init="sqaured"`` must raise, as ``loglikelihood`` of the
+    same model does. Today it returns the values of the backcast start.
+
+    Not asserted: "zero", which has no third-party value. At the same parameters the
+    exact Hessian of the outside log-likelihood with σ²₁ = ω gives ω 0.0413967,
+    α 0.0216350 and β 0.0575542, and the library returns the backcast values, ω's
+    22.6 % too large. The other six classes, each fitted to the same series, return
+    their backcast standard errors exactly for "squared", "zero" and "sqaured", and
+    ``cov_matrix(eps, init="squared")`` equals the backcast matrix in all seven
+    (measured, not cases). The "sample" start is used: its standard errors equal
+    those of the outside exact Hessian to relative 7.3e-15.
+    """
+    record = GARCH_STANDALONE_REFERENCE["garch11_normal"]
+    y = jnp.asarray(record["y"])
+    names = ("omega", "alpha", "beta")
+    model = GARCH(
+        p=1,
+        q=1,
+        residual_dist=normal,
+        omega=float(record["params"]["omega"][0]),
+        alpha=[float(record["params"]["alpha"][0])],
+        beta=[float(record["params"]["beta"][0])],
+        residual_params={},
+    )
+
+    def standard_errors(name: str) -> np.ndarray:
+        returned = jax.block_until_ready(model.standard_errors(y, init=name))
+        return np.array([float(np.ravel(np.asarray(returned[n]))[0]) for n in names])
+
+    if init == "squared":
+        loglik = float(model.loglikelihood(y, init="squared"))
+        _require(
+            np.isfinite(loglik)
+            and abs(loglik / record["loglikelihood"] - 1.0) <= 1e-10,
+            f"the log-likelihood on the squared start is {loglik!r}, not rugarch's "
+            f"{record['loglikelihood']!r}",
+        )
+        reference = np.array([float(record["standard_errors"][n][0]) for n in names])
+        _require_finite(reference, "rugarch's standard errors")
+        np.testing.assert_allclose(
+            standard_errors("squared"),
+            reference,
+            rtol=1e-5,
+            atol=0.0,
+            err_msg="GARCH(1, 1) standard_errors(eps, init='squared') of (ω, α, β) "
+            "against rugarch's on that start",
+        )
+        return
+    _require_finite(standard_errors("squared"), "the standard errors for 'squared'")
+    assert raised(
+        lambda: jax.block_until_ready(model.standard_errors(y, init="sqaured")),
+        Exception,
+    ), (
+        "GARCH(1, 1) standard_errors(eps, init='sqaured') returned "
+        f"{standard_errors('sqaured').tolist()}, where loglikelihood refuses the name"
     )
