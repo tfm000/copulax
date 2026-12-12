@@ -8846,7 +8846,13 @@ def test_n_30_copula_fit_kendall(family):
     pseudo-observations and their Pearson correlation, the same number for ranks
     (0.4649 here, where sin(πτ̂/2) is 0.4808; on the status audit's samples 0.4630
     and 0.4626 where ρ = 0.5, of which the sample accounts for −0.020). What those
-    two names should return is the open question of N-48.
+    two names should return is the open question of N-48. The GH and skewed-t
+    copulas, not asserted here, take the correlation matrix by the same code; for
+    them sin(πτ/2) is exact at γ = 0, where the copula is elliptical, and not in
+    general otherwise: at ρ = 0 and γ = (1, 1), where sin(πτ/2) = ρ would need
+    τ = 0, Kendall's τ is 0.247 ± 0.001 for the skewed-t law with ν = 5 and
+    0.223 ± 0.001 for the GH law with λ = −1/2 and χ = ψ = 1 (standard errors over
+    200 samples of 2,000).
     """
     copula = {"gaussian_copula": gaussian_copula, "student_t_copula": student_t_copula}[
         family
@@ -9691,7 +9697,9 @@ def test_n_42_negative_theta_three_dimensions(family, theta, function):
     1 and 2: statistics of 0.0091 or less, corners within 1.92 standard errors.
     Whoever repairs D-4a-4b and D-4b-1 for every dimension leaves this row with
     passing and failing cases under one mark: the two cases inside the range then
-    pass, and the six below it fail until the refusal there is added.
+    pass, the four density and distribution-function cases below the bound still
+    fail, and the two draw cases below it pass only if the repaired sampler returns
+    no finite value or refuses there.
 
     Guards, so that the call itself is shown to work: below the bound, the same call
     with the same θ in two dimensions, and with θ = 3 (Frank) or 0.7 (AMH) in three,
