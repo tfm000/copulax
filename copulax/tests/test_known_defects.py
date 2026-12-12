@@ -99,6 +99,7 @@ from copulax.timeseries import (
     TGARCH,
     ArmaGarch,
     adf,
+    kpss,
     ljung_box,
     plot_acf,
     plot_pacf,
@@ -786,6 +787,15 @@ KNOWN_DEFECTS: dict[str, str] = {
         "the maximum, by 0.012 and 0.765 on the two samples of N-33, and 1,000 steps "
         "reach both maximums."
     ),
+    "N-78": (
+        "`copulax.timeseries.kpss` with a statistic outside its four tabulated "
+        "critical values: The p-value extends the outermost segment of its log-linear "
+        "interpolation and is clipped to [1e-4, 0.99], so in the level case 500 "
+        "standard normals with statistic 0.0287 get 0.670 and the cumulative sum of "
+        "500 standard normals with statistic 2.42 gets 1e-4, where the asymptotic law "
+        "of the statistic gives 0.980 and 1.43e-6, and the p-value should be that "
+        "law's or NaN."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -880,7 +890,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 164
+REGISTER_ROWS = 165
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -11912,4 +11922,163 @@ def test_n_77_nig_mle_fit_maximum(seed):
         f"nig.fit(method='mle') on the sample of seed {seed}: {estimate}, "
         f"log-likelihood {observed!r}, {observed - maximum:+.6f} from the maximum "
         f"{maximum!r}"
+    )
+
+
+def _integrated_squared_bridge_cdf(x: float) -> float:
+    """Return P(∫₀¹ B(r)² dr ≤ x) for a standard Brownian bridge B and x > 0.
+
+    The series of Anderson and Darling (1952), as Csörgő and Faraway (1996, eq. 1.2)
+    write it: (1/(π√x))·Σⱼ Γ(j + ½)·√(4j + 1)/(Γ(½)·j!)·e^{−tⱼ}·K_{1/4}(tⱼ) with
+    tⱼ = (4j + 1)²/(16x), summed over j = 0, …, 29. The coefficients come from
+    ``scipy.special.gammaln``, and e^{−t}·K_{1/4}(t) from ``scipy.special.kve`` as
+    ``kve(0.25, t)``·e^{−2t}. It is the limit law of the Cramér-von Mises statistic
+    and of the level-case KPSS statistic.
+
+    Parameters
+    ----------
+    x : float
+        A positive argument.
+
+    Returns
+    -------
+    float
+        The distribution function at ``x``.
+    """
+    j = np.arange(30, dtype=float)
+    y = 4.0 * j + 1.0
+    t = y * y / (16.0 * x)
+    log_coefficient = (
+        scipy.special.gammaln(j + 0.5)
+        - scipy.special.gammaln(0.5)
+        - scipy.special.gammaln(j + 1.0)
+    )
+    terms = (
+        np.exp(log_coefficient)
+        * np.sqrt(y)
+        * scipy.special.kve(0.25, t)
+        * np.exp(-2.0 * t)
+    )
+    return float(np.sum(terms) / (np.pi * np.sqrt(x)))
+
+
+@known_defect("N-78")
+@pytest.mark.parametrize(
+    ("walk", "seed"),
+    [
+        pytest.param(False, 11, id="white-noise-seed-11"),
+        pytest.param(False, 8, id="white-noise-seed-8"),
+        pytest.param(True, 22, id="random-walk-seed-22"),
+    ],
+)
+def test_n_78_kpss_extrapolated_p_value(walk, seed):
+    """The p-value of ``kpss`` outside its four tabulated critical values.
+
+    N-78: ``kpss`` takes its p-value from ``_interp_p_jit`` (``_unit_root.py:154-199``,
+    called at ``:422``) with the four critical values it tabulates for the levels
+    0.10, 0.05, 0.025 and 0.01, which for the level case are 0.347, 0.463, 0.574 and
+    0.739 (``:121-137``): log-linear in (η, log p) between them, the outermost segment
+    extended beyond them, and the result clipped to [1e-4, 0.99]. Under the null of
+    level stationarity the statistic η = Σ S_t²/(n²·s²(l)), with S_t the partial sums
+    of the demeaned series and s²(l) the Bartlett estimate of the long-run variance
+    σ², tends to ∫₀¹ B(r)² dr for a standard Brownian bridge B: the functional central
+    limit theorem takes S_⌊rn⌋/(σ√n) to B, s²(l) tends to σ², and the integral is a
+    continuous functional (Kwiatkowski, Phillips, Schmidt and Shin 1992). It is also
+    the limit law of the Cramér-von Mises statistic. Correct: the p-value of the
+    returned statistic under that law, or NaN where the function cannot give it; the
+    test accepts both.
+
+    Every argument of the call is at its default (level case, bandwidth
+    ⌈4(n/100)^{1/4}⌉ = 6), and the law is taken at the statistic the call returns.
+    Below the 10 % value the extended segment falls short of the law: on 500 standard
+    normals (NumPy's generator) with seeds 11 and 8 the statistic is 0.028706 and
+    0.146751 and the p-value 0.669885 and 0.330874, where the law gives 0.980222 and
+    0.399628. Above the 1 % value the segment falls short by 2.4 % at 0.739 to 17.2 %
+    at 1.5683, where the clip begins and holds the value at 1e-4: the cumulative sum
+    of 500 standard normals (seed 22) has statistic 2.424683 and p-value 1e-4, where
+    the law gives 1.433644e-6.
+
+    The law is the series of Anderson and Darling (1952), written with public
+    functions of SciPy (``_integrated_squared_bridge_cdf``). Guards: the series meets
+    the published quantiles 0.34730, 0.46136 and 0.74346 at their levels 0.90, 0.95
+    and 0.99 to 4e-6 (a quantile given to five decimals is within 5e-6, and the law's
+    density there is at most 0.627, which allows 3.2e-6; measured 3.08e-6, 3.8e-7 and
+    3.8e-8), and on a control sample whose statistic is inside the table (seed 10:
+    0.492058) the p-value is within 0.002 of the law (today 2.6e-5), which also shows
+    the call to be the level case. Each case checks that its statistic lies where it
+    is meant to: below 0.2, where today's value is at least 0.0267 below the law, or
+    above 2.0, where the clip is at least 7.8 times the law. The series agrees with
+    Smirnov's (1936) integral for the same law, summed by quadrature, to 1.1e-15 at
+    the three statistics (relative 7.5e-10 at 2.424683), and the statement was checked
+    by simulation: on 50,000 series of 2,000 standard normals the statistic's tail
+    meets the law within 2 standard errors at 0.1468, 0.3473, 0.4614, 0.7435 and 1.0.
+
+    Tolerances. Below the table, 0.002 in absolute terms: a repair that evaluates the
+    law delivers it to rounding (the two forms agree to 6e-16 at both statistics), and
+    one that interpolates a denser table of it meets 0.002 if it is as accurate as
+    today's table inside its range, within 0.0008 of the law at the four samples of
+    seeds 0 to 11 whose statistic falls there (the docstring of ``_interp_p_jit``
+    claims 1e-3 there, typically, ``_unit_root.py:181-182``); today's errors are 155
+    and 34 times the tolerance. Above the table, 1 % relative: the law in double
+    precision is good to 1e-9 relative there, and today's value is 69.75 times the
+    law; the extended segment without the clip would give 8.6e-7, 40 % below it. The
+    law is asymptotic: at n = 500 the statistic's own tail lies above it by 0.0066 at
+    0.0287 (50,000 simulated series; 0.0020 and −0.0004 at n = 2,000 and 8,000), so a
+    p-value corrected for the sample size is another quantity, and fails here.
+
+    The docstring of ``kpss`` says that the extrapolated tail "is approximate and can
+    carry non-trivial error" and asks that a p-value near 1e-4 or 0.99 be read as
+    "off the table" (``_unit_root.py:378-384``). A value returned as the p-value is
+    that probability, and 0.669885 is near neither bound.
+
+    Not asserted: the trend case (``regression="ct"``), whose statistic tends to the
+    integral of the square of a second-level Brownian bridge, another law, which this
+    test does not compute; it has the same extension and clip, and on 50,000 simulated
+    series of 8,000 standard normals its tail at 0.03 is 0.877 (standard error 0.0015)
+    where today's value is 0.982. The range inside the table, where today's value is
+    within 0.0008 of the law. The upper tail below 2.0: up to 1.5683 today's value is
+    2.4 % to 17.2 % below the law, a factor of at most 1.21, and the clip crosses the
+    law just above 1.6; the test would accept a repair that is exact at its three
+    statistics and keeps the segment there. Two tests pin today's extrapolated value
+    and change with the repair: ``TestInterpP::test_kpss_interp_bit_exact``
+    (``test_timeseries_diagnostics.py:630``, at statistics from −1 to 5) and the
+    snapshot of ``test_armagarch_summary_snapshot`` (``test_timeseries_summary.py:135``:
+    statistic 0.03, p-value 0.6781).
+    """
+    for quantile, level in ((0.34730, 0.90), (0.46136, 0.95), (0.74346, 0.99)):
+        value = _integrated_squared_bridge_cdf(quantile)
+        _require(
+            abs(value - level) <= 4e-6,
+            f"the series gives {value!r} at the published quantile {quantile} of the "
+            f"level {level}",
+        )
+    control = kpss(jnp.asarray(np.random.default_rng(10).standard_normal(500)))
+    control_statistic = float(control["statistic"])
+    control_law = 1.0 - _integrated_squared_bridge_cdf(control_statistic)
+    _require(
+        abs(float(control["p_value"]) - control_law) <= 0.002,
+        f"the control sample: p-value {float(control['p_value'])!r} at statistic "
+        f"{control_statistic!r}, where the law gives {control_law!r}",
+    )
+    draws = np.random.default_rng(seed).standard_normal(500)
+    result = kpss(jnp.asarray(np.cumsum(draws) if walk else draws))
+    statistic = float(result["statistic"])
+    p_value = float(result["p_value"])
+    if walk:
+        _require(statistic > 2.0, f"the random walk's statistic {statistic!r} <= 2.0")
+    else:
+        _require(
+            0.0 < statistic < 0.2,
+            f"the white noise's statistic {statistic!r} is outside (0, 0.2)",
+        )
+    law = 1.0 - _integrated_squared_bridge_cdf(statistic)
+    _require_finite(law, f"the law at the statistic {statistic!r}")
+    if walk:
+        accepted = bool(np.isnan(p_value)) or abs(p_value / law - 1.0) <= 0.01
+    else:
+        accepted = bool(np.isnan(p_value)) or abs(p_value - law) <= 0.002
+    assert accepted, (
+        f"kpss on {'the cumulative sum of ' if walk else ''}500 standard normals (seed "
+        f"{seed}): statistic {statistic!r}, p-value {p_value!r}, where the asymptotic "
+        f"law of the statistic gives {law!r}"
     )
