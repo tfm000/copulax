@@ -664,6 +664,12 @@ KNOWN_DEFECTS: dict[str, str] = {
         "smallest eigenvalue is −0.111 (−0.108 for the Student-t), where the GH and "
         "skewed-t fits repair the same matrix to a smallest eigenvalue of 1e-5."
     ),
+    "N-54": (
+        "`mvt_student_t.fit` in float32 on data whose mean marginal excess kurtosis is "
+        "below 0.0708: Returns ν = inf and a Σ of NaN, so logpdf is NaN at every "
+        "observation, as on 120 draws of 3 standard normals (kurtosis −0.33), where "
+        "float64 gives ν = 109.6 on the same values."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -749,7 +755,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 142
+REGISTER_ROWS = 143
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -10526,4 +10532,72 @@ def test_n_53_pp_kendall_sigma_indefinite(family):
         f"{family} fit with pp_kendall on 30 observations of 25 variables: Σ has "
         f"smallest eigenvalue {smallest:.6g}, where a covariance must be positive "
         "definite"
+    )
+
+
+@known_defect("N-54")
+@pytest.mark.float32
+@pytest.mark.heavy
+def test_n_54_student_t_fit_float32():
+    """The multivariate Student-t fit in float32 on data with light tails.
+
+    N-54: in float32, ``mvt_student_t.fit`` on data whose mean marginal excess
+    kurtosis κ̄ is below 0.0708 returns ν = inf and a Σ of NaN, so ``logpdf`` is NaN
+    at every observation. The start (``mvt_student_t.py:180-185``) is
+    ν₀ = 4 + 6/max(κ̄, 0.06), clipped to [2.5, 100], and the optimiser's variable is
+    log(expm1(ν₀)), which is inf in float32 once ν₀ exceeds 88.72, the logarithm of
+    the largest float32 (3.4e38); κ̄ < 0.0708 is that condition. Measured with only
+    the data changed: on 120 draws of 3 standard normals from NumPy's generator,
+    seeds 0, 1 and 3 have κ̄ = 0.206, 0.383 and 0.196 (starts 33.1, 19.7 and 34.6)
+    and fit to finite values in float32; seed 2 has κ̄ = −0.326 (start 100) and
+    gives ν = inf. The correct result is finite: on the same values float64 gives
+    ν = 109.55, a finite Σ and a summed logpdf of −515.6215, and nothing in a
+    three-dimensional fit of 120 observations needs more than float32 holds.
+
+    Control: seed 0 fits in float32 to a finite ν (41.88), Σ and logpdf. Guard: the
+    case's κ̄ by ``scipy.stats.kurtosis`` (Fisher's, biased) is at most 0.06, so its
+    start is 100, eleven above the edge at 88.72. The case: seed 2; today ν is inf,
+    Σ NaN in all 9 entries and logpdf NaN at 120 of 120 observations. The test asks
+    for finite values, with no tolerance. Not asserted: how close the float32 fit
+    comes to the float64 one. The audit's case, 120 draws from JAX's generator
+    (κ̄ = −0.009), gives the same.
+    """
+
+    def fit(seed: int) -> tuple[np.ndarray, np.ndarray]:
+        x = jnp.asarray(
+            np.random.default_rng(seed).standard_normal((120, 3)), dtype=jnp.float32
+        )
+        fitted = jax.block_until_ready(mvt_student_t.fit(x))
+        parameters = np.concatenate(
+            [
+                np.ravel(np.asarray(fitted.params["nu"])),
+                np.ravel(np.asarray(fitted.params["sigma"])),
+            ]
+        )
+        return parameters, np.asarray(fitted.logpdf(x))
+
+    control_parameters, control_logpdf = fit(0)
+    _require_finite(control_parameters, "ν and Σ of the float32 fit of seed 0")
+    _require_finite(control_logpdf, "logpdf of the float32 fit of seed 0")
+    kurtosis = float(
+        np.mean(
+            scipy.stats.kurtosis(
+                np.random.default_rng(2).standard_normal((120, 3)),
+                axis=0,
+                fisher=True,
+                bias=True,
+            )
+        )
+    )
+    _require(
+        kurtosis <= 0.06,
+        f"the mean excess kurtosis of seed 2 is {kurtosis:.4f}, above 0.06",
+    )
+    parameters, logpdf = fit(2)
+    finite = bool(np.all(np.isfinite(parameters)) and np.all(np.isfinite(logpdf)))
+    assert finite, (
+        f"mvt_student_t.fit in float32 on 120 x 3 standard normals (seed 2): ν "
+        f"{parameters[0]!r}, Σ NaN in {int(np.isnan(parameters[1:]).sum())} of 9 "
+        f"entries, logpdf NaN at {int(np.isnan(logpdf).sum())} of {logpdf.size}, "
+        "where float64 gives ν = 109.55 and a finite logpdf"
     )
