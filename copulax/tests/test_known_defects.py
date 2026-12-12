@@ -786,6 +786,12 @@ KNOWN_DEFECTS: dict[str, str] = {
         "lists both among the keywords forwarded to `fit_copula`, and no copula's "
         "`fit_copula` accepts either, so the documented call raises ValueError."
     ),
+    "N-76": (
+        "`n_params`, `aic` and `bic` of the time-series models with GH innovations: "
+        "The standardised GH law is unchanged under (χ, ψ, γ) → (cχ, ψ/c, γ/c), so its "
+        "four shape keys identify three parameters, but the count takes four, so "
+        "GARCH(1, 1) has 7 parameters where it has 6 and its AIC is 2 too large."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -817,6 +823,15 @@ UNDECIDED: dict[str, str] = {
         "away from `loglikelihood(eps)` on the same series. Should `init` of `fit` "
         "choose only the optimiser's start, as `GARCHBase.fit` documents and the five "
         "promise, or the pre-sample state as well, as `init` of `loglikelihood` does?"
+    ),
+    "N-75": (
+        "`gh.fit` and `mvt_gh.fit`: The law is unchanged under (χ, ψ, γ, σ) → "
+        "(cχ, ψ/c, γ/c, σ/√c), with Σ/c for `mvt_gh`, so the six parameters name each "
+        "law in many ways; the `em` and `mle` fits of `gh` pin none of them, the `em` "
+        "fit of `mvt_gh` fixes det Σ at that of the sample covariance, and the project "
+        "decided on 11 December 2026 that `gh`, `mvt_gh` and `gh_copula` share one "
+        "convention. Should the fits return the six parameters (λ, χ, ψ, μ, σ or Σ, γ) "
+        "normalised by E[W] = 1, or the five (λ, ᾱ, μ, σ or Σ, γ) with ᾱ = √(χψ)?"
     ),
 }
 
@@ -871,7 +886,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 163
+REGISTER_ROWS = 165
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -11849,4 +11864,66 @@ def test_n_74_copula_fit_documented_keywords(keyword):
     assert not raised(documented_call, Exception), (
         f"clayton_copula.fit with {keyword} raised, where the docstring lists the "
         "keyword among those forwarded to fit_copula"
+    )
+
+
+@known_defect("N-76")
+def test_n_76_gh_innovation_parameter_count():
+    """The parameter count of a time-series model with GH innovations.
+
+    N-76: the standardised GH residual has four free keys (lamb, chi, psi, gamma)
+    and derives μ and σ from them so that the law has mean 0 and variance 1
+    (``_standardise_params``, ``univariate/gh.py:192-252``). Under
+    (χ, ψ, γ) → (cχ, ψ/c, γ/c) the mixing variable W becomes cW, σ becomes σ/√c and
+    the standardised law does not change, so the four keys describe a family of three
+    parameters, and a fit cannot identify them. ``n_params``, "Number of free fitted
+    parameters in the model", counts 1 + p + q + ``n_shape_params`` with
+    ``n_shape_params`` 4 (``_garch_base.py:328-332``; the ARMA classes count
+    p + q + 2 + 4, ``_arma_base.py:432``), and ``aic`` and ``bic`` use it
+    (``_garch_base.py:1752``, ``:1774``). At (λ, χ, ψ, γ) = (1.5, 0.8, 2.5, 0.3), a
+    GARCH(1, 1) built from ω 0.05, α 0.1, β 0.85 gives the log-likelihood
+    −427.15943177229 on the series below at c = 1, 4, 0.25 and 25 (differences below
+    4e-13), with derived μ −0.4594112550 at each, and ``n_params`` 7 and AIC
+    868.3188635. The status audit of December 2026 measured the same at
+    (−0.5, 2.0, 0.7, −0.15), c = 4 and 0.25 (1.8e-15). Row N-75 is the same kind of
+    redundancy in ``gh`` and ``mvt_gh``, where the choice of normalisation is open;
+    here no choice is needed for the count. Correct: two parameter sets that give the
+    same standardised law are not both admitted, and the count equals the number of
+    identified parameters, 1 + p + q + 3 = 6. The guard is the invariance itself,
+    through the public log-likelihood (relative 1e-11), since it is what makes the
+    count wrong. The series: 300 draws of 0.8 times a Student-t with 6 degrees of
+    freedom, NumPy's generator seeded 3.
+    """
+    eps = jnp.asarray(np.random.default_rng(3).standard_t(6.0, size=300) * 0.8)
+    base = {"lamb": 1.5, "chi": 0.8, "psi": 2.5, "gamma": 0.3}
+
+    def model_for(c: float) -> GARCH:
+        shape = {
+            "lamb": base["lamb"],
+            "chi": c * base["chi"],
+            "psi": base["psi"] / c,
+            "gamma": base["gamma"] / c,
+        }
+        return GARCH(
+            p=1,
+            q=1,
+            residual_dist=gh,
+            omega=0.05,
+            alpha=[0.1],
+            beta=[0.85],
+            residual_params=shape,
+        )
+
+    reference = float(model_for(1.0).loglikelihood(eps))
+    for c in (4.0, 0.25):
+        scaled = float(model_for(c).loglikelihood(eps))
+        _require(
+            np.isfinite(reference) and abs(scaled / reference - 1.0) <= 1e-11,
+            f"the log-likelihood at c = {c} is {scaled!r} against {reference!r} at "
+            "c = 1: the standardised GH law is not invariant here",
+        )
+    observed = model_for(1.0).n_params
+    assert observed == 1 + 1 + 1 + 3, (
+        f"GARCH(1, 1) with GH innovations: n_params {observed}, where the model has "
+        "6 identified parameters (ω, α, β and three of the GH shape)"
     )
