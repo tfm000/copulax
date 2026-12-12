@@ -10248,10 +10248,10 @@ def test_n_49_garch_scaled_fit_converged():
     variance is 1.04. The unscaled default fit (ω 0.068586, α 0.086791, β 0.846828)
     is tied to a maximum computed without the library: :func:`_garch11_loglik` at
     its parameters is 8.1e-5 below that function's maximum (:func:`_garch11_maximum`
-    on the unscaled series; on the scaled one L-BFGS-B stops 0.85 short, its gradient
-    tolerance being absolute too, so the reference is mapped instead). The library's
-    log-likelihood of c·x at the mapped point equals that of the unscaled fit less
-    n·log c to a relative 1e-12 (here the two are equal).
+    on the unscaled series; on the series times 1,000 the same search stops 37.6
+    below the unscaled maximum less n·log c, so the reference is mapped instead). The
+    library's log-likelihood of c·x at the mapped point equals that of the unscaled
+    fit less n·log c to a relative 1e-12 (here the two are equal).
 
     Today at c = 1,000 the fit ends at ω/c² 0.051784, α 0.080400, β 0.869639 with
     log-likelihood −33273.433283, 0.8485 below the reference −33272.584795, and
