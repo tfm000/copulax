@@ -680,6 +680,15 @@ UNDECIDED: dict[str, str] = {
         "Gaussian copula and `cov` apply 2·sin(πρ̂_S/6) and the other copulas refuse "
         "the two names, or should all keep Spearman's ρ as an approximation?"
     ),
+    "N-52": (
+        '`GJR_GARCH.fit(eps, init="sample")`, and the same call of `EGARCH`, `TGARCH`, '
+        "`QGARCH` and `GARCH_M`: The fit maximises the log-likelihood from the sample "
+        "pre-sample state, where `GARCH`, `IGARCH` and `ArmaGarch` keep the backcast "
+        "state for every start, so the five return a cached log-likelihood up to 0.045 "
+        "away from `loglikelihood(eps)` on the same series. Should `init` of `fit` "
+        "choose only the optimiser's start, as `GARCHBase.fit` documents and the five "
+        "promise, or the pre-sample state as well, as `init` of `loglikelihood` does?"
+    ),
 }
 
 # The reason shared by the defects of the copula fit methods that 4.0.0 replaces.
@@ -733,7 +742,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 140
+REGISTER_ROWS = 141
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
