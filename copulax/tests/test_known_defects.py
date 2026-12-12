@@ -657,6 +657,13 @@ KNOWN_DEFECTS: dict[str, str] = {
         "that start is 0.0509037, and a misspelt name returns values where "
         "`loglikelihood` raises."
     ),
+    "N-53": (
+        '`mvt_normal.fit(x, sigma_method="pp_kendall")` and '
+        '`mvt_student_t.fit(x, cov_method="pp_kendall")`: Σ is the estimator\'s matrix '
+        "with no repair, so on 30 draws of 25 independent standard normals its "
+        "smallest eigenvalue is −0.111 (−0.108 for the Student-t), where the GH and "
+        "skewed-t fits repair the same matrix to a smallest eigenvalue of 1e-5."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -742,7 +749,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 141
+REGISTER_ROWS = 142
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -10446,4 +10453,77 @@ def test_n_51_standard_errors_ignore_init(init):
     ), (
         "GARCH(1, 1) standard_errors(eps, init='sqaured') returned "
         f"{standard_errors('sqaured').tolist()}, where loglikelihood refuses the name"
+    )
+
+
+@known_defect("N-53")
+@pytest.mark.parametrize(
+    "family",
+    [
+        pytest.param("mvt_normal", id="mvt-normal"),
+        pytest.param("mvt_student_t", id="mvt-student-t", marks=pytest.mark.heavy),
+    ],
+)
+def test_n_53_pp_kendall_sigma_indefinite(family):
+    """Σ of the normal and Student-t fits with the ``pp_kendall`` estimator.
+
+    N-53: ``mvt_normal.fit(x, sigma_method="pp_kendall")`` and
+    ``mvt_student_t.fit(x, cov_method="pp_kendall")`` take Σ from
+    ``cov(x, method="pp_kendall")`` with no repair (``mvt_normal.py:177``; for the
+    Student-t through the shared normal-mixture fit, ``_distributions.py:1584``, with
+    Σ = ((ν − 2)/ν) times that matrix). The estimator applies sin(πτ̂/2) to each
+    Kendall's τ̂, and the matrix that results need not be positive semi-definite;
+    with few observations per variable it is indefinite. The fits return it as the
+    covariance parameter, which must be positive definite. The GH and skewed-t fits
+    repair the same matrix first (``prepare_sample_cov``, ``_normal_mixture.py:44``;
+    smallest eigenvalue 1e-5 on the data below). Correct: a positive-definite Σ, a
+    refusal, or a Σ of NaN; the test accepts each.
+
+    Data: 300 observations of 25 independent standard normals from NumPy's generator
+    seeded 0. Control: on all 300 the estimator's matrix is positive definite
+    (smallest eigenvalue 0.535), and the fit returns a finite, positive-definite Σ.
+    The case: the first 30 observations. Today Σ's smallest eigenvalue is −0.111 for
+    ``mvt_normal`` and −0.108 for ``mvt_student_t`` (ν 89.86). Eigenvalues come from
+    ``numpy.linalg.eigvalsh``, whose rounding here is about 1e-15; the test asks for a
+    smallest eigenvalue above 0, with no tolerance, since today's is negative by 14
+    orders of magnitude more than that rounding.
+
+    Not asserted: ``logpdf`` of either fitted model is finite at all 30 observations,
+    which is B1-1's defect (the density at a Σ that is not positive definite). The
+    audit's case, 30 draws from a random 25-dimensional covariance (seed 99), gives
+    −0.144 and −0.141. It is not used here because NumPy's ``multivariate_normal``
+    goes through a singular value decomposition, whose signs may differ between
+    LAPACK builds.
+    """
+    data = np.random.default_rng(0).standard_normal((300, 25))
+
+    def fit(x: np.ndarray) -> object:
+        if family == "mvt_normal":
+            return mvt_normal.fit(jnp.asarray(x), sigma_method="pp_kendall")
+        return mvt_student_t.fit(jnp.asarray(x), cov_method="pp_kendall")
+
+    control = np.asarray(jax.block_until_ready(fit(data)).params["sigma"])
+    _require_finite(control, f"Σ of the {family} fit on 300 observations")
+    _require(
+        float(np.linalg.eigvalsh(control).min()) > 0.0,
+        f"Σ of the {family} fit on 300 observations is not positive definite",
+    )
+    returned: dict[str, object] = {}
+
+    def library_call() -> None:
+        returned["fit"] = jax.block_until_ready(fit(data[:30]))
+
+    if raised(library_call, Exception):
+        return
+    sigma = np.asarray(returned["fit"].params["sigma"])
+    smallest = (
+        float(np.linalg.eigvalsh(sigma).min())
+        if np.all(np.isfinite(sigma))
+        else float("nan")
+    )
+    accepted = bool(np.all(np.isnan(sigma))) or smallest > 0.0
+    assert accepted, (
+        f"{family} fit with pp_kendall on 30 observations of 25 variables: Σ has "
+        f"smallest eigenvalue {smallest:.6g}, where a covariance must be positive "
+        "definite"
     )
