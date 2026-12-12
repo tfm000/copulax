@@ -700,6 +700,11 @@ KNOWN_DEFECTS: dict[str, str] = {
         "added it ends 178.6 below (α 7.44, β 3.75, where the maximum is at 3.63 and "
         "1.83), and comes within 0.0004 of it with 1,000 steps."
     ),
+    "N-60": (
+        '`asym_gen_normal.stats()["mode"]`: It is ζ, the median, for every κ, where '
+        "the mode is ζ + α(1 − exp(−κ²))/κ, so at ζ = 0, α = 1, κ = −0.5 it gives 0 "
+        "where the mode is −0.44240."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -785,7 +790,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 148
+REGISTER_ROWS = 149
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -11019,4 +11024,71 @@ def test_n_59_ig_fit_far_outlier():
     assert observed >= maximum - 0.01, (
         f"ig.fit on 999 draws and the value 1e4: α and β {estimate}, log-likelihood "
         f"{observed!r}, {observed - maximum:+.6f} from the maximum {maximum!r}"
+    )
+
+
+@known_defect("N-60")
+@pytest.mark.parametrize(
+    "zeta, alpha, kappa",
+    [
+        pytest.param(0.0, 1.0, -0.5, id="kappa-minus-0.5"),
+        pytest.param(1.0, 2.0, 0.3, id="kappa-0.3"),
+    ],
+)
+def test_n_60_asym_gen_normal_stats_mode(zeta, alpha, kappa):
+    """The mode that the asymmetric generalised normal's ``stats`` returns.
+
+    N-60: ``asym_gen_normal.stats()["mode"]`` is ζ (``asym_gen_normal.py:199``), the
+    median, for every κ. Correct: the mode. With z = (x − ζ)/α and
+    y = −log(1 − κz)/κ, the library's density (``asym_gen_normal.py:115-138``) is
+    φ(y)/(α − κ(x − ζ)), and α − κ(x − ζ) = α·exp(−κy), so
+    log f = −y²/2 + κy − log(α√(2π)). On the support y increases with x, so f is
+    largest where y = κ, and the mode is ζ + α(1 − exp(−κ²))/κ (ζ at κ = 0).
+
+    Guard: that density written in NumPy equals the library's ``logpdf`` at five
+    points around the mode (relative 1e-12), and a bounded search of it (SciPy's
+    ``minimize_scalar``, ``xatol`` 1e-12) puts its maximum within relative 1e-6 of
+    the closed form (measured: 1.4e-8 and 3.0e-8). Today ``stats`` gives 0 where the
+    mode is −0.442398 at (ζ, α, κ) = (0, 1, −0.5), and 1 where it is 1.573792 at
+    (1, 2, 0.3). Tolerance: relative 1e-12 with ``atol=0.0``, the rounding of a
+    closed form.
+    """
+    params = {"zeta": zeta, "alpha": alpha, "kappa": kappa}
+    expected = zeta + alpha * (1.0 - np.exp(-(kappa**2))) / kappa
+
+    def outside(x: float | np.ndarray) -> np.ndarray:
+        y = -np.log1p(-kappa * (x - zeta) / alpha) / kappa
+        return scipy.stats.norm.logpdf(y) - np.log(alpha - kappa * (x - zeta))
+
+    points = expected + alpha * np.linspace(-0.4, 0.4, 5)
+    library = np.asarray(
+        asym_gen_normal.logpdf(jnp.asarray(points), params=params), dtype=float
+    ).ravel()
+    _require(
+        bool(np.allclose(library, outside(points), rtol=1e-12, atol=0.0)),
+        "the library's log-density against the density written in NumPy",
+    )
+    edge = zeta + alpha / kappa
+    if kappa < 0.0:
+        bounds = (edge + 1e-9 * alpha, zeta + 10.0 * alpha)
+    else:
+        bounds = (zeta - 10.0 * alpha, edge - 1e-9 * alpha)
+    search = scipy.optimize.minimize_scalar(
+        lambda x: -float(outside(x)),
+        bounds=bounds,
+        method="bounded",
+        options={"xatol": 1e-12},
+    )
+    _require(
+        bool(search.success) and abs(search.x / expected - 1.0) <= 1e-6,
+        f"the bounded search puts the maximum at {search.x!r}, not within 1e-6 of "
+        f"the closed form {expected!r}",
+    )
+    mode = float(asym_gen_normal.stats(params=params)["mode"])
+    np.testing.assert_allclose(
+        mode,
+        expected,
+        rtol=1e-12,
+        atol=0.0,
+        err_msg=f"asym_gen_normal.stats()['mode'] at ζ, α, κ = {zeta}, {alpha}, {kappa}",
     )
