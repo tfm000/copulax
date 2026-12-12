@@ -603,8 +603,9 @@ KNOWN_DEFECTS: dict[str, str] = {
     ),
     "N-42": (
         "`copula_logpdf`, `copula_cdf` and `copula_rvs` of frank_copula and amh_copula "
-        "at θ<0 in three dimensions, where neither is a copula: Finite values and "
-        "draws, with no signal."
+        "at θ<0 in three dimensions: Below θ=−ln 2 (Frank) and θ=√3−2 (AMH), where "
+        "neither is a copula, finite values and draws with no signal; between that "
+        "bound and 0, draws that are not the copula's."
     ),
     "N-43": (
         "The standardised skewed-t innovation law of the time-series models: Shape "
@@ -9449,8 +9450,16 @@ def test_n_41_gen_normal_lower_tail_cdf(x):
     )
 
 
+# N-42: θ below the three-dimensional bound, between it and 0, and positive.
+_N42_THETAS = {"frank": (-3.0, -0.5, 3.0), "amh": (-0.7, -0.2, 0.7)}
+# N-42: the points of the density and distribution function calls.
+_N42_POINTS = np.array([[0.3, 0.5, 0.7], [0.2, 0.6, 0.4], [0.8, 0.1, 0.5]])
+# N-42: the corners at which the share of draws meets the distribution function.
+_N42_CORNERS = np.array([[0.5, 0.5, 0.5], [0.3, 0.6, 0.8], [0.9, 0.2, 0.7]])
+
+
 def _negative_theta_call(
-    family: str, function: str, theta: float, dim: int
+    family: str, function: str, theta: float, dim: int, size: int = 200
 ) -> Callable[[], object]:
     """Return the library call of N-42 for one family, function, θ and dimension.
 
@@ -9464,6 +9473,8 @@ def _negative_theta_call(
         The copula parameter.
     dim : int
         The dimension.
+    size : int
+        The number of draws of ``copula_rvs``, which takes them with key 0.
 
     Returns
     -------
@@ -9472,50 +9483,207 @@ def _negative_theta_call(
     """
     copula = {"frank": frank_copula, "amh": amh_copula}[family]
     params = {"copula": {"theta": jnp.asarray(theta)}}
-    u = jnp.asarray([[0.3, 0.5, 0.7], [0.2, 0.6, 0.4], [0.8, 0.1, 0.5]])[:, :dim]
+    u = jnp.asarray(_N42_POINTS[:, :dim])
     if function == "copula_rvs":
         return lambda: copula.copula_rvs(
-            size=200, params=params, key=jax.random.PRNGKey(0), dim=dim
+            size=size, params=params, key=jax.random.PRNGKey(0), dim=dim
         )
     return lambda: getattr(copula, function)(u, params=params)
 
 
+def _negative_theta_cdf(family: str, u: np.ndarray, theta: float) -> np.ndarray:
+    """Return the distribution function of N-42's copulas in closed form.
+
+    C(u) = ψ(φ(u₁) + … + φ(u_d)) with the generators φ of Nelsen (2006, Table 4.1),
+    which are those of the library's classes:
+
+    - Frank, φ(t) = −ln[(e^{−θt} − 1)/(e^{−θ} − 1)]:
+      C(u) = −(1/θ)·ln(1 + Π(e^{−θuᵢ} − 1)/(e^{−θ} − 1)^{d−1});
+    - AMH, φ(t) = ln[(1 − θ(1 − t))/t]: C(u) = (1 − θ)/(Π[(1 − θ(1 − uᵢ))/uᵢ] − θ).
+
+    Parameters
+    ----------
+    family : str
+        ``"frank"`` or ``"amh"``.
+    u : numpy.ndarray
+        Points of shape (n, d).
+    theta : float
+        The copula parameter.
+
+    Returns
+    -------
+    numpy.ndarray
+        The values, of shape (n,).
+    """
+    d = u.shape[-1]
+    if family == "frank":
+        ratio = np.prod(np.expm1(-theta * u), axis=-1) / np.expm1(-theta) ** (d - 1)
+        return -np.log1p(ratio) / theta
+    return (1.0 - theta) / (np.prod((1.0 - theta * (1.0 - u)) / u, axis=-1) - theta)
+
+
+def _negative_theta_draw_checks(
+    family: str, draws: np.ndarray, theta: float
+) -> tuple[list[float], float, list[float]]:
+    """Return the two checks of N-42 on three-dimensional draws of a copula.
+
+    Parameters
+    ----------
+    family : str
+        ``"frank"`` or ``"amh"``.
+    draws : numpy.ndarray
+        The draws, of shape (n, 3).
+    theta : float
+        The copula parameter.
+
+    Returns
+    -------
+    tuple
+        The Kolmogorov-Smirnov statistic of each margin against the uniform law; the
+        critical value of that statistic at the level ``_KS_LEVEL`` for n draws; and at
+        each corner of ``_N42_CORNERS`` the share of draws at or below it minus the
+        closed-form C of :func:`_negative_theta_cdf`, in binomial standard errors
+        √(C(1 − C)/n).
+    """
+    n = draws.shape[0]
+    statistics = [
+        float(scipy.stats.kstest(draws[:, j], "uniform").statistic) for j in range(3)
+    ]
+    critical = float(scipy.stats.kstwo.isf(_KS_LEVEL, n))
+    expected = _negative_theta_cdf(family, _N42_CORNERS, theta)
+    shares = np.array([np.mean(np.all(draws <= c, axis=1)) for c in _N42_CORNERS])
+    z = (shares - expected) / np.sqrt(expected * (1.0 - expected) / n)
+    return statistics, critical, [float(value) for value in z]
+
+
 @known_defect("N-42")
-@pytest.mark.parametrize("function", ["copula_logpdf", "copula_cdf", "copula_rvs"])
-@pytest.mark.parametrize("family, theta", [("frank", -3.0), ("amh", -0.7)])
+@pytest.mark.parametrize(
+    ("family", "theta", "function"),
+    [
+        pytest.param("frank", -3.0, "copula_logpdf", id="frank-below-logpdf"),
+        pytest.param("frank", -3.0, "copula_cdf", id="frank-below-cdf"),
+        pytest.param("frank", -3.0, "copula_rvs", id="frank-below-rvs"),
+        pytest.param("amh", -0.7, "copula_logpdf", id="amh-below-logpdf"),
+        pytest.param("amh", -0.7, "copula_cdf", id="amh-below-cdf"),
+        pytest.param("amh", -0.7, "copula_rvs", id="amh-below-rvs"),
+        pytest.param("frank", -0.5, "copula_rvs", id="frank-inside-rvs"),
+        pytest.param("amh", -0.2, "copula_rvs", id="amh-inside-rvs"),
+    ],
+)
 def test_n_42_negative_theta_three_dimensions(family, theta, function):
     """The Frank and AMH copulas at θ < 0 in three dimensions.
 
-    N-42: the generators of the Frank and the Ali-Mikhail-Haq copula are completely
-    monotone only for θ > 0 (Frank) and θ ∈ [0, 1) (AMH), so for θ < 0 they define a
-    copula in two dimensions and none in three or more (the AMH class says so in its
-    note; nothing checks it, and the Frank class says nothing). At d = 3 the library
-    returns finite numbers: the mean of exp(``copula_logpdf``) over 200,000 uniform
-    points is 1.1707 ± 0.0018 for Frank at θ = −3 and 1.0189 ± 0.0008 for AMH at
-    θ = −0.7, where a density's is 1 (1.0005 and 1.0003 at θ = 3 and 0.7), and the
-    draws' margins are not uniform (Kolmogorov-Smirnov statistics 0.57 and 0.14 on
-    4,000 draws). The correct behaviour: NaN from the three functions for θ < 0 when
-    d ≥ 3, or an error where the dimension is known before tracing; the test accepts
-    a ``ValueError`` or values none of which is finite.
+    N-42: an Archimedean generator ψ gives a copula in dimension d exactly when it is
+    d-monotone (McNeil and Nešlehová 2009, "Multivariate Archimedean copulas,
+    d-monotone functions and ℓ1-norm symmetric distributions", Annals of Statistics
+    37, Theorem 2.2), which for a ψ with d derivatives means (−1)ᵏψ⁽ᵏ⁾ ≥ 0 for
+    k = 1, …, d (their Corollary 2.1). Both generators are completely monotone for
+    θ > 0; for θ < 0 the condition at k = 3 bounds θ from below:
 
-    Guards, so that the call itself is shown to work: the same call with the same θ
-    in two dimensions, and with θ = 3 (Frank) or 0.7 (AMH) in three, returns finite
-    values. Not asserted here: the values at θ < 0 in two dimensions, where the draws
-    are rows D-4a-4b (Frank) and D-4b-1 (AMH).
+    - Frank, ψ(t) = ln(1 + q·e^{−t})/|θ| with q = e^{|θ|} − 1: with
+      s = q·e^{−t}/(1 + q·e^{−t}), ψ''' = −s(1 − s)(1 − 2s)/|θ|, and s falls from
+      q/(1 + q) at t = 0, so ψ''' ≤ 0 on t ≥ 0 iff q ≤ 1, that is θ ≥ −ln 2.
+    - AMH, ψ(t) = (1 − θ)/(E − θ) with E = eᵗ ≥ 1:
+      ψ''' = −(1 − θ)E(E² + 4θE + θ²)/(E − θ)⁴, and the quadratic's roots are
+      |θ|(2 ± √3), so ψ''' ≤ 0 on E ≥ 1 iff |θ|(2 + √3) ≤ 1, that is θ ≥ √3 − 2
+      (ψ'' ≥ 0 needs θ ≥ −1).
+
+    Below the bound (Frank at θ = −3, AMH at θ = −0.7) there is no copula, and the
+    three functions return finite numbers. ``copula_logpdf`` sums log|ψ⁽ᵈ⁾(Σφ(uᵢ))|
+    and the log|φ′(uᵢ)|, so where the third mixed derivative of ψ(Σφ(uᵢ)) is negative
+    it returns the log of its modulus: at θ = −3 and u = (0.5, 0.99, 0.99) the Frank
+    derivative is −1.227158 and exp(``copula_logpdf``) is 1.227158; at θ = −0.7 and
+    u = (0.99, 0.99, 0.99) the AMH derivative is −1.269159 and the library gives
+    1.269159. The signed derivative has mean 1 over the cube, its total mass; the
+    modulus has mean 1.1698 (Frank) and 1.0193 (AMH), and the mean of
+    exp(``copula_logpdf``) over 200,000 uniform points is 1.1707 ± 0.0018 and
+    1.0189 ± 0.0008. ``copula_cdf`` returns ψ(Σφ(uᵢ)), the distribution function of
+    no law there, and the margins of the draws of ``copula_rvs`` are not uniform
+    (Kolmogorov-Smirnov statistics 0.57 and 0.14 on 4,000 draws). The correct
+    behaviour: NaN from the three functions, or an error where the dimension is known
+    before tracing; the six cases below the bound accept a ``ValueError`` or values
+    none of which is finite.
+
+    Between the bound and 0 the copula exists, and ``copula_logpdf`` and
+    ``copula_cdf`` are right today: at θ = −0.5 (Frank) and −0.2 (AMH) the
+    distribution function equals the closed form of :func:`_negative_theta_cdf` to
+    4.4e-16 relative at the three points of the test, and exp(``copula_logpdf``)
+    equals the third mixed derivative of that closed form. The draws are not the
+    copula's: ``copula_rvs`` is the Marshall-Olkin frailty algorithm at every θ and in
+    every dimension, no frailty law exists for θ < 0, and the Frank class builds its
+    frailty from |θ| while the AMH class sets it to 1, the cause of rows D-4a-4b and
+    D-4b-1, whose tests draw in two dimensions. The correct draws are those of the
+    copula, or the same refusal as below the bound. The two cases inside the range
+    take 20,000 draws with key 0 and accept a ``ValueError``, values none of which is
+    finite, or draws that pass two checks: each margin's Kolmogorov-Smirnov statistic
+    below the critical value at the level 2Φ(−4) = 6.3e-5, 0.01608 for 20,000 draws
+    (the test of D-4b-1 compares the p-value with the same level), and at the corners
+    (0.5, 0.5, 0.5), (0.3, 0.6, 0.8) and (0.9, 0.2, 0.7) the share of draws at or
+    below the corner within four binomial standard errors √(C(1 − C)/n) of the
+    closed-form C, with n = 20,000. Today the statistics are 0.124, 0.119 and 0.125
+    (Frank) and 0.048, 0.044 and 0.050 (AMH), and the shares lie 17.4, 18.2 and 17.9
+    (Frank) and 7.0, 6.3 and 7.3 (AMH) standard errors below C. Draws of the copula
+    by the conditional method, coordinate k from the cdf ψ⁽ᵏ⁻¹⁾(t_k)/ψ⁽ᵏ⁻¹⁾(t_{k−1})
+    with t_k = φ(u₁) + … + φ(u_k), pass both checks at the same θ with NumPy seeds 0,
+    1 and 2: statistics of 0.0091 or less, corners within 1.92 standard errors.
+    Whoever repairs D-4a-4b and D-4b-1 for every dimension leaves this row with
+    passing and failing cases under one mark: the two cases inside the range then
+    pass, and the six below it fail until the refusal there is added.
+
+    Guards, so that the call itself is shown to work: below the bound, the same call
+    with the same θ in two dimensions, and with θ = 3 (Frank) or 0.7 (AMH) in three,
+    returns finite values; for ``copula_logpdf`` and ``copula_cdf``, so that a repair
+    which refuses every θ < 0 in three dimensions does not pass, the call at the θ
+    inside the range returns finite values, and there the distribution function
+    equals the closed form to relative 1e-12. Inside the range, the library's 20,000
+    draws at θ = 3 (Frank) or 0.7 (AMH) with key 0 pass both checks: statistics of
+    0.0071 or less, corners within 2.42 standard errors. Not asserted here: any
+    dimension above three, and the value of the bound there, which rises towards 0 as
+    the dimension grows; the values at θ < 0 in two dimensions, where the draws are
+    rows D-4a-4b (Frank) and D-4b-1 (AMH). The AMH class's note gives the range of
+    θ < 0 as two dimensions.
     """
-    for label, control_theta, dim in (
-        ("two dimensions", theta, 2),
-        ("a positive θ", -theta, 3),
-    ):
-        _require_finite(
-            np.asarray(
-                _negative_theta_call(family, function, control_theta, dim)(),
-                dtype=float,
-            ),
-            f"{family} {function} with {label}",
+    below, inside, positive = _N42_THETAS[family]
+    size = 200 if theta == below else 20_000
+    if theta == below:
+        guards = [("two dimensions", theta, 2), ("a positive θ", positive, 3)]
+        if function != "copula_rvs":
+            guards.append(("a θ inside the range", inside, 3))
+        for label, control_theta, dim in guards:
+            _require_finite(
+                np.asarray(
+                    _negative_theta_call(family, function, control_theta, dim)(),
+                    dtype=float,
+                ),
+                f"{family} {function} with {label}",
+            )
+        if function == "copula_cdf":
+            observed = np.asarray(
+                _negative_theta_call(family, function, inside, 3)(), dtype=float
+            ).ravel()
+            closed = _negative_theta_cdf(family, _N42_POINTS, inside)
+            _require_finite(closed, f"the {family} closed form at θ = {inside}")
+            _require(
+                bool(np.all(np.abs(observed / closed - 1.0) <= 1e-12)),
+                f"{family} copula_cdf at θ = {inside} in three dimensions: "
+                f"{observed.tolist()} against the closed form {closed.tolist()}",
+            )
+    else:
+        draws = np.asarray(
+            _negative_theta_call(family, function, positive, 3, size=size)(),
+            dtype=float,
+        )
+        _require(draws.shape == (size, 3), f"draws of shape {draws.shape}")
+        _require_finite(draws, f"the {family} draws at θ = {positive}")
+        statistics, critical, z = _negative_theta_draw_checks(family, draws, positive)
+        _require(
+            max(statistics) < critical and max(abs(value) for value in z) <= 4.0,
+            f"{family} draws at θ = {positive}: Kolmogorov-Smirnov statistics "
+            f"{statistics}, critical value {critical:.5f}; corners at {z} standard "
+            "errors from the closed form",
         )
     returned: dict[str, object] = {}
-    call = _negative_theta_call(family, function, theta, 3)
+    call = _negative_theta_call(family, function, theta, 3, size=size)
 
     def library_call() -> None:
         returned["value"] = call()
@@ -9523,10 +9691,26 @@ def test_n_42_negative_theta_three_dimensions(family, theta, function):
     if raised(library_call, ValueError):
         return
     values = np.asarray(returned["value"], dtype=float)
-    assert not np.any(np.isfinite(values)), (
-        f"{family} {function} at θ = {theta} in three dimensions: "
-        f"{int(np.sum(np.isfinite(values)))} of {values.size} values finite, e.g. "
-        f"{values.ravel()[:3].tolist()}"
+    finite = int(np.sum(np.isfinite(values)))
+    if theta == below:
+        assert finite == 0, (
+            f"{family} {function} at θ = {theta} in three dimensions, below the "
+            f"bound: {finite} of {values.size} values finite, e.g. "
+            f"{values.ravel()[:3].tolist()}"
+        )
+        return
+    if finite == 0:
+        return
+    assert values.shape == (size, 3) and finite == values.size, (
+        f"{family} draws at θ = {theta} in three dimensions: shape {values.shape}, "
+        f"{finite} of {values.size} values finite"
+    )
+    statistics, critical, z = _negative_theta_draw_checks(family, values, theta)
+    assert max(statistics) < critical and max(abs(value) for value in z) <= 4.0, (
+        f"{family} draws at θ = {theta} in three dimensions, inside the range: "
+        f"Kolmogorov-Smirnov statistics {[round(s, 5) for s in statistics]}, "
+        f"critical value {critical:.5f}; shares at the corners "
+        f"{[round(value, 2) for value in z]} standard errors from the closed form"
     )
 
 
