@@ -642,6 +642,11 @@ KNOWN_DEFECTS: dict[str, str] = {
         "1,000², where the fit of the unscaled series, mapped to that scale, "
         "attains it."
     ),
+    "N-50": (
+        "`ARMA`, `GARCH` and `ArmaGarch` and the models built on them, with a "
+        "fractional order: The order is truncated without a signal, so p=1.7 builds "
+        "and fits a model of order 1, where `fit` refuses `n_starts=1.5`."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -718,7 +723,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 138
+REGISTER_ROWS = 139
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -10262,4 +10267,74 @@ def test_n_49_garch_scaled_fit_converged():
         f"{float(np.asarray(fitted.grad_norm)):.2e}) with log-likelihood "
         f"{observed:.6f}, {reference - observed:.4f} below the reference "
         f"{reference:.6f}, the unscaled fit mapped"
+    )
+
+
+@known_defect("N-50")
+@pytest.mark.heavy
+@pytest.mark.parametrize("model", ["ARMA", "GARCH", "ArmaGarch"])
+def test_n_50_fractional_model_order(model):
+    """A time-series model built with a fractional order.
+
+    N-50: the constructors of ``ARMA`` (and ``AR`` and ``MA``, built on it),
+    ``GARCH`` (and the variance models built on its base class) and ``ArmaGarch``
+    store the orders through ``int``, so a fractional order is truncated: p = 1.7
+    builds a model of order 1, whose ``fit`` returns one autoregressive or one ARCH
+    coefficient, with no warning. No model of order 1.7 exists, so the order is not a
+    valid setting, and the library refuses such settings elsewhere in the same
+    classes: ``fit`` raises ``TypeError`` for ``n_starts=1.5`` ("n_starts must be an
+    integer") and ``ValueError`` for ``n_starts=0``. The correct behaviour is an
+    error, at construction or at ``fit``; the test accepts any exception there.
+    Control: the same construction and fit with order 1 return a finite
+    log-likelihood. The series: 400 standard normal values from NumPy's generator
+    seeded 0. The cases are the three constructors: ``ARMA(p=1.7, q=0)``,
+    ``GARCH(p=1.7, q=1)`` and ``ArmaGarch((1.7, 0), GARCH, (1, 1))``; today each is
+    built with order 1 and fitted as such. The same holds for ``AR``, ``MA``,
+    ``GJR_GARCH``, ``EGARCH`` and a fractional variance order of ``ArmaGarch``
+    (measured, not cases here).
+
+    Not asserted: a negative order, which constructs and then fails at ``fit`` with
+    an error that does not name the order ("Need at least one array to stack." for
+    ``ARMA(p=-1)``; a ``TypeError`` about a negative broadcast shape for
+    ``ARMA(q=-2)`` and ``GARCH(p=-1)``). That already raises, so no test can fail
+    for it; where the error is raised and what it says is a matter for the
+    interface of the models. Nor whether an integral float such as 2.0 is accepted.
+    """
+    y = jnp.asarray(np.random.default_rng(0).standard_normal(400))
+    make: Callable[[float], object] = {
+        "ARMA": lambda order: ARMA(p=order, q=0, residual_dist=normal),
+        "GARCH": lambda order: GARCH(p=order, q=1, residual_dist=normal),
+        "ArmaGarch": lambda order: ArmaGarch(
+            (order, 0), GARCH, (1, 1), residual_dist=normal
+        ),
+    }[model]
+    control = jax.block_until_ready(make(1).fit(y))
+    _require_finite(
+        float(control.loglikelihood(y)), f"the {model} fit of order 1's log-likelihood"
+    )
+    returned: dict[str, object] = {}
+
+    def library_call() -> None:
+        built = make(1.7)
+        returned["model"] = built
+        returned["fit"] = jax.block_until_ready(built.fit(y))
+
+    refused = raised(library_call, Exception)
+    today = ""
+    if not refused:
+        built, fitted = returned["model"], returned["fit"]
+        shapes = {
+            name: np.shape(np.asarray(value))
+            for name, value in fitted.params.items()
+            if name in ("phi", "theta", "alpha", "beta")
+        }
+        orders = {
+            name: getattr(built, name)
+            for name in ("p", "q", "mean_order", "var_order")
+            if hasattr(built, name)
+        }
+        today = f"built with {orders} and fitted, coefficient shapes {shapes}"
+    assert refused, (
+        f"{model} with order 1.7: {today}, where a fractional order is not a valid "
+        "setting and must raise"
     )
