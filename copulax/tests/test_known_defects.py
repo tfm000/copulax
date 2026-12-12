@@ -670,6 +670,12 @@ KNOWN_DEFECTS: dict[str, str] = {
         "observation, as on 120 draws of 3 standard normals (kurtosis −0.33), where "
         "float64 gives ν = 109.6 on the same values."
     ),
+    "N-55": (
+        "`gumbel_copula.copula_rvs` near independence: The stable frailty overflows to "
+        "inf, which puts the row at the upper corner (every coordinate 1 − 1e-7), 173 "
+        "rows of 200,000 at θ = 1.001 in float64 and 137 at θ = 1.05 in float32, so "
+        "the joint upper tail at q = 0.01 holds 199 rows where the copula gives 22.7."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -755,7 +761,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 143
+REGISTER_ROWS = 144
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -10600,4 +10606,76 @@ def test_n_54_student_t_fit_float32():
         f"{parameters[0]!r}, Σ NaN in {int(np.isnan(parameters[1:]).sum())} of 9 "
         f"entries, logpdf NaN at {int(np.isnan(logpdf).sum())} of {logpdf.size}, "
         "where float64 gives ν = 109.55 and a finite logpdf"
+    )
+
+
+@known_defect("N-55")
+@pytest.mark.parametrize(
+    ("theta", "q"),
+    [
+        pytest.param(1.001, 0.01, id="float64-theta-1.001"),
+        pytest.param(1.05, 0.002, id="float32-theta-1.05", marks=pytest.mark.float32),
+    ],
+)
+def test_n_55_gumbel_sampler_upper_corner(theta, q):
+    """The joint upper tail of Gumbel copula draws near independence.
+
+    N-55: ``gumbel_copula.copula_rvs`` draws the frailty V, a positive stable
+    variable with α = 1/θ, as V = (a/W)^((1 − α)/α) with
+    a = sin((1 − α)Θ)·[sin(αΘ)^α / sin Θ]^(1/(1 − α)) (``_archimedean.py:548-578``).
+    Near independence 1/(1 − α) is large (1001 at θ = 1.001), and the bracket
+    raised to it overflows to inf although V, the two powers combined, is
+    moderate. A frailty of inf makes E/V = 0, so every coordinate of the row is
+    ψ(0) = 1, clipped to 1 − 1e-7. Measured under the same keys, the rows at that
+    corner are exactly the rows whose frailty is inf: 173 of 200,000 at θ = 1.001 in
+    float64, and 137 at θ = 1.05 and 1,525 at θ = 1.01 in float32. Correct: draws
+    from the Gumbel copula, whose joint upper tail has probability
+    P = 1 − 2(1 − q) + C(1 − q, 1 − q) with
+    C(u, v) = exp(−((−log u)^θ + (−log v)^θ)^(1/θ)), evaluated here in NumPy.
+
+    The statistic: the number of 200,000 rows (key 0, two dimensions) with both
+    coordinates above 1 − q, against n·P; the bound is n·P + 4·sqrt(n·P), four
+    standard errors of the Poisson count. Each case's q gives an expected count
+    above 20, so that four standard errors mean what they say, and leaves today's
+    excess beyond the bound: θ = 1.001 in float64 at q = 0.01 (n·P = 22.73, bound
+    41.80; today 199) and θ = 1.05 in float32 at q = 0.002 (n·P = 26.70, bound 47.37;
+    today 140). At q = 0.01 the float32 excess would lie inside the bound, 197 for
+    an expected 148. Control, with the same key, q and precision at θ = 2: the count
+    lies within four standard errors on either side (1,134 against 1,177.4 in
+    float64; 210 against 234.5 in float32). What the test cannot tell apart: an
+    excess of less than four standard errors, about 19 and 21 rows here; float64 at
+    θ = 1.01, with 1 to 3 rows at the corner, is not a case for that reason.
+    """
+    n = 200_000
+
+    def tail_count(value: float) -> tuple[int, float]:
+        t = -np.log1p(-q)
+        probability = (
+            1.0 - 2.0 * (1.0 - q) + np.exp(-((2.0 * t**value) ** (1.0 / value)))
+        )
+        draws = np.asarray(
+            jax.block_until_ready(
+                gumbel_copula.copula_rvs(
+                    size=n,
+                    params={"copula": {"theta": jnp.asarray(value)}},
+                    key=jax.random.PRNGKey(0),
+                    dim=2,
+                )
+            )
+        )
+        return int(np.sum(np.all(draws > 1.0 - q, axis=1))), n * probability
+
+    control, control_expected = tail_count(2.0)
+    _require_finite(control_expected, "n·P at θ = 2")
+    _require(
+        abs(control - control_expected) <= 4.0 * np.sqrt(control_expected),
+        f"at θ = 2 the tail holds {control} rows against {control_expected:.1f}",
+    )
+    count, expected = tail_count(theta)
+    _require_finite(expected, f"n·P at θ = {theta}")
+    bound = expected + 4.0 * np.sqrt(expected)
+    assert count <= bound, (
+        f"Gumbel copula draws at θ = {theta}: {count} of {n} rows have both "
+        f"coordinates above 1 − {q}, where the copula gives {expected:.2f} (four "
+        f"standard errors: {bound:.2f})"
     )
