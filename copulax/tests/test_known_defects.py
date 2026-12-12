@@ -11629,7 +11629,8 @@ def test_n_69_gig_variance_large_omega(scale, rtol):
     Bessel ratios of ``scipy.special.kve`` (relative 1e-13). Today: 9.8720217556e-8
     where it is 1.0000002e-7 (float64, ω = 1e7), and 1.04022e-3 where it is 1.002e-3
     (float32, ω = 1e3). Tolerance: relative 1e-8 in float64 and 1e-4 in float32, with
-    ``atol=0.0``; today's errors are 1.3e6 and 380 times as large.
+    ``atol=0.0``; today's errors are 1.3e6 and 380 times as large. Not asserted: the
+    ``gh`` variance, which takes Var(W) from here and follows its repair.
     """
     omega_check = 10.0
     ratio_1 = scipy.special.kve(1.5, omega_check) / scipy.special.kve(0.5, omega_check)
@@ -11856,7 +11857,9 @@ def test_n_74_copula_fit_documented_keywords(keyword):
     ``gaussian_copula.fit(x, tol=1e-6)`` and ``clayton_copula.fit(x, tol=1e-6)`` raise
     ValueError, and the same for ``patience``. Correct: the documented call is
     accepted. The test uses the Clayton copula, with normal margins so that no fit
-    iterates; a control fits the same data without the keyword.
+    iterates; a control fits the same data without the keyword. Not asserted: the
+    other nine copulas, which reach one of the same two checks (read in the code; of
+    them only the Gaussian copula was run, and it raises the same ValueError).
     """
     x = jnp.asarray(np.random.default_rng(1).normal(size=(100, 2)))
     options = {"distributions": (normal,)}
@@ -11900,7 +11903,9 @@ def test_n_76_gh_innovation_parameter_count():
     identified parameters, 1 + p + q + 3 = 6. The guard is the invariance itself,
     through the public log-likelihood (relative 1e-11), since it is what makes the
     count wrong. The series: 300 draws of 0.8 times a Student-t with 6 degrees of
-    freedom, NumPy's generator seeded 3.
+    freedom, NumPy's generator seeded 3. Not asserted: the first clause, that the
+    parameterisation admits one parameter set per standardised law, which concerns
+    the keys a model accepts and not a value it returns.
     """
     eps = jnp.asarray(np.random.default_rng(3).standard_t(6.0, size=300) * 0.8)
     base = {"lamb": 1.5, "chi": 0.8, "psi": 2.5, "gamma": 0.3}
