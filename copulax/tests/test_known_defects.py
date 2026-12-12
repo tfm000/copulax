@@ -676,6 +676,12 @@ KNOWN_DEFECTS: dict[str, str] = {
         "rows of 200,000 at θ = 1.001 in float64 and 137 at θ = 1.05 in float32, so "
         "the joint upper tail at q = 0.01 holds 199 rows where the copula gives 22.7."
     ),
+    "N-56": (
+        "`clayton_copula.copula_logpdf` near independence: Its derivative in θ is lost "
+        "to rounding below θ ≈ 1e-6, so for 50 points the gradient of the summed "
+        "log-density is 2.6285 at θ = 1e-8 and 155,626 at θ = 1e-10, where both are "
+        "3.2361 to within 1e-6."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -761,7 +767,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 144
+REGISTER_ROWS = 145
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -10678,4 +10684,92 @@ def test_n_55_gumbel_sampler_upper_corner(theta, q):
         f"Gumbel copula draws at θ = {theta}: {count} of {n} rows have both "
         f"coordinates above 1 − {q}, where the copula gives {expected:.2f} (four "
         f"standard errors: {bound:.2f})"
+    )
+
+
+def _clayton_log_density(theta: jax.Array, uv: np.ndarray) -> jax.Array:
+    """Return the summed bivariate Clayton log-density, written without the library.
+
+    With a = ln u and b = ln v,
+    log c = log1p(θ) − (1 + θ)(a + b) − (2 + 1/θ)·log1p(expm1(−θa) + expm1(−θb)),
+    the closed form with u^−θ − 1 taken as expm1(−θa), so that the logarithm keeps
+    its accuracy as θ → 0. Written in ``jax.numpy`` to be differentiated in θ by
+    ``jax.grad``.
+
+    Parameters
+    ----------
+    theta : jax.Array
+        θ > 0.
+    uv : numpy.ndarray
+        The points, shape (n, 2), in (0, 1)².
+
+    Returns
+    -------
+    jax.Array
+        The sum of log c over the points.
+    """
+    a, b = jnp.log(jnp.asarray(uv[:, 0])), jnp.log(jnp.asarray(uv[:, 1]))
+    return jnp.sum(
+        jnp.log1p(theta)
+        - (1.0 + theta) * (a + b)
+        - (2.0 + 1.0 / theta) * jnp.log1p(jnp.expm1(-theta * a) + jnp.expm1(-theta * b))
+    )
+
+
+@known_defect("N-56")
+@pytest.mark.parametrize(
+    "theta",
+    [pytest.param(1e-8, id="theta-1e-8"), pytest.param(1e-10, id="theta-1e-10")],
+)
+def test_n_56_clayton_density_gradient_independence(theta):
+    """The derivative in θ of the Clayton log-density near independence.
+
+    N-56: ``clayton_copula.copula_logpdf`` computes S = Σ uᵢ^−θ − (d − 1) by a
+    subtraction and multiplies log S by 1/θ + d (``_archimedean.py:395-401``). As θ
+    tends to 0, S tends to 1 and log S, of the size of θ, keeps only the absolute
+    accuracy of the subtraction, so the value carries an error of about 1e-16/θ and
+    its derivative in θ, made of terms of size log S/θ², is lost to rounding: on the
+    data below the library's gradient is right to 3.7e-8 at θ = 1e-5, 8.9e-5 low at
+    1e-6, 7.3 % low at 1e-7, 18.8 % low at 1e-8 and 48,000 times too large at
+    1e-10. Correct: the derivative of the summed log-density. Expanded in θ,
+    log c(u, v) = θ(1 + ln u)(1 + ln v) + O(θ²), so as θ → 0 the derivative tends to
+    Σ (1 + ln u)(1 + ln v), 3.236060 on the data below, computed in NumPy.
+
+    Data: 50 points uniform on [0.01, 0.99]² from NumPy's generator seeded 0. Guard:
+    :func:`_clayton_log_density`, the same law written with ``log1p`` and
+    ``expm1``, differentiated by ``jax.grad`` at θ = 1e-6, lies within relative 1e-4
+    of the limit (measured: 5.5e-5 below it, so the slope of the derivative is
+    about −55). At θ ≤ 1e-8 the derivative is therefore within 6e-7 of the limit,
+    which is the reference. Tolerance: relative 1e-5 with ``atol=0.0``, fifteen
+    times that distance; today the library gives 2.628545 at θ = 1e-8 and 155,625.9
+    at θ = 1e-10. The error has the size and the sign of rounding: on the audit's 50
+    points, from JAX's generator, it was 17.12 against 5.78 at θ = 1e-8.
+
+    Not asserted: the value itself, whose error at θ = 1e-8 (summed value 3.84e-8
+    where the law gives 3.24e-8) is 6e-9, far below what a log-likelihood resolves.
+    """
+    uv = np.random.default_rng(0).uniform(0.01, 0.99, size=(50, 2))
+    limit = float(np.sum((1.0 + np.log(uv[:, 0])) * (1.0 + np.log(uv[:, 1]))))
+    _require_finite(limit, "the derivative's limit at θ = 0")
+    near = float(jax.grad(_clayton_log_density)(jnp.asarray(1e-6), uv))
+    _require(
+        np.isfinite(near) and abs(near / limit - 1.0) <= 1e-4,
+        f"the outside derivative at θ = 1e-6 is {near!r}, not within 1e-4 of the "
+        f"limit {limit!r}",
+    )
+
+    def summed(value: jax.Array) -> jax.Array:
+        return jnp.sum(
+            clayton_copula.copula_logpdf(
+                jnp.asarray(uv), params={"copula": {"theta": value}}
+            )
+        )
+
+    observed = float(jax.grad(summed)(jnp.asarray(theta)))
+    np.testing.assert_allclose(
+        observed,
+        limit,
+        rtol=1e-5,
+        atol=0.0,
+        err_msg=f"d/dθ of the summed Clayton log-density of 50 points at θ = {theta}",
     )
