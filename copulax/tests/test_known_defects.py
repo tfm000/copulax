@@ -11090,5 +11090,5 @@ def test_n_60_asym_gen_normal_stats_mode(zeta, alpha, kappa):
         expected,
         rtol=1e-12,
         atol=0.0,
-        err_msg=f"asym_gen_normal.stats()['mode'] at ζ, α, κ = {zeta}, {alpha}, {kappa}",
+        err_msg=f"asym_gen_normal.stats()['mode'] at {zeta}, {alpha}, {kappa}",
     )
