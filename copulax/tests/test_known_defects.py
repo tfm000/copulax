@@ -792,6 +792,11 @@ KNOWN_DEFECTS: dict[str, str] = {
         "four shape keys identify three parameters, but the count takes four, so "
         "GARCH(1, 1) has 7 parameters where it has 6 and its AIC is 2 too large."
     ),
+    "N-77": (
+        '`nig.fit(method="mle")` at its default budget of 100 steps: It stops short of '
+        "the maximum, by 0.012 and 0.765 on the two samples of N-33, and 1,000 steps "
+        "reach both maximums."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -886,7 +891,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 165
+REGISTER_ROWS = 166
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -11926,4 +11931,76 @@ def test_n_76_gh_innovation_parameter_count():
     assert observed == 1 + 1 + 1 + 3, (
         f"GARCH(1, 1) with GH innovations: n_params {observed}, where the model has "
         "6 identified parameters (ω, α, β and three of the GH shape)"
+    )
+
+
+@known_defect("N-77")
+@pytest.mark.heavy
+@pytest.mark.parametrize("seed", [6, 7])
+def test_n_77_nig_mle_fit_maximum(seed):
+    """The ``mle`` fit of the NIG law at its default budget against the maximum.
+
+    N-77: ``nig.fit(method="mle")`` runs 100 projected Adam steps of rate 0.1 (the
+    defaults of ``fit``, ``nig.py:392-393``; ``_fit_mle`` at ``nig.py:349``) and
+    returns where they end, with no warning. On the two samples of row N-33 it ends
+    0.011981 and 0.764570 below the maximums (−1055.992318 and −1084.134613), and
+    with ``maxiter=1000`` it reaches both to 1e-6. That is not N-33's behaviour:
+    the default ``em`` fit on the second sample still ends 0.787107 below with
+    1,000 iterations, so its repair is not a larger or converging budget alone,
+    while this fit needs only a budget that runs until it has converged. The
+    correct fit is the maximum likelihood estimate, found and checked as in N-33's
+    test: Nelder-Mead (SciPy, ``xatol`` and ``fatol`` 1e-10) on
+    ``scipy.stats.norminvgauss`` (a = αδ, b = βδ, loc μ, scale δ), started at the
+    sample's parameters and at the fit, at least as high as the former, with the
+    library's log-density tied to SciPy's at the truth (relative 1e-8) and every
+    log-likelihood computed with SciPy. The samples are N-33's: 500 draws at α = 1,
+    β = 0.6, δ = 2.5, μ = 3, as μ + βW + √W·Z with W from NumPy's ``wald`` (mean
+    δ/√(α² − β²), shape δ²), seeds 6 and 7, the 500 values of W first. Tolerance
+    0.001: the fit with 1,000 steps is within 1e-6 of both maximums, and today's
+    ends 12 and 765 times further away.
+    """
+    alpha, beta, delta, mu = 1.0, 0.6, 2.5, 3.0
+    rng = np.random.default_rng(seed)
+    w = rng.wald(delta / np.sqrt(alpha**2 - beta**2), delta**2, 500)
+    x = mu + beta * w + np.sqrt(w) * rng.standard_normal(500)
+
+    def loglik(p: np.ndarray) -> float:
+        a, b, d, m = p
+        if d <= 0.0 or a <= abs(b):
+            return -np.inf
+        return float(
+            np.sum(scipy.stats.norminvgauss.logpdf(x, a * d, b * d, loc=m, scale=d))
+        )
+
+    law = {"alpha": alpha, "beta": beta, "delta": delta, "mu": mu}
+    library = np.asarray(nig.logpdf(jnp.asarray(x), params=law), dtype=float).ravel()
+    outside = scipy.stats.norminvgauss.logpdf(
+        x, alpha * delta, beta * delta, loc=mu, scale=delta
+    )
+    _require(
+        bool(np.allclose(library, outside, rtol=1e-8, atol=0.0)),
+        "the library's log-density against scipy.stats.norminvgauss at the truth",
+    )
+    fitted = nig.fit(jnp.asarray(x), method="mle").params
+    estimate = [float(fitted[k]) for k in ("alpha", "beta", "delta", "mu")]
+    truth = loglik(np.array([alpha, beta, delta, mu]))
+    maximum = -np.inf
+    for start in ([alpha, beta, delta, mu], estimate):
+        result = scipy.optimize.minimize(
+            lambda p: -loglik(p),
+            x0=start,
+            method="Nelder-Mead",
+            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
+        )
+        _require(bool(result.success), f"the outside maximisation: {result.message}")
+        maximum = max(maximum, -float(result.fun))
+    _require(
+        np.isfinite(truth) and maximum >= truth,
+        f"the outside maximum {maximum!r} is below the truth's {truth!r}",
+    )
+    observed = loglik(np.asarray(estimate))
+    assert observed >= maximum - 0.001, (
+        f"nig.fit(method='mle') on the sample of seed {seed}: {estimate}, "
+        f"log-likelihood {observed!r}, {observed - maximum:+.6f} from the maximum "
+        f"{maximum!r}"
     )
