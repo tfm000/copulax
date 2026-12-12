@@ -8616,9 +8616,13 @@ def test_n_26_brent_root_derivative_float32(under_jit):
 
     The equation is v² − c = 0 on the bracket [0, 2], whose root is √c; its derivative
     in c at c = 2 is 1/(2√2) = 0.35355339. Today the library returns −0.0, eager and
-    under ``jax.jit``. Relative tolerance 1e-4, about 1,200 float32 spacings at 0.35:
-    were the two evaluations to differ by one rounding on another machine, the slope
-    would be a multiple of about 12 and the derivative 1/12 or less, never 0.35. The
+    under ``jax.jit``. Relative tolerance 1e-4, about 1,200 float32 spacings at 0.35.
+    On every machine the step 1e-8 is below the spacing of float32 at √2, 1.2e-7, so
+    x* + 1e-8 and x* − 1e-8 both equal x*, and the two evaluations of g differ only
+    by how each was compiled: the derivative is 0 where they are compiled alike, and a
+    number that is not 0.3536 where they are not. g(x*) is −1.1920929e-07 with the
+    product rounded first and −6.8457084e-08 from one fused multiply-add, so one
+    evaluation of each kind gives the slope ±2.54 and the derivative ±0.394. The
     forward root is checked first, to float32 accuracy. ``brent`` has no public name;
     the test imports it from ``copulax._src.optimize``, where the library defines it.
     """
@@ -8724,7 +8728,9 @@ def test_n_27_gen_normal_fit_maximum():
 
 @known_defect("N-28")
 @pytest.mark.heavy
-@pytest.mark.parametrize("moment", ["mean", "variance", "excess kurtosis"])
+@pytest.mark.parametrize(
+    "moment", ["mean", "variance", "kurtosis or mean absolute deviation"]
+)
 def test_n_28_gen_normal_method_of_moments(moment):
     """The moments of the generalised normal law fitted by ``method="mom"``.
 
@@ -8732,52 +8738,76 @@ def test_n_28_gen_normal_method_of_moments(moment):
     moments", and ``_fit_mom`` returns the sample median as μ, β from the score
     equation of the likelihood at that μ, and α from the likelihood's closed form at
     that β: no moment of the fitted law is matched. A method of moments fit of this
-    family returns the law whose mean μ, variance α²Γ(3/β)/Γ(1/β) and excess kurtosis
-    Γ(5/β)Γ(1/β)/Γ(3/β)² − 3 equal those of the sample, (1/n)Σ(x − x̄)^k as the
-    method defines them; the three formulas are tied first to ``scipy.stats.gennorm``
-    at the fit. The sample is that of N-27 (:func:`_gen_normal_sample`), whose excess
+    family returns the law whose mean μ and variance α²Γ(3/β)/Γ(1/β) equal those of
+    the sample, and a third condition fixes β: either the excess kurtosis
+    Γ(5/β)Γ(1/β)/Γ(3/β)² − 3 or the mean absolute deviation about the mean,
+    E|X − μ| = α·Γ(2/β)/Γ(1/β), equal to the sample's, each moment of the sample
+    taken with divisor n as the method defines it. Which of the two a method of
+    moments for this family matches is not yet decided, so the third case passes when
+    either does. The four formulas are tied first to SciPy at the fit: the mean,
+    variance and kurtosis to ``scipy.stats.gennorm``, and the mean absolute deviation
+    to the mean of ``scipy.stats.gengamma(1/β, β, scale=α)``, the law of |X − μ|,
+    whose cdf is checked against 2F(μ + t) − 1 of ``scipy.stats.gennorm`` at three
+    points. The sample is that of N-27 (:func:`_gen_normal_sample`), whose excess
     kurtosis lies inside the family's range (above −1.2). Today the fitted law's mean
-    is the median, 3.1185 against the sample mean 2.8700, and its variance and
-    excess kurtosis are 5.8092 and 0.1220 against the sample's 5.7472 and 0.0535.
-    Tolerances: relative 1e-8 for the mean and the variance,
-    absolute 1e-8 for the excess kurtosis, whose value can be near 0; a method of
-    moments solves one equation in β numerically and the rest in closed form.
+    is the median, 3.1185 against the sample mean 2.8700, its variance 5.8092 against
+    5.7472, its excess kurtosis 0.1220 against 0.0535, and its mean absolute
+    deviation 1.9100 against 1.9156. Tolerances: relative 1e-8 for the mean, the
+    variance and the mean absolute deviation, absolute 1e-8 for the excess kurtosis,
+    whose value can be near 0; a method of moments solves one equation in β
+    numerically and the rest in closed form.
     """
     x = _gen_normal_sample()
     fitted = gen_normal.fit(jnp.asarray(x), method="mom").params
     mu, alpha, beta = (float(fitted[k]) for k in ("mu", "alpha", "beta"))
+    gamma = scipy.special.gamma
     law = {
         "mean": mu,
-        "variance": float(
-            alpha**2 * scipy.special.gamma(3.0 / beta) / scipy.special.gamma(1.0 / beta)
-        ),
+        "variance": float(alpha**2 * gamma(3.0 / beta) / gamma(1.0 / beta)),
         "excess kurtosis": float(
-            scipy.special.gamma(5.0 / beta)
-            * scipy.special.gamma(1.0 / beta)
-            / scipy.special.gamma(3.0 / beta) ** 2
-            - 3.0
+            gamma(5.0 / beta) * gamma(1.0 / beta) / gamma(3.0 / beta) ** 2 - 3.0
         ),
+        "mean absolute deviation": float(alpha * gamma(2.0 / beta) / gamma(1.0 / beta)),
     }
     reference = scipy.stats.gennorm(beta, loc=mu, scale=alpha)
     mean, variance, _, kurtosis = (float(v) for v in reference.stats(moments="mvsk"))
+    half = scipy.stats.gengamma(1.0 / beta, beta, scale=alpha)
+    points = np.array([0.3, 1.7, 4.0])
     _require(
         abs(law["mean"] - mean) < 1e-12
         and abs(law["variance"] / variance - 1.0) < 1e-12
-        and abs(law["excess kurtosis"] - kurtosis) < 1e-10,
-        f"the moments {law} against scipy's {(mean, variance, kurtosis)}",
+        and abs(law["excess kurtosis"] - kurtosis) < 1e-10
+        and bool(
+            np.allclose(
+                half.cdf(points), 2.0 * reference.cdf(mu + points) - 1.0, atol=1e-12
+            )
+        )
+        and abs(law["mean absolute deviation"] / float(half.mean()) - 1.0) < 1e-12,
+        f"the moments {law} against scipy's {(mean, variance, kurtosis)} and the mean "
+        f"{float(half.mean())!r} of the law of |X − μ|",
     )
     sample = {
         "mean": float(np.mean(x)),
         "variance": float(np.var(x)),
         "excess kurtosis": float(scipy.stats.kurtosis(x, fisher=True, bias=True)),
+        "mean absolute deviation": float(np.mean(np.abs(x - np.mean(x)))),
     }
     _require(sample["excess kurtosis"] > -1.2, "the sample's excess kurtosis")
+    if moment == "kurtosis or mean absolute deviation":
+        kurtosis_gap = abs(law["excess kurtosis"] - sample["excess kurtosis"])
+        deviation_gap = abs(
+            law["mean absolute deviation"] / sample["mean absolute deviation"] - 1.0
+        )
+        assert kurtosis_gap <= 1e-8 or deviation_gap <= 1e-8, (
+            f'gen_normal.fit(method="mom") ({mu:.6f}, {alpha:.6f}, {beta:.6f}): the '
+            f"fitted law's excess kurtosis is {law['excess kurtosis']!r}, the "
+            f"sample's {sample['excess kurtosis']!r}; its mean absolute deviation "
+            f"{law['mean absolute deviation']!r}, the sample's "
+            f"{sample['mean absolute deviation']!r}"
+        )
+        return
     observed, expected = law[moment], sample[moment]
-    if moment == "excess kurtosis":
-        close = abs(observed - expected) <= 1e-8
-    else:
-        close = abs(observed / expected - 1.0) <= 1e-8
-    assert close, (
+    assert abs(observed / expected - 1.0) <= 1e-8, (
         f'gen_normal.fit(method="mom") ({mu:.6f}, {alpha:.6f}, {beta:.6f}): the '
         f"fitted law's {moment} is {observed!r}, the sample's {expected!r}"
     )
@@ -9947,10 +9977,11 @@ def test_n_45_egarch_unconditional_variance(innovations):
     N-45: ``stats()["unconditional_variance"]`` of EGARCH is exp(ω/(1 − Σβ)), which is
     exp(E[log σ²]), the geometric mean of σ², and by Jensen's inequality below E[σ²]
     whenever log σ² is not constant. The class docstring says so ("the geometric mean
-    … matching rugarch's ``uncvariance``"); by the project's decision of 11 December
-    2026 a value under a quantity's name is that quantity, so the unconditional
-    variance is E[σ²]. The model is EGARCH(1, 1) at ω = −0.02, α = −0.10 (sign),
-    γ = 0.20 (size), β = 0.95 (``_EGARCH``). Two cases:
+    … matching rugarch's ``uncvariance``"). The unconditional variance of ε_t = σ_t z_t
+    with E[z²] = 1 is E[σ²], and by the project's decision of 11 December 2026 the
+    value returned as ``unconditional_variance`` is E[σ²]. The model is EGARCH(1, 1)
+    at ω = −0.02, α = −0.10 (sign), γ = 0.20 (size), β = 0.95 (``_EGARCH``). Two
+    cases:
 
     * normal innovations: E[σ²] = 0.7663647095 in the closed form of
       :func:`_egarch_mean_variance` (476 factors), tied first to the mean of σ² over
