@@ -717,6 +717,12 @@ KNOWN_DEFECTS: dict[str, str] = {
         "at β = 0.1, the fit's lower bound, where it is 44,204.5 and 2.8235e6, and the "
         "variance is +inf at β = 0.08 where it is 1.648e34."
     ),
+    "N-63": (
+        "`ppf` of `exponential`, `gamma`, `ig` and `gen_normal` at a probability "
+        "outside [0, 1]: Their closed-form quantiles skip the library's own rule that "
+        "such a q gives NaN, so at q = −0.1 they return −0.0953, 0, 0 and −inf, and at "
+        "q = 1.1 gamma, ig and gen_normal return +inf."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -802,7 +808,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 151
+REGISTER_ROWS = 152
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -11204,4 +11210,45 @@ def test_n_62_gen_normal_stats_float32(name, beta):
         rtol=1e-3,
         atol=0.0,
         err_msg=f"gen_normal.stats()['{name}'] at β = {beta} in float32",
+    )
+
+
+@known_defect("N-63")
+@pytest.mark.parametrize(
+    "dist, params",
+    [
+        pytest.param(exponential, {"lamb": 1.0}, id="exponential"),
+        pytest.param(gamma, {"alpha": 1.0, "beta": 1.0}, id="gamma"),
+        pytest.param(ig, {"alpha": 1.0, "beta": 1.0}, id="ig"),
+        pytest.param(
+            gen_normal, {"mu": 0.0, "alpha": 1.0, "beta": 2.0}, id="gen-normal"
+        ),
+    ],
+)
+def test_n_63_closed_form_ppf_domain(dist, params):
+    """The closed-form quantiles at a probability outside [0, 1].
+
+    N-63: the quantile of the seven families without a closed form passes through
+    ``_apply_edge_cases`` (``_ppf.py:85-95``), which answers q < 0, q > 1 and a NaN q
+    with NaN, as SciPy does. ``exponential``, ``gamma``, ``ig`` and ``gen_normal``
+    override ``_ppf`` with a closed form (``exponential.py:128``,
+    ``gamma.py:113-116``, ``ig.py:119-122``, ``gen_normal.py:163-175``) that ``ppf``
+    returns unmasked (``_distributions.py:812-816``). Correct: NaN at every q
+    outside [0, 1], as the other three closed forms (``normal``, ``lognormal`` and
+    ``uniform``) return it.
+
+    Today at q = −0.1: ``exponential`` −log1p(0.1) = −0.095310, ``gamma`` 0, ``ig`` 0
+    and ``gen_normal`` −inf; at q = 1.1: NaN, +inf, +inf and +inf. The values of
+    ``gamma``, ``ig`` and ``gen_normal`` come from ``igammainv`` and ``igammacinv``
+    (for ``gen_normal`` at p = |2q − 1| = 1.2), whose answer to a p outside [0, 1] is
+    row N-18: with N-18 corrected in memory (both functions answering such a p with
+    NaN, replaced in the three modules that import them) those three cases pass and
+    the exponential case does not. Control: the quantiles at q = 0.25, 0.5 and 0.75
+    are finite. Exact, so no tolerance.
+    """
+    q = jnp.array([-0.1, 0.25, 0.5, 0.75, 1.1])
+    values = np.asarray(dist.ppf(q, params=params), dtype=float).ravel()
+    _require_finite(values[1:4], f"{dist.name}.ppf at q = 0.25, 0.5 and 0.75")
+    assert np.isnan(values[0]) and np.isnan(values[4]), (
+        f"{dist.name}.ppf at q = −0.1 and 1.1: {values[0]!r} and {values[4]!r}"
     )
