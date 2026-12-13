@@ -11571,13 +11571,14 @@ def test_n_67_igammainv_far_lower_tail(function):
     divides ``igammainv(α, q)`` by β (``gamma.py:113-116``), returns the same at
     α = 100, β = 1. At p = 1e-50 the error is 2.7e-10 relative, and at
     p = 1e-30, 1e-20 and 1e-10, and at p = 1e-100 for a = 10, 20, 50 and 1,000, below
-    2e-15. Correct: the quantile, SciPy's ``scipy.special.gammaincinv``, or NaN: beyond
-    the solver's reach a quantile is NaN and never a wrong finite number (the
-    project's decision of 3 December 2026, row B2-2); the test accepts both. A guard
-    ties SciPy's value to its own regularised gamma function (P(100, x) = 1e-100 to
-    relative 1e-10), and a control checks the call at p = 1e-30 against SciPy
-    (relative 1e-12). Tolerance: relative 1e-9 with ``atol=0.0``; today's error is
-    0.30.
+    2e-15. Correct: the quantile, SciPy's ``scipy.special.gammaincinv``, or NaN; the
+    test accepts both. For ``gamma.ppf``, beyond the solver's reach a quantile is NaN
+    and never a wrong finite number (the project's decision of 3 December 2026, row
+    B2-2). For ``igammainv`` the test accepts NaN as the refusal form of a value the
+    function cannot deliver. A guard ties SciPy's value to its own regularised gamma
+    function (P(100, x) = 1e-100 to relative 1e-10), and a control checks the call at
+    p = 1e-30 against SciPy (relative 1e-12). Tolerance: relative 1e-9 with
+    ``atol=0.0``; today's error is 0.30.
     """
     a, p = 100.0, 1e-100
     expected = float(scipy.special.gammaincinv(a, p))
