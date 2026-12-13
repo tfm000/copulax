@@ -10896,7 +10896,7 @@ def test_n_55_gumbel_sampler_upper_corner(theta, q):
     41.80; today 199) and θ = 1.05 in float32 at q = 0.002 (n·P = 26.70, bound 47.37;
     today 140). The case has an upper bound only; a correct sampler exceeds it with
     probability 1.87e-4 at θ = 1.001 and 1.30e-4 at θ = 1.05 (exact binomial tails
-    with n = 200,000 and the test's P, ``scipy.stats.binom``), six and four times the
+    with n = 200,000 and the test's P, ``scipy.stats.binom``), 5.9 and 4.0 times the
     normal law's 3.17e-5, since the count is skewed. At q = 0.01 the float32 excess
     would lie inside the bound, 197 for an expected 148. Control, with the same key,
     q and precision at θ = 2: the count lies within four standard errors on either
@@ -12957,7 +12957,7 @@ def test_n_82_regression_diagnostics_scale(function, size, precision):
     NumPy's generator seeded 0, ``arch_lm(c·z, lags=5)`` at c = 1e-4 (10.0 times),
     c = 1e4 (571 times) and c = 1e-10 (1e25 times), where the statistic is
     7.5291245412 at unit scale; it is finite and within 2.2e-14 of that at c = 2e-4
-    and 1e3, where the number is 0.63 and 0.057 times the threshold. The third case
+    and 1e3, where the number is 0.627 and 0.0571 times the threshold. The third case
     is the one that still fails when the solve alone is repaired: at c = 1e-10 the
     total sum of squares of the regressand is 1.3e-37, below the floor of 1e-30 in
     R² = 1 − RSS/max(TSS, 1e-30) (``_ols.py:132-133``), and least squares on the
@@ -12965,13 +12965,13 @@ def test_n_82_regression_diagnostics_scale(function, size, precision):
     rejection for white noise. ``adf(c·y, regression="ct")`` at c = 1e-4 (23.9
     times), y the AR(1) recursion with coefficient 0.5 over 2,000 standard normals
     of the same generator: the statistic is −8.0294452 at unit scale with the 26
-    lags the call chooses, and NaN at c = 2e-4 (6.0 times) as well. In float32:
-    ``kpss(y, regression="ct")`` on the 2,000 normals at unit scale (6.37 times;
+    lags the call chooses, and NaN at c = 2e-4 (5.98 times) as well. In float32:
+    ``kpss(y, regression="ct")`` on the 2,000 normals at unit scale (6.36 times;
     finite at n = 500 and 700 and NaN from 800 on); ``adf(r, regression="c")`` on
     500 returns of size 1e-3, the AR(1) recursion with coefficient 0.2 times 1e-3
-    (133 times; at size 1e-2, the size of daily returns, it is NaN as well, at 1.33
+    (132 times; at size 1e-2, the size of daily returns, it is NaN as well, at 1.32
     times, too close to the threshold for a case); ``arch_lm(c·z, lags=5)`` at
-    c = 1e-2 (54 times).
+    c = 1e-2 (53 times).
 
     Expected value: the statistic from NumPy by least squares on the series at unit
     scale, :func:`_arch_lm_statistic`, :func:`_kpss_statistic` and
@@ -13247,7 +13247,7 @@ def _normal_fit_null_laws() -> tuple[np.ndarray, np.ndarray]:
 @known_defect("N-84")
 @pytest.mark.heavy
 @pytest.mark.parametrize("gof_test", ["ks", "cvm"])
-def test_n_84_fitter_goodness_of_fit_level(gof_test):
+def test_n_84_fitter_filter_level(gof_test):
     """The level of the goodness-of-fit filter of ``univariate_fitter``.
 
     N-84: ``univariate_fitter`` (``univariate_fitter.py:226``) and
@@ -13283,8 +13283,8 @@ def test_n_84_fitter_goodness_of_fit_level(gof_test):
     0.00005 for W², 1 of 20,000); (ii) the fixed-law p-value is at least 0.06
     (``scipy.stats.kstwo.sf``, 0.0754; ``scipy.stats.cramervonmises`` with the fitted
     law, 0.0841). Between them, any correct level removes the family (a bootstrap of
-    as few as 99 replicates reaches 0.05 with probability 3.5e-6 when the true
-    p-value is 0.001), and today's filter keeps it: the fitter's p-values are
+    as few as 99 replicates reaches 0.05 with probability below 3.5e-6 when the
+    true p-value is 0.001), and today's filter keeps it: the fitter's p-values are
     0.07568 and 0.08415. Control, required before the assertion: 200 standard
     normals from the generator seeded 0, whose D = 0.0312 and W² = 0.0337 lie below
     the medians of the null laws (0.0428 and 0.0508), keep the normal family, as
