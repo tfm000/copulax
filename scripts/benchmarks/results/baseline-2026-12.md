@@ -1,235 +1,237 @@
 # CopulAX benchmarks
 
 Darwin 25.5.0 on arm64, 18 logical CPUs; Python 3.13.14, jax 0.10.2, jaxlib 0.10.2, numpy 2.4.4.
+copulax 3.0.0, commit e35bd5dfd194.
 Power: AC Power, powermode 0, at the start and at the end.
-Load average over 1, 5 and 15 minutes: 3.66, 2.80, 2.60 at the start; 3.65, 5.43, 4.76 at the end.
-175 cases run, 1 with an error, 3 full sizes refused, 41 not run in all; 942 s in all.
+Load average over 1, 5 and 15 minutes: 2.22, 2.52, 2.97 at the start; 5.41, 6.12, 5.27 at the end.
+175 cases run, 0 with an error, 4 sizes refused, 42 not run in all; 939 s in all.
 
-Seconds and MB (2**20 bytes); `run_s` is the median of the further calls.
+Seconds and MB (2**20 bytes).  `repeats` is the number of further calls that ended, written `k of m` where fewer than the m planned ended, and `run_s` is their median.
 
 | case | import_module | import_s | first_call_s | run_s | repeats | peak_rss_mb | error |
 |---|---|---:|---:|---:|---:|---:|---|
-| `logpdf/asym_gen_normal` | `copulax.univariate` | 0.2402 | 0.3468 | 0.001053 | 5 | 292.7 |  |
-| `cdf/asym_gen_normal` | `copulax.univariate` | 0.2373 | 0.4424 | 0.001199 | 5 | 295.3 |  |
-| `ppf/asym_gen_normal` | `copulax.univariate` | 0.2463 | 0.9161 | 0.002971 | 5 | 427.8 |  |
-| `ppf-brent/asym_gen_normal/n100` | `copulax.univariate` | 0.2428 | 1.181 | 0.09956 | 5 | 507.4 |  |
-| `ppf-brent/asym_gen_normal/n1_000` | `copulax.univariate` | 0.241 | 1.13 | 0.08001 | 5 | 506.3 |  |
-| `ppf-brent/asym_gen_normal/n10_000` | `copulax.univariate` | 0.2396 | 1.113 | 0.08979 | 5 | 505.6 |  |
-| `cdf-grad/asym_gen_normal` | `copulax.univariate` | 0.2532 | 0.05926 | 3.6e-05 | 5 | 270.6 |  |
-| `logpdf/exponential` | `copulax.univariate` | 0.2428 | 0.1005 | 0.000302 | 5 | 243.1 |  |
-| `cdf/exponential` | `copulax.univariate` | 0.2374 | 0.1479 | 0.000331 | 5 | 251.5 |  |
-| `ppf/exponential` | `copulax.univariate` | 0.2425 | 0.03749 | 0.000184 | 5 | 232.2 |  |
-| `ppf-brent/exponential/n100` | `copulax.univariate` | 0.2429 | 0.7051 | 0.1206 | 5 | 402.2 |  |
-| `ppf-brent/exponential/n1_000` | `copulax.univariate` | 0.2416 | 0.5974 | 0.05122 | 5 | 406.0 |  |
-| `ppf-brent/exponential/n10_000` | `copulax.univariate` | 0.2387 | 0.6126 | 0.0554 | 5 | 401.0 |  |
-| `cdf-grad/exponential` | `copulax.univariate` | 0.2381 | 0.0231 | 2e-05 | 5 | 233.9 |  |
-| `logpdf/gamma` | `copulax.univariate` | 0.2481 | 0.1535 | 0.000353 | 5 | 255.0 |  |
-| `cdf/gamma` | `copulax.univariate` | 0.2374 | 0.1689 | 0.000825 | 5 | 299.5 |  |
-| `ppf/gamma` | `copulax.univariate` | 0.2431 | 0.6458 | 0.01042 | 5 | 379.4 |  |
-| `ppf-brent/gamma/n100` | `copulax.univariate` | 0.2417 | 0.7458 | 0.09016 | 5 | 453.5 |  |
-| `ppf-brent/gamma/n1_000` | `copulax.univariate` | 0.2416 | 0.7112 | 0.09074 | 5 | 451.7 |  |
-| `ppf-brent/gamma/n10_000` | `copulax.univariate` | 0.2409 | 0.7272 | 0.114 | 5 | 460.5 |  |
-| `cdf-grad/gamma` | `copulax.univariate` | 0.2368 | 0.09539 | 0.000567 | 5 | 328.6 |  |
-| `logpdf/gen_normal` | `copulax.univariate` | 0.2419 | 0.1603 | 0.000368 | 5 | 257.2 |  |
-| `cdf/gen_normal` | `copulax.univariate` | 0.237 | 0.2484 | 0.006962 | 5 | 311.3 |  |
-| `ppf/gen_normal` | `copulax.univariate` | 0.2416 | 0.7158 | 0.08674 | 5 | 380.1 |  |
-| `ppf-brent/gen_normal/n100` | `copulax.univariate` | 0.2419 | 0.9126 | 0.1013 | 5 | 480.7 |  |
-| `ppf-brent/gen_normal/n1_000` | `copulax.univariate` | 0.2382 | 0.8514 | 0.1067 | 5 | 479.6 |  |
-| `ppf-brent/gen_normal/n10_000` | `copulax.univariate` | 0.2398 | 0.8842 | 0.2564 | 5 | 481.5 |  |
-| `cdf-grad/gen_normal` | `copulax.univariate` | 0.2636 | 0.1126 | 0.0007 | 5 | 330.4 |  |
-| `logpdf/gh` | `copulax.univariate` | 0.2397 | 0.6759 | 0.1944 | 5 | 473.5 |  |
-| `cdf/gh` | `copulax.univariate` | 0.2426 | 1.997 | 0.631 | 5 | 1,880.3 |  |
-| `ppf/gh` | `copulax.univariate` | 0.2399 | 2.039 | 0.5521 | 5 | 678.5 |  |
-| `ppf-brent/gh/n100` | `copulax.univariate` | 0.245 | 6.05 | 3.696 | 5 | 1,663.6 |  |
-| `ppf-brent/gh/n1_000` | `copulax.univariate` | 0.2463 | 7.654 | 5.26 | 5 | 3,215.2 |  |
-| `cdf-grad/gh` | `copulax.univariate` | 0.2504 | 2.874 | 0.6962 | 5 | 984.4 |  |
-| `logpdf/gig` | `copulax.univariate` | 0.2524 | 0.4439 | 0.1075 | 5 | 375.4 |  |
-| `cdf/gig` | `copulax.univariate` | 0.2501 | 1.629 | 0.448 | 5 | 616.0 |  |
-| `ppf/gig` | `copulax.univariate` | 0.2465 | 1.897 | 0.447 | 5 | 630.0 |  |
-| `ppf-brent/gig/n100` | `copulax.univariate` | 0.2507 | 4.946 | 2.708 | 5 | 1,292.4 |  |
-| `ppf-brent/gig/n1_000` | `copulax.univariate` | 0.2507 | 4.845 | 2.758 | 5 | 1,356.3 |  |
-| `ppf-brent/gig/n10_000` | `copulax.univariate` | 0.2499 | 5.212 | 3.104 | 5 | 1,888.1 |  |
-| `cdf-grad/gig` | `copulax.univariate` | 0.2526 | 1.297 | 0.02875 | 5 | 607.1 |  |
-| `logpdf/ig` | `copulax.univariate` | 0.2455 | 0.1676 | 0.000345 | 5 | 256.3 |  |
-| `cdf/ig` | `copulax.univariate` | 0.2455 | 0.1811 | 0.00064 | 5 | 300.8 |  |
-| `ppf/ig` | `copulax.univariate` | 0.2476 | 0.644 | 0.01038 | 5 | 382.9 |  |
-| `ppf-brent/ig/n100` | `copulax.univariate` | 0.249 | 0.7612 | 0.0932 | 5 | 457.6 |  |
-| `ppf-brent/ig/n1_000` | `copulax.univariate` | 0.2491 | 0.743 | 0.09113 | 5 | 453.1 |  |
-| `ppf-brent/ig/n10_000` | `copulax.univariate` | 0.2436 | 0.7451 | 0.1147 | 5 | 460.7 |  |
-| `cdf-grad/ig` | `copulax.univariate` | 0.2488 | 0.0993 | 0.000152 | 5 | 325.5 |  |
-| `logpdf/lognormal` | `copulax.univariate` | 0.2479 | 0.1719 | 0.00066 | 5 | 257.5 |  |
-| `cdf/lognormal` | `copulax.univariate` | 0.2475 | 0.2351 | 0.000751 | 5 | 267.6 |  |
-| `ppf/lognormal` | `copulax.univariate` | 0.2439 | 0.23 | 0.000504 | 5 | 259.6 |  |
-| `ppf-brent/lognormal/n100` | `copulax.univariate` | 0.2477 | 0.8465 | 0.0726 | 5 | 444.9 |  |
-| `ppf-brent/lognormal/n1_000` | `copulax.univariate` | 0.2468 | 0.8183 | 0.07326 | 5 | 443.9 |  |
-| `ppf-brent/lognormal/n10_000` | `copulax.univariate` | 0.2482 | 0.8212 | 0.0815 | 5 | 446.4 |  |
-| `cdf-grad/lognormal` | `copulax.univariate` | 0.2447 | 0.03594 | 2.6e-05 | 5 | 251.3 |  |
-| `logpdf/nig` | `copulax.univariate` | 0.2443 | 0.422 | 0.0821 | 5 | 413.9 |  |
-| `cdf/nig` | `copulax.univariate` | 0.2463 | 1.386 | 0.1684 | 5 | 1,754.8 |  |
-| `ppf/nig` | `copulax.univariate` | 0.2634 | 1.58 | 0.1222 | 5 | 533.8 |  |
-| `ppf-brent/nig/n100` | `copulax.univariate` | 0.2602 | 3.669 | 1.138 | 5 | 1,173.4 |  |
-| `ppf-brent/nig/n1_000` | `copulax.univariate` | 0.2473 | 5.454 | 3.249 | 5 | 3,467.8 |  |
-| `cdf-grad/nig` | `copulax.univariate` | 0.2533 | 1.423 | 0.3971 | 5 | 668.9 |  |
-| `logpdf/normal` | `copulax.univariate` | 0.2508 | 0.1554 | 0.000405 | 5 | 255.2 |  |
-| `cdf/normal` | `copulax.univariate` | 0.2479 | 0.2354 | 0.000491 | 5 | 265.6 |  |
-| `ppf/normal` | `copulax.univariate` | 0.2491 | 0.2252 | 0.000566 | 5 | 258.2 |  |
-| `ppf-brent/normal/n100` | `copulax.univariate` | 0.2484 | 0.8312 | 0.06499 | 5 | 435.8 |  |
-| `ppf-brent/normal/n1_000` | `copulax.univariate` | 0.2485 | 0.7923 | 0.06501 | 5 | 440.2 |  |
-| `ppf-brent/normal/n10_000` | `copulax.univariate` | 0.2493 | 0.809 | 0.07262 | 5 | 442.1 |  |
-| `cdf-grad/normal` | `copulax.univariate` | 0.2474 | 0.03272 | 2.4e-05 | 5 | 246.1 |  |
-| `logpdf/skewed_t` | `copulax.univariate` | 0.2469 | 0.4431 | 0.0845 | 5 | 417.3 |  |
-| `cdf/skewed_t` | `copulax.univariate` | 0.2521 | 1.471 | 0.1636 | 5 | 1,766.5 |  |
-| `ppf/skewed_t` | `copulax.univariate` | 0.2521 | 1.538 | 0.1165 | 5 | 546.9 |  |
-| `ppf-brent/skewed_t/n100` | `copulax.univariate` | 0.2481 | 3.661 | 1.177 | 5 | 1,090.9 |  |
-| `ppf-brent/skewed_t/n1_000` | `copulax.univariate` | 0.2487 | 5.061 | 2.695 | 5 | 2,658.1 |  |
-| `cdf-grad/skewed_t` | `copulax.univariate` | 0.2522 | 2.231 | 0.7067 | 5 | 907.9 |  |
-| `logpdf/student_t` | `copulax.univariate` | 0.2501 | 0.225 | 0.000521 | 5 | 266.1 |  |
-| `cdf/student_t` | `copulax.univariate` | 0.25 | 0.2778 | 0.009131 | 5 | 298.6 |  |
-| `ppf/student_t` | `copulax.univariate` | 0.2485 | 0.8192 | 0.002412 | 5 | 406.3 |  |
-| `ppf-brent/student_t/n100` | `copulax.univariate` | 0.2497 | 0.9516 | 0.107 | 5 | 483.6 |  |
-| `ppf-brent/student_t/n1_000` | `copulax.univariate` | 0.2492 | 0.9672 | 0.1225 | 5 | 483.4 |  |
-| `ppf-brent/student_t/n10_000` | `copulax.univariate` | 0.2483 | 0.9693 | 0.3123 | 5 | 484.9 |  |
-| `cdf-grad/student_t` | `copulax.univariate` | 0.2498 | 0.04356 | 2.5e-05 | 5 | 271.3 |  |
-| `logpdf/uniform` | `copulax.univariate` | 0.2462 | 0.06628 | 0.000111 | 5 | 233.4 |  |
-| `cdf/uniform` | `copulax.univariate` | 0.2507 | 0.1379 | 0.000386 | 5 | 252.3 |  |
-| `ppf/uniform` | `copulax.univariate` | 0.2517 | 0.07368 | 0.000137 | 5 | 234.7 |  |
-| `ppf-brent/uniform/n100` | `copulax.univariate` | 0.2478 | 0.6489 | 0.05432 | 5 | 400.2 |  |
-| `ppf-brent/uniform/n1_000` | `copulax.univariate` | 0.249 | 0.6027 | 0.05253 | 5 | 401.6 |  |
-| `ppf-brent/uniform/n10_000` | `copulax.univariate` | 0.2478 | 0.606 | 0.0566 | 5 | 402.8 |  |
-| `cdf-grad/uniform` | `copulax.univariate` | 0.2569 | 0.03302 | 1.2e-05 | 5 | 245.9 |  |
-| `logpdf/wald` | `copulax.univariate` | 0.2521 | 0.1871 | 0.000414 | 5 | 259.2 |  |
-| `cdf/wald` | `copulax.univariate` | 0.2469 | 0.3864 | 0.000872 | 5 | 290.7 |  |
-| `ppf/wald` | `copulax.univariate` | 0.2487 | 0.8939 | 0.00265 | 5 | 419.3 |  |
-| `ppf-brent/wald/n100` | `copulax.univariate` | 0.2479 | 1.118 | 0.08653 | 5 | 494.9 |  |
-| `ppf-brent/wald/n1_000` | `copulax.univariate` | 0.246 | 1.081 | 0.09327 | 5 | 493.6 |  |
-| `ppf-brent/wald/n10_000` | `copulax.univariate` | 0.2479 | 1.094 | 0.09797 | 5 | 494.7 |  |
-| `cdf-grad/wald` | `copulax.univariate` | 0.2472 | 0.05615 | 3.8e-05 | 5 | 279.5 |  |
-| `fit/asym_gen_normal/mle` | `copulax.univariate` | 0.2471 | 0.6361 | 0.2049 | 5 | 513.2 |  |
-| `fit/asym_gen_normal/mom` | `copulax.univariate` | 0.2455 | 0.4055 | 0.03541 | 5 | 374.0 |  |
-| `fit/exponential/mle` | `copulax.univariate` | 0.246 | 0.04088 | 0.000103 | 5 | 259.2 |  |
-| `fit/gamma/mle` | `copulax.univariate` | 0.2475 | 0.2137 | 0.1063 | 5 | 400.3 |  |
-| `fit/gen_normal/mle` | `copulax.univariate` | 0.2442 | 0.4458 | 0.0878 | 5 | 439.2 |  |
-| `fit/gen_normal/mom` | `copulax.univariate` | 0.2447 | 0.359 | 0.04936 | 5 | 415.0 |  |
-| `fit/gh/em` | `copulax.univariate` | 0.2461 | 2.904 | 2.682 | 5 | 680.7 |  |
-| `fit/gh/ldmle` | `copulax.univariate` | 0.2471 | 2.658 | 2.321 | 5 | 1,277.8 |  |
-| `fit/gh/mle` | `copulax.univariate` | 0.2473 | 1.248 | 1.04 | 5 | 778.8 |  |
-| `fit/gig/mle` | `copulax.univariate` | 0.2503 | 0.5305 | 0.4069 | 5 | 549.8 |  |
-| `fit/ig/mle` | `copulax.univariate` | 0.246 | 0.2327 | 0.1063 | 5 | 403.3 |  |
-| `fit/lognormal/mle` | `copulax.univariate` | 0.2475 | 0.04866 | 0.00017 | 5 | 267.2 |  |
-| `fit/nig/em` | `copulax.univariate` | 0.2455 | 0.481 | 0.3147 | 5 | 448.8 |  |
-| `fit/nig/mle` | `copulax.univariate` | 0.2459 | 0.6287 | 0.4112 | 5 | 543.3 |  |
-| `fit/nig/mom` | `copulax.univariate` | 0.2483 | 0.1853 | 0.0171 | 5 | 333.3 |  |
-| `fit/normal/mle` | `copulax.univariate` | 0.2464 | 0.03818 | 9.6e-05 | 5 | 262.5 |  |
-| `fit/skewed_t/em` | `copulax.univariate` | 0.2473 | 2.748 | 2.581 | 5 | 572.4 |  |
-| `fit/skewed_t/ldmle` | `copulax.univariate` | 0.2489 | 1.142 | 0.8218 | 5 | 689.4 |  |
-| `fit/skewed_t/mle` | `copulax.univariate` | 0.2496 | 1.024 | 0.7977 | 5 | 648.4 |  |
-| `fit/student_t/ldmle` | `copulax.univariate` | 0.2483 | 0.3682 | 0.1574 | 5 | 462.4 |  |
-| `fit/student_t/mle` | `copulax.univariate` | 0.2479 | 0.3326 | 0.1457 | 5 | 451.5 |  |
-| `fit/uniform/mle` | `copulax.univariate` | 0.2486 | 0.03498 | 8.7e-05 | 5 | 253.5 |  |
-| `fit/wald/mle` | `copulax.univariate` | 0.2482 | 0.04354 | 0.000105 | 5 | 289.4 |  |
-| `fitter-repeat/no-gof` | `copulax.univariate` | 0.2536 | 2.366 | 2.007 | 9 | 1,907.8 |  |
-| `fitter-repeat/gof-ks` | `copulax.univariate` | 0.2499 | 3.321 | 2.643 | 9 | 2,409.8 |  |
-| `fit/mvt_gh/em/d2` | `copulax.multivariate` | 0.2412 | 3.014 | 2.712 | 5 | 731.1 |  |
-| `fit/mvt_gh/ldmle/d2` | `copulax.multivariate` | 0.2445 | 3.136 | 2.486 | 5 | 1,306.6 |  |
-| `fit/mvt_normal/mle/d2` | `copulax.multivariate` | 0.2449 | 0.1887 | 0.0004 | 5 | 312.8 |  |
-| `fit/mvt_skewed_t/em/d2` | `copulax.multivariate` | 0.2408 | 3.071 | 2.608 | 5 | 657.6 |  |
-| `fit/mvt_skewed_t/ldmle/d2` | `copulax.multivariate` | 0.2426 | 1.617 | 0.8889 | 5 | 829.5 |  |
-| `fit/mvt_student_t/ldmle/d2` | `copulax.multivariate` | 0.2409 | 0.6364 | 0.2072 | 5 | 573.9 |  |
-| `fit_copula/amh_copula/kendall/d2` | `copulax.copulas` | 0.2555 | 0.5005 | 0.03632 | 5 | 448.5 |  |
-| `fit_copula/clayton_copula/kendall/d2` | `copulax.copulas` | 0.2776 | 0.3424 | 0.002452 | 5 | 396.4 |  |
-| `fit_copula/frank_copula/kendall/d2` | `copulax.copulas` | 0.2553 | 0.6114 | 0.04082 | 5 | 511.5 |  |
-| `fit_copula/gaussian_copula/fc_mle/d2` | `copulax.copulas` | 0.2537 | 0.304 | 0.002844 | 5 | 416.6 |  |
-| `fit/gaussian_copula/d2` | `copulax.copulas` | 0.251 | 3.561 | 2.785 | 5 | 1,897.6 |  |
-| `fit_copula/gumbel_copula/kendall/d2` | `copulax.copulas` | 0.2505 | 0.2847 | 0.002495 | 5 | 376.2 |  |
-| `fit_copula/independence_copula/kendall/d2` | `copulax.copulas` | 0.2502 | 2e-05 | 1e-05 | 5 | 253.3 |  |
-| `fit_copula/joe_copula/kendall/d2` | `copulax.copulas` | 0.2504 | 0.3264 | 0.03344 | 5 | 428.0 |  |
-| `fit_copula/student_t_copula/fc_mle/d2` | `copulax.copulas` | 0.2522 | 2.31 | 0.9371 | 5 | 1,132.8 |  |
-| `fit/student_t_copula/d2` | `copulax.copulas` | 0.2524 | 5.413 | 3.726 | 5 | 2,508.9 |  |
-| `fit/mvt_gh/em/d5` | `copulax.multivariate` | 0.2379 | 3.052 | 2.715 | 5 | 736.3 |  |
-| `fit/mvt_gh/ldmle/d5` | `copulax.multivariate` | 0.2412 | 3.23 | 2.465 | 5 | 1,308.7 |  |
-| `fit/mvt_normal/mle/d5` | `copulax.multivariate` | 0.2408 | 0.1815 | 0.000412 | 5 | 312.1 |  |
-| `fit/mvt_skewed_t/em/d5` | `copulax.multivariate` | 0.2427 | 3.114 | 2.643 | 5 | 656.0 |  |
-| `fit/mvt_skewed_t/ldmle/d5` | `copulax.multivariate` | 0.2419 | 1.666 | 0.9047 | 5 | 827.5 |  |
-| `fit/mvt_student_t/ldmle/d5` | `copulax.multivariate` | 0.2559 | 0.6574 | 0.2151 | 5 | 581.7 |  |
-| `fit_copula/clayton_copula/kendall/d5` | `copulax.copulas` | 0.2528 | 0.3661 | 0.01158 | 5 | 433.2 |  |
-| `fit_copula/frank_copula/kendall/d5` | `copulax.copulas` | 0.2559 | 0.695 | 0.04934 | 5 | 546.8 |  |
-| `fit_copula/gaussian_copula/fc_mle/d5` | `copulax.copulas` | 0.2517 | 0.37 | 0.01214 | 5 | 470.5 |  |
-| `fit/gaussian_copula/d5` | `copulax.copulas` | 0.2513 | 3.588 | 2.772 | 5 | 1,850.6 |  |
-| `fit_copula/gumbel_copula/kendall/d5` | `copulax.copulas` | 0.2516 | 0.3592 | 0.01217 | 5 | 433.6 |  |
-| `fit_copula/independence_copula/kendall/d5` | `copulax.copulas` | 0.2522 | 1.9e-05 | 1e-05 | 5 | 261.1 |  |
-| `fit_copula/joe_copula/kendall/d5` | `copulax.copulas` | 0.2508 | 0.3847 | 0.04324 | 5 | 470.9 |  |
-| `fit_copula/student_t_copula/fc_mle/d5` | `copulax.copulas` | 0.2516 | 2.443 | 1.006 | 5 | 1,162.1 |  |
-| `fit/student_t_copula/d5` | `copulax.copulas` | 0.2514 | 5.577 | 3.801 | 5 | 2,452.3 |  |
-| `fit/mvt_gh/em/d10` | `copulax.multivariate` | 0.2461 | 3.068 | 2.707 | 5 | 733.3 |  |
-| `fit/mvt_gh/ldmle/d10` | `copulax.multivariate` | 0.2424 | 3.246 | 2.45 | 5 | 1,312.2 |  |
-| `fit/mvt_normal/mle/d10` | `copulax.multivariate` | 0.2428 | 0.2017 | 0.00041 | 5 | 323.3 |  |
-| `fit/mvt_skewed_t/em/d10` | `copulax.multivariate` | 0.2413 | 3.153 | 2.636 | 5 | 660.5 |  |
-| `fit/mvt_skewed_t/ldmle/d10` | `copulax.multivariate` | 0.2451 | 1.79 | 0.9456 | 5 | 832.2 |  |
-| `fit/mvt_student_t/ldmle/d10` | `copulax.multivariate` | 0.2439 | 0.692 | 0.2338 | 5 | 577.8 |  |
-| `fit_copula/clayton_copula/kendall/d10` | `copulax.copulas` | 0.2533 | 0.9752 | 0.6526 | 5 | 413.3 |  |
-| `fit_copula/frank_copula/kendall/d10` | `copulax.copulas` | 0.2573 | 1.308 | 0.6902 | 5 | 532.0 |  |
-| `fit_copula/gaussian_copula/fc_mle/d10` | `copulax.copulas` | 0.2542 | 1.043 | 0.6433 | 5 | 439.6 |  |
-| `fit/gaussian_copula/d10` | `copulax.copulas` | 0.2518 | 4.988 | 3.558 | 5 | 1,947.0 |  |
-| `fit_copula/gumbel_copula/kendall/d10` | `copulax.copulas` | 0.2511 | 0.9489 | 0.6364 | 5 | 397.4 |  |
-| `fit_copula/independence_copula/kendall/d10` | `copulax.copulas` | 0.2487 | 1.9e-05 | 1.2e-05 | 5 | 272.7 |  |
-| `fit_copula/joe_copula/kendall/d10` | `copulax.copulas` | 0.2492 | 0.9805 | 0.6663 | 5 | 444.8 |  |
-| `fit_copula/student_t_copula/fc_mle/d10` | `copulax.copulas` | 0.2525 | 3.138 | 1.673 | 5 | 1,142.6 |  |
-| `fit/student_t_copula/d10` | `copulax.copulas` | 0.2503 | 6.404 | 4.602 | 5 | 2,437.3 |  |
-| `fit/GARCH(1,1)` | `copulax.timeseries` | 0.3563 | 5.596 | 0.3011 | 5 | 1,333.1 |  |
-| `fit/EGARCH(1,1)` | `copulax.timeseries` | 0.3475 | 6.154 | 0.4152 | 5 | 1,404.6 |  |
-| `fit/ARMA(1,1)-GARCH(1,1)` | `copulax.timeseries` | 0.3463 | 10.52 | 1.335 | 5 | 2,512.8 |  |
-| `corr/kendall/d5/n1_000` | `copulax.multivariate` | 0.234 | 0.3054 | 0.003985 | 5 | 335.0 |  |
-| `corr/kendall/d5/n2_500` | `copulax.multivariate` | 0.2359 | 0.299 | 0.01702 | 5 | 381.2 |  |
-| `corr/kendall/d5/n5_000` | `copulax.multivariate` | 0.2333 | 0.3394 | 0.06442 | 5 | 529.7 |  |
-| `copula_rvs/frank_copula/d2/n10_000` | `copulax.copulas` | 0.2492 | 0.482 | 0.01706 | 5 | 407.0 |  |
-| `copula_rvs/frank_copula/d2/n100_000` | `copulax.copulas` | 0.2474 | 0.5458 | 0.1636 | 5 | 1,276.2 |  |
-| `copula_rvs/frank_copula/d2/n1_000_000` | `copulax.copulas` | 0.2536 | 2.098 | 3.122 | 5 |  | stopped by the memory limit: resident memory 13,569 MB after 5.9 s, above the limit of 12,288 MB |
+| `logpdf/asym_gen_normal` | `copulax.univariate` | 0.2388 | 0.3714 | 0.00092 | 5 | 293.3 |  |
+| `cdf/asym_gen_normal` | `copulax.univariate` | 0.2395 | 0.3747 | 0.000977 | 5 | 295.1 |  |
+| `ppf/asym_gen_normal` | `copulax.univariate` | 0.2358 | 0.9013 | 0.002965 | 5 | 432.0 |  |
+| `ppf-brent/asym_gen_normal/n100` | `copulax.univariate` | 0.2392 | 1.142 | 0.09936 | 5 | 502.1 |  |
+| `ppf-brent/asym_gen_normal/n1_000` | `copulax.univariate` | 0.2379 | 1.065 | 0.08023 | 5 | 506.1 |  |
+| `ppf-brent/asym_gen_normal/n10_000` | `copulax.univariate` | 0.2362 | 1.074 | 0.08735 | 5 | 504.6 |  |
+| `cdf-grad/asym_gen_normal` | `copulax.univariate` | 0.2377 | 0.05426 | 4e-05 | 5 | 270.1 |  |
+| `logpdf/exponential` | `copulax.univariate` | 0.2422 | 0.09314 | 0.000314 | 5 | 243.9 |  |
+| `cdf/exponential` | `copulax.univariate` | 0.237 | 0.135 | 0.000332 | 5 | 252.0 |  |
+| `ppf/exponential` | `copulax.univariate` | 0.238 | 0.03683 | 0.000183 | 5 | 232.5 |  |
+| `ppf-brent/exponential/n100` | `copulax.univariate` | 0.2381 | 0.7018 | 0.1184 | 5 | 402.2 |  |
+| `ppf-brent/exponential/n1_000` | `copulax.univariate` | 0.2372 | 0.6008 | 0.04997 | 5 | 399.1 |  |
+| `ppf-brent/exponential/n10_000` | `copulax.univariate` | 0.2427 | 0.5977 | 0.05424 | 5 | 401.2 |  |
+| `cdf-grad/exponential` | `copulax.univariate` | 0.2365 | 0.02393 | 1.9e-05 | 5 | 233.8 |  |
+| `logpdf/gamma` | `copulax.univariate` | 0.2369 | 0.1632 | 0.00035 | 5 | 255.5 |  |
+| `cdf/gamma` | `copulax.univariate` | 0.2402 | 0.1675 | 0.000847 | 5 | 302.6 |  |
+| `ppf/gamma` | `copulax.univariate` | 0.2383 | 0.6283 | 0.01034 | 5 | 375.6 |  |
+| `ppf-brent/gamma/n100` | `copulax.univariate` | 0.2478 | 0.7803 | 0.08952 | 5 | 452.9 |  |
+| `ppf-brent/gamma/n1_000` | `copulax.univariate` | 0.2364 | 0.7346 | 0.09017 | 5 | 454.0 |  |
+| `ppf-brent/gamma/n10_000` | `copulax.univariate` | 0.2391 | 0.7215 | 0.1098 | 5 | 456.9 |  |
+| `cdf-grad/gamma` | `copulax.univariate` | 0.245 | 0.09555 | 0.000544 | 5 | 327.0 |  |
+| `logpdf/gen_normal` | `copulax.univariate` | 0.2393 | 0.1635 | 0.000367 | 5 | 257.9 |  |
+| `cdf/gen_normal` | `copulax.univariate` | 0.2397 | 0.2526 | 0.006775 | 5 | 309.3 |  |
+| `ppf/gen_normal` | `copulax.univariate` | 0.2412 | 0.7355 | 0.08432 | 5 | 385.2 |  |
+| `ppf-brent/gen_normal/n100` | `copulax.univariate` | 0.2387 | 0.8827 | 0.09954 | 5 | 475.2 |  |
+| `ppf-brent/gen_normal/n1_000` | `copulax.univariate` | 0.2358 | 0.8411 | 0.1043 | 5 | 473.0 |  |
+| `ppf-brent/gen_normal/n10_000` | `copulax.univariate` | 0.2365 | 0.8663 | 0.2514 | 5 | 479.1 |  |
+| `cdf-grad/gen_normal` | `copulax.univariate` | 0.2488 | 0.1111 | 0.000682 | 5 | 331.6 |  |
+| `logpdf/gh` | `copulax.univariate` | 0.2381 | 0.6683 | 0.1921 | 5 | 469.4 |  |
+| `cdf/gh` | `copulax.univariate` | 0.2367 | 1.922 | 0.5934 | 5 | 1,883.4 |  |
+| `ppf/gh` | `copulax.univariate` | 0.2393 | 2.089 | 0.5879 | 5 | 678.5 |  |
+| `ppf-brent/gh/n100` | `copulax.univariate` | 0.2401 | 6.211 | 3.814 | 5 | 1,658.5 |  |
+| `ppf-brent/gh/n1_000` | `copulax.univariate` | 0.2412 | 7.448 | 5.123 | 5 | 3,214.7 |  |
+| `cdf-grad/gh` | `copulax.univariate` | 0.2488 | 2.808 | 0.697 | 5 | 977.5 |  |
+| `logpdf/gig` | `copulax.univariate` | 0.2476 | 0.4462 | 0.1081 | 5 | 374.0 |  |
+| `cdf/gig` | `copulax.univariate` | 0.2477 | 1.667 | 0.4786 | 5 | 618.2 |  |
+| `ppf/gig` | `copulax.univariate` | 0.2456 | 1.834 | 0.4454 | 5 | 628.0 |  |
+| `ppf-brent/gig/n100` | `copulax.univariate` | 0.2474 | 5.054 | 2.881 | 5 | 1,294.2 |  |
+| `ppf-brent/gig/n1_000` | `copulax.univariate` | 0.2491 | 4.835 | 2.765 | 5 | 1,350.9 |  |
+| `ppf-brent/gig/n10_000` | `copulax.univariate` | 0.248 | 5.045 | 2.94 | 5 | 1,888.2 |  |
+| `cdf-grad/gig` | `copulax.univariate` | 0.2456 | 1.274 | 0.02946 | 5 | 597.2 |  |
+| `logpdf/ig` | `copulax.univariate` | 0.2432 | 0.1712 | 0.000362 | 5 | 256.1 |  |
+| `cdf/ig` | `copulax.univariate` | 0.2458 | 0.1696 | 0.000668 | 5 | 300.9 |  |
+| `ppf/ig` | `copulax.univariate` | 0.2433 | 0.6406 | 0.0104 | 5 | 380.7 |  |
+| `ppf-brent/ig/n100` | `copulax.univariate` | 0.2428 | 0.7633 | 0.09326 | 5 | 460.6 |  |
+| `ppf-brent/ig/n1_000` | `copulax.univariate` | 0.2433 | 0.7435 | 0.09244 | 5 | 452.2 |  |
+| `ppf-brent/ig/n10_000` | `copulax.univariate` | 0.2477 | 0.7279 | 0.1153 | 5 | 455.8 |  |
+| `cdf-grad/ig` | `copulax.univariate` | 0.2612 | 0.1009 | 0.000165 | 5 | 326.9 |  |
+| `logpdf/lognormal` | `copulax.univariate` | 0.251 | 0.1716 | 0.000672 | 5 | 258.1 |  |
+| `cdf/lognormal` | `copulax.univariate` | 0.2499 | 0.2521 | 0.000781 | 5 | 267.8 |  |
+| `ppf/lognormal` | `copulax.univariate` | 0.2484 | 0.2315 | 0.000606 | 5 | 260.1 |  |
+| `ppf-brent/lognormal/n100` | `copulax.univariate` | 0.2424 | 0.8527 | 0.07294 | 5 | 446.5 |  |
+| `ppf-brent/lognormal/n1_000` | `copulax.univariate` | 0.2432 | 0.8134 | 0.07223 | 5 | 450.4 |  |
+| `ppf-brent/lognormal/n10_000` | `copulax.univariate` | 0.2461 | 0.857 | 0.07998 | 5 | 445.8 |  |
+| `cdf-grad/lognormal` | `copulax.univariate` | 0.2479 | 0.03597 | 2.3e-05 | 5 | 250.6 |  |
+| `logpdf/nig` | `copulax.univariate` | 0.2465 | 0.4245 | 0.08184 | 5 | 416.7 |  |
+| `cdf/nig` | `copulax.univariate` | 0.2417 | 1.328 | 0.1612 | 5 | 1,746.7 |  |
+| `ppf/nig` | `copulax.univariate` | 0.2428 | 1.452 | 0.1151 | 5 | 537.8 |  |
+| `ppf-brent/nig/n100` | `copulax.univariate` | 0.2454 | 3.48 | 1.156 | 5 | 1,168.9 |  |
+| `ppf-brent/nig/n1_000` | `copulax.univariate` | 0.2432 | 5.417 | 3.603 | 5 | 3,466.4 |  |
+| `cdf-grad/nig` | `copulax.univariate` | 0.2469 | 1.414 | 0.3906 | 5 | 672.2 |  |
+| `logpdf/normal` | `copulax.univariate` | 0.2471 | 0.151 | 0.000397 | 5 | 255.2 |  |
+| `cdf/normal` | `copulax.univariate` | 0.2452 | 0.2312 | 0.000488 | 5 | 266.3 |  |
+| `ppf/normal` | `copulax.univariate` | 0.2524 | 0.2152 | 0.000552 | 5 | 258.3 |  |
+| `ppf-brent/normal/n100` | `copulax.univariate` | 0.2466 | 0.8344 | 0.06628 | 5 | 437.2 |  |
+| `ppf-brent/normal/n1_000` | `copulax.univariate` | 0.2458 | 0.7849 | 0.06521 | 5 | 441.0 |  |
+| `ppf-brent/normal/n10_000` | `copulax.univariate` | 0.2445 | 0.8051 | 0.07224 | 5 | 441.8 |  |
+| `cdf-grad/normal` | `copulax.univariate` | 0.2449 | 0.03268 | 2.5e-05 | 5 | 245.6 |  |
+| `logpdf/skewed_t` | `copulax.univariate` | 0.2508 | 0.4833 | 0.08151 | 5 | 418.3 |  |
+| `cdf/skewed_t` | `copulax.univariate` | 0.2483 | 1.4 | 0.1618 | 5 | 1,766.6 |  |
+| `ppf/skewed_t` | `copulax.univariate` | 0.2448 | 1.563 | 0.1149 | 5 | 547.9 |  |
+| `ppf-brent/skewed_t/n100` | `copulax.univariate` | 0.2444 | 3.65 | 1.153 | 5 | 1,092.4 |  |
+| `ppf-brent/skewed_t/n1_000` | `copulax.univariate` | 0.2484 | 4.96 | 2.678 | 5 | 2,658.2 |  |
+| `cdf-grad/skewed_t` | `copulax.univariate` | 0.2484 | 2.215 | 0.7019 | 5 | 915.4 |  |
+| `logpdf/student_t` | `copulax.univariate` | 0.2494 | 0.2324 | 0.000515 | 5 | 266.3 |  |
+| `cdf/student_t` | `copulax.univariate` | 0.2505 | 0.2764 | 0.009025 | 5 | 299.8 |  |
+| `ppf/student_t` | `copulax.univariate` | 0.2477 | 0.7898 | 0.002404 | 5 | 403.2 |  |
+| `ppf-brent/student_t/n100` | `copulax.univariate` | 0.2497 | 0.9437 | 0.1046 | 5 | 484.5 |  |
+| `ppf-brent/student_t/n1_000` | `copulax.univariate` | 0.2481 | 0.9515 | 0.1229 | 5 | 484.3 |  |
+| `ppf-brent/student_t/n10_000` | `copulax.univariate` | 0.2495 | 0.9516 | 0.3083 | 5 | 486.8 |  |
+| `cdf-grad/student_t` | `copulax.univariate` | 0.2485 | 0.0419 | 3.1e-05 | 5 | 270.5 |  |
+| `logpdf/uniform` | `copulax.univariate` | 0.247 | 0.06475 | 0.000109 | 5 | 233.7 |  |
+| `cdf/uniform` | `copulax.univariate` | 0.247 | 0.1405 | 0.000376 | 5 | 252.4 |  |
+| `ppf/uniform` | `copulax.univariate` | 0.2483 | 0.07263 | 0.000142 | 5 | 235.6 |  |
+| `ppf-brent/uniform/n100` | `copulax.univariate` | 0.2484 | 0.637 | 0.0534 | 5 | 400.2 |  |
+| `ppf-brent/uniform/n1_000` | `copulax.univariate` | 0.2466 | 0.5964 | 0.05339 | 5 | 403.1 |  |
+| `ppf-brent/uniform/n10_000` | `copulax.univariate` | 0.2488 | 0.5939 | 0.05579 | 5 | 398.4 |  |
+| `cdf-grad/uniform` | `copulax.univariate` | 0.2457 | 0.03226 | 2.7e-05 | 5 | 246.0 |  |
+| `logpdf/wald` | `copulax.univariate` | 0.2681 | 0.1895 | 0.000401 | 5 | 259.9 |  |
+| `cdf/wald` | `copulax.univariate` | 0.2465 | 0.3782 | 0.000903 | 5 | 290.9 |  |
+| `ppf/wald` | `copulax.univariate` | 0.2453 | 0.9065 | 0.002532 | 5 | 419.4 |  |
+| `ppf-brent/wald/n100` | `copulax.univariate` | 0.2446 | 1.114 | 0.08877 | 5 | 498.3 |  |
+| `ppf-brent/wald/n1_000` | `copulax.univariate` | 0.2483 | 1.102 | 0.09332 | 5 | 494.1 |  |
+| `ppf-brent/wald/n10_000` | `copulax.univariate` | 0.2501 | 1.1 | 0.09658 | 5 | 493.9 |  |
+| `cdf-grad/wald` | `copulax.univariate` | 0.2434 | 0.05747 | 3.7e-05 | 5 | 279.0 |  |
+| `fit/asym_gen_normal/mle` | `copulax.univariate` | 0.2465 | 0.6308 | 0.2041 | 5 | 513.8 |  |
+| `fit/asym_gen_normal/mom` | `copulax.univariate` | 0.2481 | 0.4032 | 0.03583 | 5 | 375.8 |  |
+| `fit/exponential/mle` | `copulax.univariate` | 0.2438 | 0.04054 | 0.000107 | 5 | 260.5 |  |
+| `fit/gamma/mle` | `copulax.univariate` | 0.2429 | 0.2192 | 0.1047 | 5 | 395.2 |  |
+| `fit/gen_normal/mle` | `copulax.univariate` | 0.2455 | 0.4512 | 0.08686 | 5 | 438.8 |  |
+| `fit/gen_normal/mom` | `copulax.univariate` | 0.2446 | 0.3553 | 0.05002 | 5 | 416.5 |  |
+| `fit/gh/em` | `copulax.univariate` | 0.2466 | 2.89 | 2.654 | 5 | 678.8 |  |
+| `fit/gh/ldmle` | `copulax.univariate` | 0.2495 | 2.663 | 2.318 | 5 | 1,280.4 |  |
+| `fit/gh/mle` | `copulax.univariate` | 0.25 | 1.253 | 1.016 | 5 | 780.4 |  |
+| `fit/gig/mle` | `copulax.univariate` | 0.2496 | 0.5375 | 0.4113 | 5 | 551.4 |  |
+| `fit/ig/mle` | `copulax.univariate` | 0.2475 | 0.2281 | 0.1079 | 5 | 400.8 |  |
+| `fit/lognormal/mle` | `copulax.univariate` | 0.261 | 0.04938 | 0.000159 | 5 | 264.8 |  |
+| `fit/nig/em` | `copulax.univariate` | 0.2453 | 0.4851 | 0.314 | 5 | 449.9 |  |
+| `fit/nig/mle` | `copulax.univariate` | 0.2442 | 0.6302 | 0.4172 | 5 | 540.8 |  |
+| `fit/nig/mom` | `copulax.univariate` | 0.2476 | 0.1862 | 0.01605 | 5 | 333.0 |  |
+| `fit/normal/mle` | `copulax.univariate` | 0.2471 | 0.03829 | 9.9e-05 | 5 | 262.0 |  |
+| `fit/skewed_t/em` | `copulax.univariate` | 0.2469 | 2.753 | 2.544 | 5 | 574.7 |  |
+| `fit/skewed_t/ldmle` | `copulax.univariate` | 0.2519 | 1.165 | 0.8482 | 5 | 691.4 |  |
+| `fit/skewed_t/mle` | `copulax.univariate` | 0.2499 | 1.047 | 0.8096 | 5 | 646.9 |  |
+| `fit/student_t/ldmle` | `copulax.univariate` | 0.2466 | 0.3667 | 0.1578 | 5 | 467.0 |  |
+| `fit/student_t/mle` | `copulax.univariate` | 0.247 | 0.3372 | 0.1466 | 5 | 447.8 |  |
+| `fit/uniform/mle` | `copulax.univariate` | 0.2473 | 0.03371 | 9e-05 | 5 | 255.0 |  |
+| `fit/wald/mle` | `copulax.univariate` | 0.2463 | 0.04133 | 0.000113 | 5 | 288.5 |  |
+| `fitter-repeat/no-gof` | `copulax.univariate` | 0.2533 | 2.369 | 2.015 | 9 | 1,907.7 |  |
+| `fitter-repeat/gof-ks` | `copulax.univariate` | 0.2466 | 3.293 | 2.647 | 9 | 2,410.5 |  |
+| `fit/mvt_gh/em/d2` | `copulax.multivariate` | 0.2392 | 3.033 | 2.687 | 5 | 736.1 |  |
+| `fit/mvt_gh/ldmle/d2` | `copulax.multivariate` | 0.2408 | 3.19 | 2.485 | 5 | 1,312.1 |  |
+| `fit/mvt_normal/mle/d2` | `copulax.multivariate` | 0.2444 | 0.1898 | 0.000409 | 5 | 313.4 |  |
+| `fit/mvt_skewed_t/em/d2` | `copulax.multivariate` | 0.2399 | 3.064 | 2.615 | 5 | 660.1 |  |
+| `fit/mvt_skewed_t/ldmle/d2` | `copulax.multivariate` | 0.2444 | 1.624 | 0.8874 | 5 | 829.1 |  |
+| `fit/mvt_student_t/ldmle/d2` | `copulax.multivariate` | 0.241 | 0.6375 | 0.2041 | 5 | 572.1 |  |
+| `fit_copula/amh_copula/kendall/d2` | `copulax.copulas` | 0.2535 | 0.4944 | 0.03659 | 5 | 449.0 |  |
+| `fit_copula/clayton_copula/kendall/d2` | `copulax.copulas` | 0.2566 | 0.3034 | 0.002371 | 5 | 395.1 |  |
+| `fit_copula/frank_copula/kendall/d2` | `copulax.copulas` | 0.254 | 0.5987 | 0.04002 | 5 | 512.2 |  |
+| `fit_copula/gaussian_copula/fc_mle/d2` | `copulax.copulas` | 0.2513 | 0.3021 | 0.002839 | 5 | 418.9 |  |
+| `fit/gaussian_copula/d2` | `copulax.copulas` | 0.25 | 3.502 | 2.815 | 5 | 1,896.9 |  |
+| `fit_copula/gumbel_copula/kendall/d2` | `copulax.copulas` | 0.2629 | 0.2969 | 0.002393 | 5 | 377.2 |  |
+| `fit_copula/independence_copula/kendall/d2` | `copulax.copulas` | 0.2508 | 1.8e-05 | 1e-05 | 5 | 253.1 |  |
+| `fit_copula/joe_copula/kendall/d2` | `copulax.copulas` | 0.251 | 0.3236 | 0.03456 | 5 | 428.7 |  |
+| `fit_copula/student_t_copula/fc_mle/d2` | `copulax.copulas` | 0.2535 | 2.321 | 0.9321 | 5 | 1,129.8 |  |
+| `fit/student_t_copula/d2` | `copulax.copulas` | 0.2506 | 5.408 | 3.681 | 5 | 2,496.4 |  |
+| `fit/mvt_gh/em/d5` | `copulax.multivariate` | 0.2399 | 3.039 | 2.682 | 5 | 733.8 |  |
+| `fit/mvt_gh/ldmle/d5` | `copulax.multivariate` | 0.2435 | 3.168 | 2.451 | 5 | 1,314.1 |  |
+| `fit/mvt_normal/mle/d5` | `copulax.multivariate` | 0.2384 | 0.1819 | 0.000433 | 5 | 312.9 |  |
+| `fit/mvt_skewed_t/em/d5` | `copulax.multivariate` | 0.238 | 3.117 | 2.62 | 5 | 662.6 |  |
+| `fit/mvt_skewed_t/ldmle/d5` | `copulax.multivariate` | 0.2454 | 1.674 | 0.8922 | 5 | 828.3 |  |
+| `fit/mvt_student_t/ldmle/d5` | `copulax.multivariate` | 0.2404 | 0.6596 | 0.2166 | 5 | 581.3 |  |
+| `fit_copula/clayton_copula/kendall/d5` | `copulax.copulas` | 0.2511 | 0.3635 | 0.01144 | 5 | 433.4 |  |
+| `fit_copula/frank_copula/kendall/d5` | `copulax.copulas` | 0.2537 | 0.675 | 0.04987 | 5 | 551.5 |  |
+| `fit_copula/gaussian_copula/fc_mle/d5` | `copulax.copulas` | 0.2519 | 0.364 | 0.01182 | 5 | 467.4 |  |
+| `fit/gaussian_copula/d5` | `copulax.copulas` | 0.2511 | 3.552 | 2.779 | 5 | 1,846.5 |  |
+| `fit_copula/gumbel_copula/kendall/d5` | `copulax.copulas` | 0.252 | 0.344 | 0.01137 | 5 | 434.5 |  |
+| `fit_copula/independence_copula/kendall/d5` | `copulax.copulas` | 0.2488 | 2e-05 | 1.1e-05 | 5 | 260.9 |  |
+| `fit_copula/joe_copula/kendall/d5` | `copulax.copulas` | 0.2545 | 0.3779 | 0.04389 | 5 | 472.3 |  |
+| `fit_copula/student_t_copula/fc_mle/d5` | `copulax.copulas` | 0.2544 | 2.444 | 0.9897 | 5 | 1,163.2 |  |
+| `fit/student_t_copula/d5` | `copulax.copulas` | 0.2526 | 5.551 | 3.806 | 5 | 2,459.4 |  |
+| `fit/mvt_gh/em/d10` | `copulax.multivariate` | 0.2429 | 3.065 | 2.724 | 5 | 734.2 |  |
+| `fit/mvt_gh/ldmle/d10` | `copulax.multivariate` | 0.2432 | 3.254 | 2.502 | 5 | 1,309.9 |  |
+| `fit/mvt_normal/mle/d10` | `copulax.multivariate` | 0.2442 | 0.2017 | 0.000412 | 5 | 324.4 |  |
+| `fit/mvt_skewed_t/em/d10` | `copulax.multivariate` | 0.2397 | 3.146 | 2.637 | 5 | 662.2 |  |
+| `fit/mvt_skewed_t/ldmle/d10` | `copulax.multivariate` | 0.2418 | 1.764 | 0.9017 | 5 | 832.6 |  |
+| `fit/mvt_student_t/ldmle/d10` | `copulax.multivariate` | 0.2419 | 0.6892 | 0.2314 | 5 | 580.5 |  |
+| `fit_copula/clayton_copula/kendall/d10` | `copulax.copulas` | 0.2546 | 0.9674 | 0.6538 | 5 | 418.4 |  |
+| `fit_copula/frank_copula/kendall/d10` | `copulax.copulas` | 0.251 | 1.303 | 0.6906 | 5 | 535.9 |  |
+| `fit_copula/gaussian_copula/fc_mle/d10` | `copulax.copulas` | 0.2491 | 1.033 | 0.6411 | 5 | 439.4 |  |
+| `fit/gaussian_copula/d10` | `copulax.copulas` | 0.2482 | 4.997 | 3.555 | 5 | 1,944.3 |  |
+| `fit_copula/gumbel_copula/kendall/d10` | `copulax.copulas` | 0.2484 | 0.9473 | 0.6343 | 5 | 398.4 |  |
+| `fit_copula/independence_copula/kendall/d10` | `copulax.copulas` | 0.2513 | 1.9e-05 | 1e-05 | 5 | 273.7 |  |
+| `fit_copula/joe_copula/kendall/d10` | `copulax.copulas` | 0.2477 | 0.9664 | 0.6624 | 5 | 445.6 |  |
+| `fit_copula/student_t_copula/fc_mle/d10` | `copulax.copulas` | 0.2465 | 3.127 | 1.67 | 5 | 1,133.1 |  |
+| `fit/student_t_copula/d10` | `copulax.copulas` | 0.2507 | 6.402 | 4.63 | 5 | 2,426.3 |  |
+| `fit/GARCH(1,1)` | `copulax.timeseries` | 0.3497 | 5.562 | 0.3023 | 5 | 1,333.1 |  |
+| `fit/EGARCH(1,1)` | `copulax.timeseries` | 0.3465 | 6.009 | 0.4127 | 5 | 1,401.2 |  |
+| `fit/ARMA(1,1)-GARCH(1,1)` | `copulax.timeseries` | 0.3471 | 10.49 | 1.34 | 5 | 2,512.7 |  |
+| `corr/kendall/d5/n1_000` | `copulax.multivariate` | 0.2386 | 0.3036 | 0.003966 | 5 | 337.7 |  |
+| `corr/kendall/d5/n2_500` | `copulax.multivariate` | 0.2326 | 0.3067 | 0.01728 | 5 | 374.5 |  |
+| `corr/kendall/d5/n5_000` | `copulax.multivariate` | 0.2331 | 0.3402 | 0.06453 | 5 | 528.6 |  |
+| `copula_rvs/frank_copula/d2/n10_000` | `copulax.copulas` | 0.2454 | 0.4907 | 0.01628 | 5 | 408.6 |  |
+| `copula_rvs/frank_copula/d2/n100_000` | `copulax.copulas` | 0.2456 | 0.5396 | 0.16 | 5 | 1,277.0 |  |
+| `copula_rvs/frank_copula/d2/n300_000` | `copulax.copulas` | 0.2509 | 0.7843 | 0.478 | 5 | 3,191.2 |  |
 
 ## Peak memory after every call
 
-- `fitter-repeat/no-gof`: 794.8, 935.2, 1,052.9, 1,171.8, 1,293.4, 1,414.5, 1,530.4, 1,651.3, 1,778.3, 1,907.8 MB; a rise of 123.7 MB per call from the second call on.
-- `fitter-repeat/gof-ks`: 962.0, 1,137.2, 1,300.4, 1,459.8, 1,621.9, 1,769.3, 1,930.5, 2,091.2, 2,249.1, 2,409.8 MB; a rise of 160.9 MB per call from the second call on.
+- `fitter-repeat/no-gof`: 795.3, 949.0, 1,063.3, 1,178.1, 1,299.1, 1,417.2, 1,539.8, 1,660.6, 1,774.8, 1,907.7 MB; a rise of 123.6 MB per call from the second call on.
+- `fitter-repeat/gof-ks`: 951.2, 1,140.4, 1,300.4, 1,458.8, 1,616.8, 1,771.5, 1,931.8, 2,090.6, 2,248.0, 2,410.5 MB; a rise of 162.1 MB per call from the second call on.
 
 ## Not run
 
-- `fit_copula/gh_copula/ecme/d2`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/gh_copula/ecme_double_gamma/d2`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/gh_copula/ecme_outer_gamma/d2`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/gh_copula/fc_mle/d2`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/gh_copula/mle/d2`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit/gh_copula/d2`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/skewed_t_copula/ecme/d2`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/skewed_t_copula/ecme_double_gamma/d2`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/skewed_t_copula/ecme_outer_gamma/d2`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/skewed_t_copula/fc_mle/d2`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/skewed_t_copula/mle/d2`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit/skewed_t_copula/d2`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
+- `fit_copula/gh_copula/ecme/d2`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/gh_copula/ecme_double_gamma/d2`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/gh_copula/ecme_outer_gamma/d2`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/gh_copula/fc_mle/d2`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/gh_copula/mle/d2`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit/gh_copula/d2`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/skewed_t_copula/ecme/d2`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/skewed_t_copula/ecme_double_gamma/d2`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/skewed_t_copula/ecme_outer_gamma/d2`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/skewed_t_copula/fc_mle/d2`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/skewed_t_copula/mle/d2`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit/skewed_t_copula/d2`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
 - `fit_copula/amh_copula/kendall/d5`: the copula refuses d = 5: example_params raises ValueError: AMH copula only supports dimension d=2. Got dim=5.
-- `fit_copula/gh_copula/ecme/d5`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/gh_copula/ecme_double_gamma/d5`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/gh_copula/ecme_outer_gamma/d5`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/gh_copula/fc_mle/d5`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/gh_copula/mle/d5`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit/gh_copula/d5`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/skewed_t_copula/ecme/d5`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/skewed_t_copula/ecme_double_gamma/d5`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/skewed_t_copula/ecme_outer_gamma/d5`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/skewed_t_copula/fc_mle/d5`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/skewed_t_copula/mle/d5`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit/skewed_t_copula/d5`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
+- `fit_copula/gh_copula/ecme/d5`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/gh_copula/ecme_double_gamma/d5`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/gh_copula/ecme_outer_gamma/d5`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/gh_copula/fc_mle/d5`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/gh_copula/mle/d5`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit/gh_copula/d5`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/skewed_t_copula/ecme/d5`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/skewed_t_copula/ecme_double_gamma/d5`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/skewed_t_copula/ecme_outer_gamma/d5`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/skewed_t_copula/fc_mle/d5`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/skewed_t_copula/mle/d5`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit/skewed_t_copula/d5`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
 - `fit_copula/amh_copula/kendall/d10`: the copula refuses d = 10: example_params raises ValueError: AMH copula only supports dimension d=2. Got dim=10.
-- `fit_copula/gh_copula/ecme/d10`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/gh_copula/ecme_double_gamma/d10`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/gh_copula/ecme_outer_gamma/d10`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/gh_copula/fc_mle/d10`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/gh_copula/mle/d10`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit/gh_copula/d10`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/skewed_t_copula/ecme/d10`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/skewed_t_copula/ecme_double_gamma/d10`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/skewed_t_copula/ecme_outer_gamma/d10`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/skewed_t_copula/fc_mle/d10`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit_copula/skewed_t_copula/mle/d10`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `fit/skewed_t_copula/d10`: every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them
-- `ppf-brent/gh/n10_000`: the peaks 1,663.6 MB at 100 and 3,215.2 MB at 1,000, extrapolated in proportion to the size, give 18,731.2 MB at 10,000, not under the limit of 8,192 MB
-- `ppf-brent/nig/n10_000`: the peaks 1,173.4 MB at 100 and 3,467.8 MB at 1,000, extrapolated in proportion to the size, give 26,411.8 MB at 10,000, not under the limit of 8,192 MB
-- `ppf-brent/skewed_t/n10_000`: the peaks 1,090.9 MB at 100 and 2,658.1 MB at 1,000, extrapolated in proportion to the size, give 18,330.1 MB at 10,000, not under the limit of 8,192 MB
+- `fit_copula/gh_copula/ecme/d10`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/gh_copula/ecme_double_gamma/d10`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/gh_copula/ecme_outer_gamma/d10`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/gh_copula/fc_mle/d10`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/gh_copula/mle/d10`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit/gh_copula/d10`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/skewed_t_copula/ecme/d10`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/skewed_t_copula/ecme_double_gamma/d10`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/skewed_t_copula/ecme_outer_gamma/d10`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/skewed_t_copula/fc_mle/d10`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit_copula/skewed_t_copula/mle/d10`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `fit/skewed_t_copula/d10`: every fit of this copula takes minutes to hours; the status audit of December 2026 timed them
+- `ppf-brent/gh/n10_000`: the peaks 1,658.5 MB at 100 and 3,214.7 MB at 1,000, extrapolated in proportion to the size, give 18,776.7 MB at 10,000; times the margin of 1.5, 28,165.0 MB, not under the limit of 8,192 MB
+- `ppf-brent/nig/n10_000`: the peaks 1,168.9 MB at 100 and 3,466.4 MB at 1,000, extrapolated in proportion to the size, give 26,441.4 MB at 10,000; times the margin of 1.5, 39,662.1 MB, not under the limit of 8,192 MB
+- `ppf-brent/skewed_t/n10_000`: the peaks 1,092.4 MB at 100 and 2,658.2 MB at 1,000, extrapolated in proportion to the size, give 18,316.2 MB at 10,000; times the margin of 1.5, 27,474.3 MB, not under the limit of 8,192 MB
+- `copula_rvs/frank_copula/d2/n1_000_000`: the peaks 1,277.0 MB at 100,000 and 3,191.2 MB at 300,000, extrapolated in proportion to the size, give 9,890.9 MB at 1,000,000; times the margin of 1.5, 14,836.3 MB, not under the limit of 12,288 MB

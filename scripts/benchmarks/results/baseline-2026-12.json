@@ -8,6 +8,9 @@
     "jax": "0.10.2",
     "jaxlib": "0.10.2",
     "numpy": "2.4.4",
+    "copulax": "3.0.0",
+    "commit": "e35bd5dfd194d8b3949a20900f1aa6c2bdd8f51e",
+    "tracked_changes": 0,
     "power_start": {
       "source": "AC Power",
       "setting": "powermode",
@@ -21,25 +24,25 @@
   },
   "load_average": {
     "start": [
-      3.66,
-      2.8,
-      2.6
+      2.22,
+      2.52,
+      2.97
     ],
     "end": [
-      3.65,
-      5.43,
-      4.76
+      5.41,
+      6.12,
+      5.27
     ]
   },
-  "total_s": 942.4,
+  "total_s": 939.0,
   "cases": [
     {
       "id": "logpdf/asym_gen_normal",
       "import_module": "copulax.univariate",
-      "import_s": 0.240247,
-      "first_call_s": 0.346816,
-      "run_s": 0.001053,
-      "peak_rss_mb": 292.7,
+      "import_s": 0.238762,
+      "first_call_s": 0.371421,
+      "run_s": 0.00092,
+      "peak_rss_mb": 293.3,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -52,20 +55,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.001366,
-        0.001053,
-        0.000934,
-        0.001122,
-        0.000917
+        0.00122,
+        0.00092,
+        0.000951,
+        0.000893,
+        0.00089
       ]
     },
     {
       "id": "cdf/asym_gen_normal",
       "import_module": "copulax.univariate",
-      "import_s": 0.237257,
-      "first_call_s": 0.442417,
-      "run_s": 0.001199,
-      "peak_rss_mb": 295.3,
+      "import_s": 0.239538,
+      "first_call_s": 0.374668,
+      "run_s": 0.000977,
+      "peak_rss_mb": 295.1,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -78,20 +81,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.001508,
-        0.001416,
-        0.001093,
-        0.001199,
-        0.000991
+        0.001326,
+        0.001006,
+        0.000977,
+        0.000937,
+        0.000941
       ]
     },
     {
       "id": "ppf/asym_gen_normal",
       "import_module": "copulax.univariate",
-      "import_s": 0.24631,
-      "first_call_s": 0.916078,
-      "run_s": 0.002971,
-      "peak_rss_mb": 427.8,
+      "import_s": 0.235758,
+      "first_call_s": 0.901321,
+      "run_s": 0.002965,
+      "peak_rss_mb": 432.0,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -104,20 +107,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.004164,
-        0.003108,
-        0.002971,
-        0.00272,
-        0.002899
+        0.003661,
+        0.003021,
+        0.002965,
+        0.002792,
+        0.002913
       ]
     },
     {
       "id": "ppf-brent/asym_gen_normal/n100",
       "import_module": "copulax.univariate",
-      "import_s": 0.242754,
-      "first_call_s": 1.180857,
-      "run_s": 0.099556,
-      "peak_rss_mb": 507.4,
+      "import_s": 0.239193,
+      "first_call_s": 1.14207,
+      "run_s": 0.099358,
+      "peak_rss_mb": 502.1,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -130,20 +133,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.098828,
-        0.099556,
-        0.097618,
-        0.101035,
-        0.100786
+        0.100447,
+        0.097927,
+        0.099358,
+        0.101447,
+        0.099131
       ]
     },
     {
       "id": "ppf-brent/asym_gen_normal/n1_000",
       "import_module": "copulax.univariate",
-      "import_s": 0.240963,
-      "first_call_s": 1.129803,
-      "run_s": 0.080007,
-      "peak_rss_mb": 506.3,
+      "import_s": 0.237937,
+      "first_call_s": 1.064736,
+      "run_s": 0.080231,
+      "peak_rss_mb": 506.1,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -156,20 +159,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.083378,
-        0.079939,
-        0.080547,
-        0.080007,
-        0.079306
+        0.080855,
+        0.082294,
+        0.079796,
+        0.080231,
+        0.079445
       ]
     },
     {
       "id": "ppf-brent/asym_gen_normal/n10_000",
       "import_module": "copulax.univariate",
-      "import_s": 0.239635,
-      "first_call_s": 1.112881,
-      "run_s": 0.089789,
-      "peak_rss_mb": 505.6,
+      "import_s": 0.236228,
+      "first_call_s": 1.074436,
+      "run_s": 0.087352,
+      "peak_rss_mb": 504.6,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -182,20 +185,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.090639,
-        0.091273,
-        0.086586,
-        0.089789,
-        0.089155
+        0.08621,
+        0.088076,
+        0.091055,
+        0.087049,
+        0.087352
       ]
     },
     {
       "id": "cdf-grad/asym_gen_normal",
       "import_module": "copulax.univariate",
-      "import_s": 0.253239,
-      "first_call_s": 0.059263,
-      "run_s": 3.6e-05,
-      "peak_rss_mb": 270.6,
+      "import_s": 0.237731,
+      "first_call_s": 0.054262,
+      "run_s": 4e-05,
+      "peak_rss_mb": 270.1,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -208,20 +211,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        5.1e-05,
+        5.3e-05,
         4.6e-05,
-        3.6e-05,
-        3.4e-05,
-        3.4e-05
+        4e-05,
+        3.3e-05,
+        3.5e-05
       ]
     },
     {
       "id": "logpdf/exponential",
       "import_module": "copulax.univariate",
-      "import_s": 0.242789,
-      "first_call_s": 0.100528,
-      "run_s": 0.000302,
-      "peak_rss_mb": 243.1,
+      "import_s": 0.242169,
+      "first_call_s": 0.093136,
+      "run_s": 0.000314,
+      "peak_rss_mb": 243.9,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -234,20 +237,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.000523,
-        0.000302,
-        0.000277,
-        0.000285,
-        0.000412
+        0.000486,
+        0.000319,
+        0.000299,
+        0.000314,
+        0.0003
       ]
     },
     {
       "id": "cdf/exponential",
       "import_module": "copulax.univariate",
-      "import_s": 0.237408,
-      "first_call_s": 0.147886,
-      "run_s": 0.000331,
-      "peak_rss_mb": 251.5,
+      "import_s": 0.236954,
+      "first_call_s": 0.135012,
+      "run_s": 0.000332,
+      "peak_rss_mb": 252.0,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -260,20 +263,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.000526,
-        0.000351,
-        0.000331,
-        0.000328,
-        0.000319
+        0.000518,
+        0.000347,
+        0.000332,
+        0.000323,
+        0.000317
       ]
     },
     {
       "id": "ppf/exponential",
       "import_module": "copulax.univariate",
-      "import_s": 0.242471,
-      "first_call_s": 0.03749,
-      "run_s": 0.000184,
-      "peak_rss_mb": 232.2,
+      "import_s": 0.237967,
+      "first_call_s": 0.03683,
+      "run_s": 0.000183,
+      "peak_rss_mb": 232.5,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -286,19 +289,19 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.000231,
-        0.000154,
+        0.0002,
+        0.00015,
+        0.000188,
         0.000183,
-        0.000184,
-        0.000184
+        0.000154
       ]
     },
     {
       "id": "ppf-brent/exponential/n100",
       "import_module": "copulax.univariate",
-      "import_s": 0.242879,
-      "first_call_s": 0.705115,
-      "run_s": 0.120552,
+      "import_s": 0.238136,
+      "first_call_s": 0.701841,
+      "run_s": 0.118352,
       "peak_rss_mb": 402.2,
       "fingerprint": {
         "system": "Darwin",
@@ -312,20 +315,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.120552,
-        0.119947,
-        0.120097,
-        0.121421,
-        0.120723
+        0.123467,
+        0.117951,
+        0.118352,
+        0.118733,
+        0.118117
       ]
     },
     {
       "id": "ppf-brent/exponential/n1_000",
       "import_module": "copulax.univariate",
-      "import_s": 0.241577,
-      "first_call_s": 0.597356,
-      "run_s": 0.051217,
-      "peak_rss_mb": 406.0,
+      "import_s": 0.237176,
+      "first_call_s": 0.600789,
+      "run_s": 0.049973,
+      "peak_rss_mb": 399.1,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -338,20 +341,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.053878,
-        0.049753,
-        0.051217,
-        0.049466,
-        0.051632
+        0.054862,
+        0.049926,
+        0.051349,
+        0.049973,
+        0.049427
       ]
     },
     {
       "id": "ppf-brent/exponential/n10_000",
       "import_module": "copulax.univariate",
-      "import_s": 0.238707,
-      "first_call_s": 0.612562,
-      "run_s": 0.055403,
-      "peak_rss_mb": 401.0,
+      "import_s": 0.24275,
+      "first_call_s": 0.597721,
+      "run_s": 0.054241,
+      "peak_rss_mb": 401.2,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -364,20 +367,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.058559,
-        0.055403,
-        0.054289,
-        0.054112,
-        0.055547
+        0.056843,
+        0.054241,
+        0.053546,
+        0.055988,
+        0.054237
       ]
     },
     {
       "id": "cdf-grad/exponential",
       "import_module": "copulax.univariate",
-      "import_s": 0.238147,
-      "first_call_s": 0.023101,
-      "run_s": 2e-05,
-      "peak_rss_mb": 233.9,
+      "import_s": 0.236511,
+      "first_call_s": 0.023933,
+      "run_s": 1.9e-05,
+      "peak_rss_mb": 233.8,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -390,20 +393,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        2.3e-05,
-        2.3e-05,
+        2.6e-05,
+        1.8e-05,
         1.9e-05,
-        1.9e-05,
-        2e-05
+        2e-05,
+        1.9e-05
       ]
     },
     {
       "id": "logpdf/gamma",
       "import_module": "copulax.univariate",
-      "import_s": 0.248125,
-      "first_call_s": 0.153503,
-      "run_s": 0.000353,
-      "peak_rss_mb": 255.0,
+      "import_s": 0.236903,
+      "first_call_s": 0.163175,
+      "run_s": 0.00035,
+      "peak_rss_mb": 255.5,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -416,20 +419,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.000582,
-        0.000382,
-        0.000353,
-        0.000338,
-        0.000347
+        0.000583,
+        0.000365,
+        0.00035,
+        0.000334,
+        0.000344
       ]
     },
     {
       "id": "cdf/gamma",
       "import_module": "copulax.univariate",
-      "import_s": 0.237354,
-      "first_call_s": 0.16885,
-      "run_s": 0.000825,
-      "peak_rss_mb": 299.5,
+      "import_s": 0.240159,
+      "first_call_s": 0.16747,
+      "run_s": 0.000847,
+      "peak_rss_mb": 302.6,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -442,20 +445,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.001005,
-        0.000814,
-        0.000825,
-        0.000778,
-        0.000825
+        0.00104,
+        0.000863,
+        0.000783,
+        0.000823,
+        0.000847
       ]
     },
     {
       "id": "ppf/gamma",
       "import_module": "copulax.univariate",
-      "import_s": 0.243127,
-      "first_call_s": 0.645751,
-      "run_s": 0.010422,
-      "peak_rss_mb": 379.4,
+      "import_s": 0.238289,
+      "first_call_s": 0.628296,
+      "run_s": 0.010343,
+      "peak_rss_mb": 375.6,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -468,20 +471,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.010701,
-        0.010659,
-        0.010383,
-        0.010422,
-        0.010297
+        0.010622,
+        0.010343,
+        0.010369,
+        0.010318,
+        0.010209
       ]
     },
     {
       "id": "ppf-brent/gamma/n100",
       "import_module": "copulax.univariate",
-      "import_s": 0.24174,
-      "first_call_s": 0.745786,
-      "run_s": 0.090158,
-      "peak_rss_mb": 453.5,
+      "import_s": 0.247847,
+      "first_call_s": 0.780255,
+      "run_s": 0.089524,
+      "peak_rss_mb": 452.9,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -494,20 +497,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.090637,
-        0.088745,
-        0.088748,
-        0.092903,
-        0.090158
+        0.090707,
+        0.088997,
+        0.088865,
+        0.089524,
+        0.090605
       ]
     },
     {
       "id": "ppf-brent/gamma/n1_000",
       "import_module": "copulax.univariate",
-      "import_s": 0.241622,
-      "first_call_s": 0.711191,
-      "run_s": 0.090736,
-      "peak_rss_mb": 451.7,
+      "import_s": 0.236393,
+      "first_call_s": 0.734561,
+      "run_s": 0.090167,
+      "peak_rss_mb": 454.0,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -520,20 +523,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.090326,
-        0.090736,
-        0.090275,
-        0.094474,
-        0.091333
+        0.094539,
+        0.092225,
+        0.08854,
+        0.090167,
+        0.088718
       ]
     },
     {
       "id": "ppf-brent/gamma/n10_000",
       "import_module": "copulax.univariate",
-      "import_s": 0.24093,
-      "first_call_s": 0.727243,
-      "run_s": 0.114039,
-      "peak_rss_mb": 460.5,
+      "import_s": 0.239096,
+      "first_call_s": 0.72145,
+      "run_s": 0.10983,
+      "peak_rss_mb": 456.9,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -546,20 +549,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.111541,
-        0.114039,
-        0.113509,
-        0.115105,
-        0.120505
+        0.109446,
+        0.113365,
+        0.108131,
+        0.10983,
+        0.116131
       ]
     },
     {
       "id": "cdf-grad/gamma",
       "import_module": "copulax.univariate",
-      "import_s": 0.236834,
-      "first_call_s": 0.095389,
-      "run_s": 0.000567,
-      "peak_rss_mb": 328.6,
+      "import_s": 0.245003,
+      "first_call_s": 0.095549,
+      "run_s": 0.000544,
+      "peak_rss_mb": 327.0,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -572,20 +575,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.000598,
-        0.000563,
-        0.000589,
-        0.000567,
-        0.000563
+        0.000579,
+        0.000552,
+        0.000544,
+        0.000529,
+        0.000544
       ]
     },
     {
       "id": "logpdf/gen_normal",
       "import_module": "copulax.univariate",
-      "import_s": 0.241871,
-      "first_call_s": 0.160318,
-      "run_s": 0.000368,
-      "peak_rss_mb": 257.2,
+      "import_s": 0.239285,
+      "first_call_s": 0.163512,
+      "run_s": 0.000367,
+      "peak_rss_mb": 257.9,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -598,20 +601,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.00064,
-        0.000404,
-        0.000368,
-        0.000357,
-        0.000366
+        0.000686,
+        0.000408,
+        0.000367,
+        0.000354,
+        0.000349
       ]
     },
     {
       "id": "cdf/gen_normal",
       "import_module": "copulax.univariate",
-      "import_s": 0.236956,
-      "first_call_s": 0.248364,
-      "run_s": 0.006962,
-      "peak_rss_mb": 311.3,
+      "import_s": 0.239739,
+      "first_call_s": 0.252619,
+      "run_s": 0.006775,
+      "peak_rss_mb": 309.3,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -624,20 +627,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.007039,
-        0.006822,
-        0.006883,
-        0.006962,
-        0.007033
+        0.007006,
+        0.006865,
+        0.006775,
+        0.006696,
+        0.006708
       ]
     },
     {
       "id": "ppf/gen_normal",
       "import_module": "copulax.univariate",
-      "import_s": 0.241593,
-      "first_call_s": 0.715811,
-      "run_s": 0.086742,
-      "peak_rss_mb": 380.1,
+      "import_s": 0.241173,
+      "first_call_s": 0.735496,
+      "run_s": 0.084321,
+      "peak_rss_mb": 385.2,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -650,20 +653,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.086534,
-        0.086742,
-        0.086604,
-        0.08783,
-        0.087684
+        0.084295,
+        0.084321,
+        0.083777,
+        0.087,
+        0.085094
       ]
     },
     {
       "id": "ppf-brent/gen_normal/n100",
       "import_module": "copulax.univariate",
-      "import_s": 0.241852,
-      "first_call_s": 0.912602,
-      "run_s": 0.101285,
-      "peak_rss_mb": 480.7,
+      "import_s": 0.238721,
+      "first_call_s": 0.882735,
+      "run_s": 0.099543,
+      "peak_rss_mb": 475.2,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -676,20 +679,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.106918,
-        0.102953,
-        0.098566,
-        0.097291,
-        0.101285
+        0.09853,
+        0.105543,
+        0.098023,
+        0.099543,
+        0.099911
       ]
     },
     {
       "id": "ppf-brent/gen_normal/n1_000",
       "import_module": "copulax.univariate",
-      "import_s": 0.238229,
-      "first_call_s": 0.85137,
-      "run_s": 0.106666,
-      "peak_rss_mb": 479.6,
+      "import_s": 0.235781,
+      "first_call_s": 0.841128,
+      "run_s": 0.104262,
+      "peak_rss_mb": 473.0,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -702,20 +705,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.106666,
-        0.104472,
-        0.106691,
-        0.108351,
-        0.105775
+        0.10509,
+        0.103164,
+        0.104262,
+        0.102945,
+        0.107038
       ]
     },
     {
       "id": "ppf-brent/gen_normal/n10_000",
       "import_module": "copulax.univariate",
-      "import_s": 0.239792,
-      "first_call_s": 0.884186,
-      "run_s": 0.256427,
-      "peak_rss_mb": 481.5,
+      "import_s": 0.236523,
+      "first_call_s": 0.866266,
+      "run_s": 0.25136,
+      "peak_rss_mb": 479.1,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -728,20 +731,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.25774,
-        0.254859,
-        0.255662,
-        0.258398,
-        0.256427
+        0.257427,
+        0.251417,
+        0.249034,
+        0.250309,
+        0.25136
       ]
     },
     {
       "id": "cdf-grad/gen_normal",
       "import_module": "copulax.univariate",
-      "import_s": 0.263599,
-      "first_call_s": 0.112579,
-      "run_s": 0.0007,
-      "peak_rss_mb": 330.4,
+      "import_s": 0.248792,
+      "first_call_s": 0.111066,
+      "run_s": 0.000682,
+      "peak_rss_mb": 331.6,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -754,20 +757,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.0007,
-        0.000715,
-        0.000685,
-        0.000676,
-        0.000738
+        0.000686,
+        0.000689,
+        0.000682,
+        0.000674,
+        0.000677
       ]
     },
     {
       "id": "logpdf/gh",
       "import_module": "copulax.univariate",
-      "import_s": 0.239651,
-      "first_call_s": 0.675886,
-      "run_s": 0.194429,
-      "peak_rss_mb": 473.5,
+      "import_s": 0.238079,
+      "first_call_s": 0.668334,
+      "run_s": 0.192097,
+      "peak_rss_mb": 469.4,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -780,20 +783,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.192829,
-        0.193877,
-        0.194824,
-        0.194429,
-        0.195375
+        0.190464,
+        0.194288,
+        0.195571,
+        0.192097,
+        0.192012
       ]
     },
     {
       "id": "cdf/gh",
       "import_module": "copulax.univariate",
-      "import_s": 0.242599,
-      "first_call_s": 1.996542,
-      "run_s": 0.630959,
-      "peak_rss_mb": 1880.3,
+      "import_s": 0.236722,
+      "first_call_s": 1.922194,
+      "run_s": 0.593437,
+      "peak_rss_mb": 1883.4,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -806,19 +809,19 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.630959,
-        0.653327,
-        0.626773,
-        0.632272,
-        0.625317
+        0.58494,
+        0.620437,
+        0.601405,
+        0.592553,
+        0.593437
       ]
     },
     {
       "id": "ppf/gh",
       "import_module": "copulax.univariate",
-      "import_s": 0.239879,
-      "first_call_s": 2.039,
-      "run_s": 0.552125,
+      "import_s": 0.239338,
+      "first_call_s": 2.089351,
+      "run_s": 0.587928,
       "peak_rss_mb": 678.5,
       "fingerprint": {
         "system": "Darwin",
@@ -832,20 +835,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.551591,
-        0.57525,
-        0.548901,
-        0.552251,
-        0.552125
+        0.582738,
+        0.60205,
+        0.588772,
+        0.57663,
+        0.587928
       ]
     },
     {
       "id": "ppf-brent/gh/n100",
       "import_module": "copulax.univariate",
-      "import_s": 0.244961,
-      "first_call_s": 6.049639,
-      "run_s": 3.69561,
-      "peak_rss_mb": 1663.6,
+      "import_s": 0.240057,
+      "first_call_s": 6.211077,
+      "run_s": 3.814141,
+      "peak_rss_mb": 1658.5,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -858,20 +861,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        3.585299,
-        3.69561,
-        3.675942,
-        3.71402,
-        3.742824
+        3.727115,
+        3.798058,
+        3.814141,
+        3.848617,
+        3.877714
       ]
     },
     {
       "id": "ppf-brent/gh/n1_000",
       "import_module": "copulax.univariate",
-      "import_s": 0.246342,
-      "first_call_s": 7.653899,
-      "run_s": 5.260362,
-      "peak_rss_mb": 3215.2,
+      "import_s": 0.241206,
+      "first_call_s": 7.448255,
+      "run_s": 5.123479,
+      "peak_rss_mb": 3214.7,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -884,20 +887,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        5.274229,
-        5.242696,
-        5.197258,
-        5.260362,
-        5.263377
+        5.107945,
+        5.123479,
+        5.115379,
+        5.342859,
+        5.241756
       ]
     },
     {
       "id": "cdf-grad/gh",
       "import_module": "copulax.univariate",
-      "import_s": 0.250415,
-      "first_call_s": 2.874231,
-      "run_s": 0.696175,
-      "peak_rss_mb": 984.4,
+      "import_s": 0.248769,
+      "first_call_s": 2.80825,
+      "run_s": 0.697044,
+      "peak_rss_mb": 977.5,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -910,1631 +913,19 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.690981,
-        0.696175,
-        0.694403,
-        0.701264,
-        0.70037
+        0.691307,
+        0.690538,
+        0.697044,
+        0.699986,
+        0.699722
       ]
     },
     {
       "id": "logpdf/gig",
       "import_module": "copulax.univariate",
-      "import_s": 0.252425,
-      "first_call_s": 0.443949,
-      "run_s": 0.107474,
-      "peak_rss_mb": 375.4,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.108733,
-        0.107334,
-        0.107474,
-        0.106947,
-        0.109063
-      ]
-    },
-    {
-      "id": "cdf/gig",
-      "import_module": "copulax.univariate",
-      "import_s": 0.25009,
-      "first_call_s": 1.628907,
-      "run_s": 0.447954,
-      "peak_rss_mb": 616.0,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.447954,
-        0.465474,
-        0.469348,
-        0.444186,
-        0.444305
-      ]
-    },
-    {
-      "id": "ppf/gig",
-      "import_module": "copulax.univariate",
-      "import_s": 0.246517,
-      "first_call_s": 1.896644,
-      "run_s": 0.446956,
-      "peak_rss_mb": 630.0,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.44257,
-        0.445209,
-        0.471139,
-        0.4514,
-        0.446956
-      ]
-    },
-    {
-      "id": "ppf-brent/gig/n100",
-      "import_module": "copulax.univariate",
-      "import_s": 0.250726,
-      "first_call_s": 4.94592,
-      "run_s": 2.70765,
-      "peak_rss_mb": 1292.4,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        2.699702,
-        2.684731,
-        2.732386,
-        2.70765,
-        2.719139
-      ]
-    },
-    {
-      "id": "ppf-brent/gig/n1_000",
-      "import_module": "copulax.univariate",
-      "import_s": 0.250688,
-      "first_call_s": 4.845044,
-      "run_s": 2.757663,
-      "peak_rss_mb": 1356.3,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        2.757663,
-        2.729939,
-        2.771017,
-        2.751189,
-        2.761704
-      ]
-    },
-    {
-      "id": "ppf-brent/gig/n10_000",
-      "import_module": "copulax.univariate",
-      "import_s": 0.249924,
-      "first_call_s": 5.212376,
-      "run_s": 3.104433,
-      "peak_rss_mb": 1888.1,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        3.09235,
-        3.078898,
-        3.173127,
-        3.104433,
-        3.121778
-      ]
-    },
-    {
-      "id": "cdf-grad/gig",
-      "import_module": "copulax.univariate",
-      "import_s": 0.252631,
-      "first_call_s": 1.296774,
-      "run_s": 0.028753,
-      "peak_rss_mb": 607.1,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.029474,
-        0.028741,
-        0.028753,
-        0.028706,
-        0.028838
-      ]
-    },
-    {
-      "id": "logpdf/ig",
-      "import_module": "copulax.univariate",
-      "import_s": 0.245539,
-      "first_call_s": 0.167561,
-      "run_s": 0.000345,
-      "peak_rss_mb": 256.3,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.000573,
-        0.000371,
-        0.000345,
-        0.000338,
-        0.000344
-      ]
-    },
-    {
-      "id": "cdf/ig",
-      "import_module": "copulax.univariate",
-      "import_s": 0.245494,
-      "first_call_s": 0.181104,
-      "run_s": 0.00064,
-      "peak_rss_mb": 300.8,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.000805,
-        0.000615,
-        0.000659,
-        0.00064,
-        0.000603
-      ]
-    },
-    {
-      "id": "ppf/ig",
-      "import_module": "copulax.univariate",
-      "import_s": 0.247619,
-      "first_call_s": 0.644024,
-      "run_s": 0.010379,
-      "peak_rss_mb": 382.9,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.010557,
-        0.010442,
-        0.010379,
-        0.010294,
-        0.010264
-      ]
-    },
-    {
-      "id": "ppf-brent/ig/n100",
-      "import_module": "copulax.univariate",
-      "import_s": 0.249032,
-      "first_call_s": 0.761199,
-      "run_s": 0.093199,
-      "peak_rss_mb": 457.6,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.093129,
-        0.091785,
-        0.095971,
-        0.093199,
-        0.093487
-      ]
-    },
-    {
-      "id": "ppf-brent/ig/n1_000",
-      "import_module": "copulax.univariate",
-      "import_s": 0.249125,
-      "first_call_s": 0.743025,
-      "run_s": 0.091129,
-      "peak_rss_mb": 453.1,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.091129,
-        0.096189,
-        0.091012,
-        0.091405,
-        0.090113
-      ]
-    },
-    {
-      "id": "ppf-brent/ig/n10_000",
-      "import_module": "copulax.univariate",
-      "import_s": 0.243605,
-      "first_call_s": 0.745117,
-      "run_s": 0.114711,
-      "peak_rss_mb": 460.7,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.118774,
-        0.111947,
-        0.11605,
-        0.11386,
-        0.114711
-      ]
-    },
-    {
-      "id": "cdf-grad/ig",
-      "import_module": "copulax.univariate",
-      "import_s": 0.248775,
-      "first_call_s": 0.099302,
-      "run_s": 0.000152,
-      "peak_rss_mb": 325.5,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.000178,
-        0.00015,
-        0.000147,
-        0.000157,
-        0.000152
-      ]
-    },
-    {
-      "id": "logpdf/lognormal",
-      "import_module": "copulax.univariate",
-      "import_s": 0.247865,
-      "first_call_s": 0.171895,
-      "run_s": 0.00066,
-      "peak_rss_mb": 257.5,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.000787,
-        0.000678,
-        0.00066,
-        0.000586,
-        0.000648
-      ]
-    },
-    {
-      "id": "cdf/lognormal",
-      "import_module": "copulax.univariate",
-      "import_s": 0.24746,
-      "first_call_s": 0.235149,
-      "run_s": 0.000751,
-      "peak_rss_mb": 267.6,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.000904,
-        0.000796,
-        0.000751,
-        0.000745,
-        0.00074
-      ]
-    },
-    {
-      "id": "ppf/lognormal",
-      "import_module": "copulax.univariate",
-      "import_s": 0.243881,
-      "first_call_s": 0.230018,
-      "run_s": 0.000504,
-      "peak_rss_mb": 259.6,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.000704,
-        0.000595,
-        0.000504,
-        0.000493,
-        0.000502
-      ]
-    },
-    {
-      "id": "ppf-brent/lognormal/n100",
-      "import_module": "copulax.univariate",
-      "import_s": 0.247694,
-      "first_call_s": 0.846499,
-      "run_s": 0.072603,
-      "peak_rss_mb": 444.9,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.072603,
-        0.071795,
-        0.071531,
-        0.075738,
-        0.072783
-      ]
-    },
-    {
-      "id": "ppf-brent/lognormal/n1_000",
-      "import_module": "copulax.univariate",
-      "import_s": 0.246759,
-      "first_call_s": 0.818258,
-      "run_s": 0.073264,
-      "peak_rss_mb": 443.9,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.074082,
-        0.073264,
-        0.072124,
-        0.072912,
-        0.074106
-      ]
-    },
-    {
-      "id": "ppf-brent/lognormal/n10_000",
-      "import_module": "copulax.univariate",
-      "import_s": 0.24816,
-      "first_call_s": 0.821241,
-      "run_s": 0.081499,
-      "peak_rss_mb": 446.4,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.080149,
-        0.082254,
-        0.081499,
-        0.079935,
-        0.082244
-      ]
-    },
-    {
-      "id": "cdf-grad/lognormal",
-      "import_module": "copulax.univariate",
-      "import_s": 0.244697,
-      "first_call_s": 0.035936,
-      "run_s": 2.6e-05,
-      "peak_rss_mb": 251.3,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        3.7e-05,
-        2.7e-05,
-        2.5e-05,
-        2.2e-05,
-        2.6e-05
-      ]
-    },
-    {
-      "id": "logpdf/nig",
-      "import_module": "copulax.univariate",
-      "import_s": 0.244326,
-      "first_call_s": 0.422039,
-      "run_s": 0.082095,
-      "peak_rss_mb": 413.9,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.081418,
-        0.082095,
-        0.082252,
-        0.07995,
-        0.083774
-      ]
-    },
-    {
-      "id": "cdf/nig",
-      "import_module": "copulax.univariate",
-      "import_s": 0.24633,
-      "first_call_s": 1.385845,
-      "run_s": 0.168392,
-      "peak_rss_mb": 1754.8,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.169637,
-        0.171544,
-        0.168392,
-        0.160823,
-        0.165754
-      ]
-    },
-    {
-      "id": "ppf/nig",
-      "import_module": "copulax.univariate",
-      "import_s": 0.263398,
-      "first_call_s": 1.579768,
-      "run_s": 0.122194,
-      "peak_rss_mb": 533.8,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.125056,
-        0.123776,
-        0.122194,
-        0.121814,
-        0.119736
-      ]
-    },
-    {
-      "id": "ppf-brent/nig/n100",
-      "import_module": "copulax.univariate",
-      "import_s": 0.26025,
-      "first_call_s": 3.669211,
-      "run_s": 1.137725,
-      "peak_rss_mb": 1173.4,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        1.120207,
-        1.139139,
-        1.137725,
-        1.148838,
-        1.116319
-      ]
-    },
-    {
-      "id": "ppf-brent/nig/n1_000",
-      "import_module": "copulax.univariate",
-      "import_s": 0.247306,
-      "first_call_s": 5.453926,
-      "run_s": 3.248763,
-      "peak_rss_mb": 3467.8,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        3.168542,
-        3.254014,
-        3.247512,
-        3.286425,
-        3.248763
-      ]
-    },
-    {
-      "id": "cdf-grad/nig",
-      "import_module": "copulax.univariate",
-      "import_s": 0.253296,
-      "first_call_s": 1.422958,
-      "run_s": 0.39705,
-      "peak_rss_mb": 668.9,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.39705,
-        0.394649,
-        0.393867,
-        0.408609,
-        0.406344
-      ]
-    },
-    {
-      "id": "logpdf/normal",
-      "import_module": "copulax.univariate",
-      "import_s": 0.250778,
-      "first_call_s": 0.155396,
-      "run_s": 0.000405,
-      "peak_rss_mb": 255.2,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.000634,
-        0.000424,
-        0.000405,
-        0.000349,
-        0.000394
-      ]
-    },
-    {
-      "id": "cdf/normal",
-      "import_module": "copulax.univariate",
-      "import_s": 0.247901,
-      "first_call_s": 0.235374,
-      "run_s": 0.000491,
-      "peak_rss_mb": 265.6,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.00076,
-        0.000517,
-        0.000491,
-        0.000474,
-        0.000464
-      ]
-    },
-    {
-      "id": "ppf/normal",
-      "import_module": "copulax.univariate",
-      "import_s": 0.249121,
-      "first_call_s": 0.225236,
-      "run_s": 0.000566,
-      "peak_rss_mb": 258.2,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.000703,
-        0.000571,
-        0.000566,
-        0.000551,
-        0.00048
-      ]
-    },
-    {
-      "id": "ppf-brent/normal/n100",
-      "import_module": "copulax.univariate",
-      "import_s": 0.248427,
-      "first_call_s": 0.831211,
-      "run_s": 0.064993,
-      "peak_rss_mb": 435.8,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.064764,
-        0.065886,
-        0.064993,
-        0.067382,
-        0.064162
-      ]
-    },
-    {
-      "id": "ppf-brent/normal/n1_000",
-      "import_module": "copulax.univariate",
-      "import_s": 0.248476,
-      "first_call_s": 0.792296,
-      "run_s": 0.065014,
-      "peak_rss_mb": 440.2,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.065441,
-        0.064441,
-        0.065014,
-        0.064372,
-        0.065334
-      ]
-    },
-    {
-      "id": "ppf-brent/normal/n10_000",
-      "import_module": "copulax.univariate",
-      "import_s": 0.249336,
-      "first_call_s": 0.808984,
-      "run_s": 0.072625,
-      "peak_rss_mb": 442.1,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.072625,
-        0.073375,
-        0.072086,
-        0.071699,
-        0.072929
-      ]
-    },
-    {
-      "id": "cdf-grad/normal",
-      "import_module": "copulax.univariate",
-      "import_s": 0.247373,
-      "first_call_s": 0.03272,
-      "run_s": 2.4e-05,
-      "peak_rss_mb": 246.1,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        3.1e-05,
-        2.5e-05,
-        2.4e-05,
-        1.8e-05,
-        2e-05
-      ]
-    },
-    {
-      "id": "logpdf/skewed_t",
-      "import_module": "copulax.univariate",
-      "import_s": 0.246899,
-      "first_call_s": 0.443074,
-      "run_s": 0.084502,
-      "peak_rss_mb": 417.3,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.085216,
-        0.085896,
-        0.084502,
-        0.082085,
-        0.083537
-      ]
-    },
-    {
-      "id": "cdf/skewed_t",
-      "import_module": "copulax.univariate",
-      "import_s": 0.252065,
-      "first_call_s": 1.471473,
-      "run_s": 0.163647,
-      "peak_rss_mb": 1766.5,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.162695,
-        0.163647,
-        0.161491,
-        0.165261,
-        0.169649
-      ]
-    },
-    {
-      "id": "ppf/skewed_t",
-      "import_module": "copulax.univariate",
-      "import_s": 0.252083,
-      "first_call_s": 1.53761,
-      "run_s": 0.116472,
-      "peak_rss_mb": 546.9,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.116904,
-        0.11606,
-        0.114915,
-        0.116472,
-        0.116753
-      ]
-    },
-    {
-      "id": "ppf-brent/skewed_t/n100",
-      "import_module": "copulax.univariate",
-      "import_s": 0.248128,
-      "first_call_s": 3.660577,
-      "run_s": 1.177129,
-      "peak_rss_mb": 1090.9,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        1.142583,
-        1.177129,
-        1.189911,
-        1.182595,
-        1.153419
-      ]
-    },
-    {
-      "id": "ppf-brent/skewed_t/n1_000",
-      "import_module": "copulax.univariate",
-      "import_s": 0.248697,
-      "first_call_s": 5.06144,
-      "run_s": 2.695033,
-      "peak_rss_mb": 2658.1,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        2.615882,
-        2.729034,
-        2.695033,
-        2.727148,
-        2.679698
-      ]
-    },
-    {
-      "id": "cdf-grad/skewed_t",
-      "import_module": "copulax.univariate",
-      "import_s": 0.252214,
-      "first_call_s": 2.23106,
-      "run_s": 0.706685,
-      "peak_rss_mb": 907.9,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.701918,
-        0.699483,
-        0.706685,
-        0.708261,
-        0.733624
-      ]
-    },
-    {
-      "id": "logpdf/student_t",
-      "import_module": "copulax.univariate",
-      "import_s": 0.250061,
-      "first_call_s": 0.225034,
-      "run_s": 0.000521,
-      "peak_rss_mb": 266.1,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.000821,
-        0.000547,
-        0.000521,
-        0.000518,
-        0.000498
-      ]
-    },
-    {
-      "id": "cdf/student_t",
-      "import_module": "copulax.univariate",
-      "import_s": 0.250041,
-      "first_call_s": 0.277778,
-      "run_s": 0.009131,
-      "peak_rss_mb": 298.6,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.009131,
-        0.009131,
-        0.009005,
-        0.009004,
-        0.00926
-      ]
-    },
-    {
-      "id": "ppf/student_t",
-      "import_module": "copulax.univariate",
-      "import_s": 0.248536,
-      "first_call_s": 0.819199,
-      "run_s": 0.002412,
-      "peak_rss_mb": 406.3,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.002959,
-        0.002495,
-        0.002412,
-        0.002187,
-        0.002195
-      ]
-    },
-    {
-      "id": "ppf-brent/student_t/n100",
-      "import_module": "copulax.univariate",
-      "import_s": 0.249722,
-      "first_call_s": 0.951605,
-      "run_s": 0.107047,
-      "peak_rss_mb": 483.6,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.111496,
-        0.108549,
-        0.105945,
-        0.104276,
-        0.107047
-      ]
-    },
-    {
-      "id": "ppf-brent/student_t/n1_000",
-      "import_module": "copulax.univariate",
-      "import_s": 0.249222,
-      "first_call_s": 0.967159,
-      "run_s": 0.122508,
-      "peak_rss_mb": 483.4,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.123876,
-        0.121751,
-        0.122508,
-        0.122876,
-        0.122168
-      ]
-    },
-    {
-      "id": "ppf-brent/student_t/n10_000",
-      "import_module": "copulax.univariate",
-      "import_s": 0.248328,
-      "first_call_s": 0.969326,
-      "run_s": 0.312298,
-      "peak_rss_mb": 484.9,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.312298,
-        0.31247,
-        0.307393,
-        0.312637,
-        0.307069
-      ]
-    },
-    {
-      "id": "cdf-grad/student_t",
-      "import_module": "copulax.univariate",
-      "import_s": 0.249779,
-      "first_call_s": 0.043557,
-      "run_s": 2.5e-05,
-      "peak_rss_mb": 271.3,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        3.9e-05,
-        3.3e-05,
-        2.5e-05,
-        2.1e-05,
-        2.5e-05
-      ]
-    },
-    {
-      "id": "logpdf/uniform",
-      "import_module": "copulax.univariate",
-      "import_s": 0.24616,
-      "first_call_s": 0.066283,
-      "run_s": 0.000111,
-      "peak_rss_mb": 233.4,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.000214,
-        0.000124,
-        0.000111,
-        0.000104,
-        0.000103
-      ]
-    },
-    {
-      "id": "cdf/uniform",
-      "import_module": "copulax.univariate",
-      "import_s": 0.250673,
-      "first_call_s": 0.137904,
-      "run_s": 0.000386,
-      "peak_rss_mb": 252.3,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.00055,
-        0.000386,
-        0.000364,
-        0.000501,
-        0.000355
-      ]
-    },
-    {
-      "id": "ppf/uniform",
-      "import_module": "copulax.univariate",
-      "import_s": 0.25169,
-      "first_call_s": 0.07368,
-      "run_s": 0.000137,
-      "peak_rss_mb": 234.7,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.000284,
-        0.000156,
-        0.000137,
-        0.000136,
-        0.000132
-      ]
-    },
-    {
-      "id": "ppf-brent/uniform/n100",
-      "import_module": "copulax.univariate",
-      "import_s": 0.247786,
-      "first_call_s": 0.648906,
-      "run_s": 0.054321,
-      "peak_rss_mb": 400.2,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.054321,
-        0.053154,
-        0.054395,
-        0.055025,
-        0.053292
-      ]
-    },
-    {
-      "id": "ppf-brent/uniform/n1_000",
-      "import_module": "copulax.univariate",
-      "import_s": 0.248961,
-      "first_call_s": 0.602665,
-      "run_s": 0.052532,
-      "peak_rss_mb": 401.6,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.05577,
-        0.053624,
-        0.052532,
-        0.052071,
-        0.051586
-      ]
-    },
-    {
-      "id": "ppf-brent/uniform/n10_000",
-      "import_module": "copulax.univariate",
-      "import_s": 0.247755,
-      "first_call_s": 0.606039,
-      "run_s": 0.056596,
-      "peak_rss_mb": 402.8,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.059185,
-        0.056596,
-        0.056819,
-        0.056095,
-        0.055796
-      ]
-    },
-    {
-      "id": "cdf-grad/uniform",
-      "import_module": "copulax.univariate",
-      "import_s": 0.256873,
-      "first_call_s": 0.03302,
-      "run_s": 1.2e-05,
-      "peak_rss_mb": 245.9,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        2.5e-05,
-        1.2e-05,
-        9e-06,
-        9e-06,
-        1.9e-05
-      ]
-    },
-    {
-      "id": "logpdf/wald",
-      "import_module": "copulax.univariate",
-      "import_s": 0.252099,
-      "first_call_s": 0.187073,
-      "run_s": 0.000414,
-      "peak_rss_mb": 259.2,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.000643,
-        0.000442,
-        0.000414,
-        0.000396,
-        0.000402
-      ]
-    },
-    {
-      "id": "cdf/wald",
-      "import_module": "copulax.univariate",
-      "import_s": 0.246905,
-      "first_call_s": 0.386434,
-      "run_s": 0.000872,
-      "peak_rss_mb": 290.7,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.001353,
-        0.000924,
-        0.000872,
-        0.000864,
-        0.000841
-      ]
-    },
-    {
-      "id": "ppf/wald",
-      "import_module": "copulax.univariate",
-      "import_s": 0.248698,
-      "first_call_s": 0.893881,
-      "run_s": 0.00265,
-      "peak_rss_mb": 419.3,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.003292,
-        0.00256,
-        0.00265,
-        0.002691,
-        0.002444
-      ]
-    },
-    {
-      "id": "ppf-brent/wald/n100",
-      "import_module": "copulax.univariate",
-      "import_s": 0.247934,
-      "first_call_s": 1.118257,
-      "run_s": 0.086534,
-      "peak_rss_mb": 494.9,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.08699,
-        0.086534,
-        0.085224,
-        0.085965,
-        0.089268
-      ]
-    },
-    {
-      "id": "ppf-brent/wald/n1_000",
-      "import_module": "copulax.univariate",
-      "import_s": 0.246017,
-      "first_call_s": 1.081412,
-      "run_s": 0.093268,
-      "peak_rss_mb": 493.6,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.093268,
-        0.0938,
-        0.096598,
-        0.093192,
-        0.092514
-      ]
-    },
-    {
-      "id": "ppf-brent/wald/n10_000",
-      "import_module": "copulax.univariate",
-      "import_s": 0.247858,
-      "first_call_s": 1.093639,
-      "run_s": 0.097967,
-      "peak_rss_mb": 494.7,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.097967,
-        0.096384,
-        0.098119,
-        0.098821,
-        0.096903
-      ]
-    },
-    {
-      "id": "cdf-grad/wald",
-      "import_module": "copulax.univariate",
-      "import_s": 0.247219,
-      "first_call_s": 0.056154,
-      "run_s": 3.8e-05,
-      "peak_rss_mb": 279.5,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        5e-05,
-        3.8e-05,
-        3.7e-05,
-        3.9e-05,
-        3.3e-05
-      ]
-    },
-    {
-      "id": "fit/asym_gen_normal/mle",
-      "import_module": "copulax.univariate",
-      "import_s": 0.247082,
-      "first_call_s": 0.636138,
-      "run_s": 0.204911,
-      "peak_rss_mb": 513.2,
-      "fingerprint": {
-        "system": "Darwin",
-        "machine": "arm64",
-        "release": "25.5.0",
-        "cpus": "18",
-        "python": "3.13.14",
-        "jax": "0.10.2",
-        "jaxlib": "0.10.2",
-        "numpy": "2.4.4"
-      },
-      "repeats": 5,
-      "run_s_all": [
-        0.203743,
-        0.206334,
-        0.204911,
-        0.207186,
-        0.202671
-      ]
-    },
-    {
-      "id": "fit/asym_gen_normal/mom",
-      "import_module": "copulax.univariate",
-      "import_s": 0.245521,
-      "first_call_s": 0.405489,
-      "run_s": 0.035409,
+      "import_s": 0.247648,
+      "first_call_s": 0.44618,
+      "run_s": 0.10812,
       "peak_rss_mb": 374.0,
       "fingerprint": {
         "system": "Darwin",
@@ -2548,20 +939,1632 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.035365,
-        0.03543,
-        0.035699,
-        0.035409,
-        0.035278
+        0.108436,
+        0.109106,
+        0.10812,
+        0.107062,
+        0.106211
+      ]
+    },
+    {
+      "id": "cdf/gig",
+      "import_module": "copulax.univariate",
+      "import_s": 0.2477,
+      "first_call_s": 1.667269,
+      "run_s": 0.478581,
+      "peak_rss_mb": 618.2,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.474915,
+        0.474734,
+        0.504732,
+        0.478581,
+        0.47997
+      ]
+    },
+    {
+      "id": "ppf/gig",
+      "import_module": "copulax.univariate",
+      "import_s": 0.24564,
+      "first_call_s": 1.834103,
+      "run_s": 0.445396,
+      "peak_rss_mb": 628.0,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.442439,
+        0.443743,
+        0.471502,
+        0.445396,
+        0.450218
+      ]
+    },
+    {
+      "id": "ppf-brent/gig/n100",
+      "import_module": "copulax.univariate",
+      "import_s": 0.247443,
+      "first_call_s": 5.054244,
+      "run_s": 2.881278,
+      "peak_rss_mb": 1294.2,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        2.897506,
+        2.881278,
+        2.935864,
+        2.742898,
+        2.739233
+      ]
+    },
+    {
+      "id": "ppf-brent/gig/n1_000",
+      "import_module": "copulax.univariate",
+      "import_s": 0.249103,
+      "first_call_s": 4.834677,
+      "run_s": 2.764999,
+      "peak_rss_mb": 1350.9,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        2.764999,
+        2.731773,
+        2.789503,
+        2.762413,
+        2.779586
+      ]
+    },
+    {
+      "id": "ppf-brent/gig/n10_000",
+      "import_module": "copulax.univariate",
+      "import_s": 0.247976,
+      "first_call_s": 5.045206,
+      "run_s": 2.940005,
+      "peak_rss_mb": 1888.2,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        2.938789,
+        2.914336,
+        2.984839,
+        2.940005,
+        2.955962
+      ]
+    },
+    {
+      "id": "cdf-grad/gig",
+      "import_module": "copulax.univariate",
+      "import_s": 0.245552,
+      "first_call_s": 1.273517,
+      "run_s": 0.029456,
+      "peak_rss_mb": 597.2,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.029674,
+        0.028811,
+        0.029567,
+        0.029456,
+        0.028792
+      ]
+    },
+    {
+      "id": "logpdf/ig",
+      "import_module": "copulax.univariate",
+      "import_s": 0.24324,
+      "first_call_s": 0.171166,
+      "run_s": 0.000362,
+      "peak_rss_mb": 256.1,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.000549,
+        0.000376,
+        0.000362,
+        0.000346,
+        0.000334
+      ]
+    },
+    {
+      "id": "cdf/ig",
+      "import_module": "copulax.univariate",
+      "import_s": 0.245807,
+      "first_call_s": 0.169566,
+      "run_s": 0.000668,
+      "peak_rss_mb": 300.9,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.000792,
+        0.000685,
+        0.000652,
+        0.000605,
+        0.000668
+      ]
+    },
+    {
+      "id": "ppf/ig",
+      "import_module": "copulax.univariate",
+      "import_s": 0.243341,
+      "first_call_s": 0.64056,
+      "run_s": 0.010405,
+      "peak_rss_mb": 380.7,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.010542,
+        0.010456,
+        0.010405,
+        0.010282,
+        0.010328
+      ]
+    },
+    {
+      "id": "ppf-brent/ig/n100",
+      "import_module": "copulax.univariate",
+      "import_s": 0.242768,
+      "first_call_s": 0.7633,
+      "run_s": 0.093256,
+      "peak_rss_mb": 460.6,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.093256,
+        0.095971,
+        0.092169,
+        0.094505,
+        0.091773
+      ]
+    },
+    {
+      "id": "ppf-brent/ig/n1_000",
+      "import_module": "copulax.univariate",
+      "import_s": 0.243345,
+      "first_call_s": 0.743472,
+      "run_s": 0.092442,
+      "peak_rss_mb": 452.2,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.092442,
+        0.092732,
+        0.089562,
+        0.092311,
+        0.094222
+      ]
+    },
+    {
+      "id": "ppf-brent/ig/n10_000",
+      "import_module": "copulax.univariate",
+      "import_s": 0.24766,
+      "first_call_s": 0.727901,
+      "run_s": 0.11532,
+      "peak_rss_mb": 455.8,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.112336,
+        0.112127,
+        0.117282,
+        0.11532,
+        0.115669
+      ]
+    },
+    {
+      "id": "cdf-grad/ig",
+      "import_module": "copulax.univariate",
+      "import_s": 0.261168,
+      "first_call_s": 0.100926,
+      "run_s": 0.000165,
+      "peak_rss_mb": 326.9,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.000176,
+        0.000164,
+        0.000166,
+        0.000165,
+        0.000165
+      ]
+    },
+    {
+      "id": "logpdf/lognormal",
+      "import_module": "copulax.univariate",
+      "import_s": 0.251048,
+      "first_call_s": 0.171636,
+      "run_s": 0.000672,
+      "peak_rss_mb": 258.1,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.000793,
+        0.000672,
+        0.000614,
+        0.000616,
+        0.0008
+      ]
+    },
+    {
+      "id": "cdf/lognormal",
+      "import_module": "copulax.univariate",
+      "import_s": 0.249936,
+      "first_call_s": 0.252143,
+      "run_s": 0.000781,
+      "peak_rss_mb": 267.8,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.000915,
+        0.000793,
+        0.000781,
+        0.000768,
+        0.000778
+      ]
+    },
+    {
+      "id": "ppf/lognormal",
+      "import_module": "copulax.univariate",
+      "import_s": 0.248427,
+      "first_call_s": 0.231453,
+      "run_s": 0.000606,
+      "peak_rss_mb": 260.1,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.000724,
+        0.000606,
+        0.000638,
+        0.000606,
+        0.000483
+      ]
+    },
+    {
+      "id": "ppf-brent/lognormal/n100",
+      "import_module": "copulax.univariate",
+      "import_s": 0.242444,
+      "first_call_s": 0.852672,
+      "run_s": 0.072944,
+      "peak_rss_mb": 446.5,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.071854,
+        0.072212,
+        0.07351,
+        0.07342,
+        0.072944
+      ]
+    },
+    {
+      "id": "ppf-brent/lognormal/n1_000",
+      "import_module": "copulax.univariate",
+      "import_s": 0.243192,
+      "first_call_s": 0.813424,
+      "run_s": 0.072231,
+      "peak_rss_mb": 450.4,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.073474,
+        0.07084,
+        0.071679,
+        0.072231,
+        0.072684
+      ]
+    },
+    {
+      "id": "ppf-brent/lognormal/n10_000",
+      "import_module": "copulax.univariate",
+      "import_s": 0.24606,
+      "first_call_s": 0.857004,
+      "run_s": 0.07998,
+      "peak_rss_mb": 445.8,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.080783,
+        0.078237,
+        0.07998,
+        0.079855,
+        0.080808
+      ]
+    },
+    {
+      "id": "cdf-grad/lognormal",
+      "import_module": "copulax.univariate",
+      "import_s": 0.247911,
+      "first_call_s": 0.035966,
+      "run_s": 2.3e-05,
+      "peak_rss_mb": 250.6,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        3.4e-05,
+        2.4e-05,
+        2.3e-05,
+        2e-05,
+        2e-05
+      ]
+    },
+    {
+      "id": "logpdf/nig",
+      "import_module": "copulax.univariate",
+      "import_s": 0.246459,
+      "first_call_s": 0.424472,
+      "run_s": 0.081844,
+      "peak_rss_mb": 416.7,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.081844,
+        0.078752,
+        0.082411,
+        0.0796,
+        0.082945
+      ]
+    },
+    {
+      "id": "cdf/nig",
+      "import_module": "copulax.univariate",
+      "import_s": 0.241661,
+      "first_call_s": 1.328276,
+      "run_s": 0.161173,
+      "peak_rss_mb": 1746.7,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.161294,
+        0.161173,
+        0.166303,
+        0.160591,
+        0.159984
+      ]
+    },
+    {
+      "id": "ppf/nig",
+      "import_module": "copulax.univariate",
+      "import_s": 0.24281,
+      "first_call_s": 1.452147,
+      "run_s": 0.115103,
+      "peak_rss_mb": 537.8,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.114287,
+        0.114201,
+        0.11565,
+        0.115103,
+        0.116189
+      ]
+    },
+    {
+      "id": "ppf-brent/nig/n100",
+      "import_module": "copulax.univariate",
+      "import_s": 0.245396,
+      "first_call_s": 3.480367,
+      "run_s": 1.155977,
+      "peak_rss_mb": 1168.9,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        1.143963,
+        1.155977,
+        1.148833,
+        1.166352,
+        1.177972
+      ]
+    },
+    {
+      "id": "ppf-brent/nig/n1_000",
+      "import_module": "copulax.univariate",
+      "import_s": 0.24319,
+      "first_call_s": 5.417349,
+      "run_s": 3.603445,
+      "peak_rss_mb": 3466.4,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        3.651805,
+        3.596716,
+        3.603445,
+        3.657911,
+        3.564206
+      ]
+    },
+    {
+      "id": "cdf-grad/nig",
+      "import_module": "copulax.univariate",
+      "import_s": 0.246879,
+      "first_call_s": 1.414403,
+      "run_s": 0.390634,
+      "peak_rss_mb": 672.2,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.388534,
+        0.390634,
+        0.392412,
+        0.389416,
+        0.390928
+      ]
+    },
+    {
+      "id": "logpdf/normal",
+      "import_module": "copulax.univariate",
+      "import_s": 0.247099,
+      "first_call_s": 0.150995,
+      "run_s": 0.000397,
+      "peak_rss_mb": 255.2,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.000631,
+        0.000417,
+        0.000397,
+        0.000353,
+        0.000338
+      ]
+    },
+    {
+      "id": "cdf/normal",
+      "import_module": "copulax.univariate",
+      "import_s": 0.24516,
+      "first_call_s": 0.231241,
+      "run_s": 0.000488,
+      "peak_rss_mb": 266.3,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.000787,
+        0.000488,
+        0.0005,
+        0.000479,
+        0.000469
+      ]
+    },
+    {
+      "id": "ppf/normal",
+      "import_module": "copulax.univariate",
+      "import_s": 0.252402,
+      "first_call_s": 0.215207,
+      "run_s": 0.000552,
+      "peak_rss_mb": 258.3,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.000659,
+        0.00052,
+        0.000552,
+        0.000566,
+        0.000478
+      ]
+    },
+    {
+      "id": "ppf-brent/normal/n100",
+      "import_module": "copulax.univariate",
+      "import_s": 0.246615,
+      "first_call_s": 0.834401,
+      "run_s": 0.066278,
+      "peak_rss_mb": 437.2,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.066436,
+        0.066278,
+        0.067124,
+        0.065383,
+        0.066226
+      ]
+    },
+    {
+      "id": "ppf-brent/normal/n1_000",
+      "import_module": "copulax.univariate",
+      "import_s": 0.245806,
+      "first_call_s": 0.784864,
+      "run_s": 0.065213,
+      "peak_rss_mb": 441.0,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.065991,
+        0.064849,
+        0.065378,
+        0.064583,
+        0.065213
+      ]
+    },
+    {
+      "id": "ppf-brent/normal/n10_000",
+      "import_module": "copulax.univariate",
+      "import_s": 0.24453,
+      "first_call_s": 0.805093,
+      "run_s": 0.072244,
+      "peak_rss_mb": 441.8,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.074146,
+        0.071959,
+        0.07197,
+        0.072244,
+        0.07377
+      ]
+    },
+    {
+      "id": "cdf-grad/normal",
+      "import_module": "copulax.univariate",
+      "import_s": 0.244859,
+      "first_call_s": 0.032676,
+      "run_s": 2.5e-05,
+      "peak_rss_mb": 245.6,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        3.5e-05,
+        2.5e-05,
+        2.6e-05,
+        2.1e-05,
+        2.1e-05
+      ]
+    },
+    {
+      "id": "logpdf/skewed_t",
+      "import_module": "copulax.univariate",
+      "import_s": 0.250789,
+      "first_call_s": 0.483267,
+      "run_s": 0.081512,
+      "peak_rss_mb": 418.3,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.080637,
+        0.081512,
+        0.082152,
+        0.079233,
+        0.08301
+      ]
+    },
+    {
+      "id": "cdf/skewed_t",
+      "import_module": "copulax.univariate",
+      "import_s": 0.248305,
+      "first_call_s": 1.400374,
+      "run_s": 0.161786,
+      "peak_rss_mb": 1766.6,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.160501,
+        0.162685,
+        0.159766,
+        0.162787,
+        0.161786
+      ]
+    },
+    {
+      "id": "ppf/skewed_t",
+      "import_module": "copulax.univariate",
+      "import_s": 0.244776,
+      "first_call_s": 1.5632,
+      "run_s": 0.114931,
+      "peak_rss_mb": 547.9,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.114838,
+        0.116535,
+        0.114457,
+        0.114931,
+        0.115337
+      ]
+    },
+    {
+      "id": "ppf-brent/skewed_t/n100",
+      "import_module": "copulax.univariate",
+      "import_s": 0.244406,
+      "first_call_s": 3.649736,
+      "run_s": 1.153245,
+      "peak_rss_mb": 1092.4,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        1.126948,
+        1.153245,
+        1.16399,
+        1.16907,
+        1.131217
+      ]
+    },
+    {
+      "id": "ppf-brent/skewed_t/n1_000",
+      "import_module": "copulax.univariate",
+      "import_s": 0.248414,
+      "first_call_s": 4.960013,
+      "run_s": 2.677678,
+      "peak_rss_mb": 2658.2,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        2.619738,
+        2.657801,
+        2.692567,
+        2.709374,
+        2.677678
+      ]
+    },
+    {
+      "id": "cdf-grad/skewed_t",
+      "import_module": "copulax.univariate",
+      "import_s": 0.248362,
+      "first_call_s": 2.21479,
+      "run_s": 0.701907,
+      "peak_rss_mb": 915.4,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.697419,
+        0.700189,
+        0.708384,
+        0.701907,
+        0.705045
+      ]
+    },
+    {
+      "id": "logpdf/student_t",
+      "import_module": "copulax.univariate",
+      "import_s": 0.249432,
+      "first_call_s": 0.232414,
+      "run_s": 0.000515,
+      "peak_rss_mb": 266.3,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.000814,
+        0.000553,
+        0.000515,
+        0.000513,
+        0.000505
+      ]
+    },
+    {
+      "id": "cdf/student_t",
+      "import_module": "copulax.univariate",
+      "import_s": 0.250485,
+      "first_call_s": 0.276424,
+      "run_s": 0.009025,
+      "peak_rss_mb": 299.8,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.009124,
+        0.009043,
+        0.009013,
+        0.009025,
+        0.008958
+      ]
+    },
+    {
+      "id": "ppf/student_t",
+      "import_module": "copulax.univariate",
+      "import_s": 0.247742,
+      "first_call_s": 0.789844,
+      "run_s": 0.002404,
+      "peak_rss_mb": 403.2,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.002843,
+        0.002557,
+        0.002404,
+        0.002344,
+        0.00232
+      ]
+    },
+    {
+      "id": "ppf-brent/student_t/n100",
+      "import_module": "copulax.univariate",
+      "import_s": 0.249672,
+      "first_call_s": 0.943712,
+      "run_s": 0.104605,
+      "peak_rss_mb": 484.5,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.104605,
+        0.107624,
+        0.105096,
+        0.10439,
+        0.103616
+      ]
+    },
+    {
+      "id": "ppf-brent/student_t/n1_000",
+      "import_module": "copulax.univariate",
+      "import_s": 0.248121,
+      "first_call_s": 0.951531,
+      "run_s": 0.122862,
+      "peak_rss_mb": 484.3,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.121415,
+        0.122862,
+        0.121177,
+        0.125736,
+        0.12324
+      ]
+    },
+    {
+      "id": "ppf-brent/student_t/n10_000",
+      "import_module": "copulax.univariate",
+      "import_s": 0.249454,
+      "first_call_s": 0.951598,
+      "run_s": 0.308308,
+      "peak_rss_mb": 486.8,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.310125,
+        0.308308,
+        0.308448,
+        0.30522,
+        0.308148
+      ]
+    },
+    {
+      "id": "cdf-grad/student_t",
+      "import_module": "copulax.univariate",
+      "import_s": 0.248538,
+      "first_call_s": 0.041898,
+      "run_s": 3.1e-05,
+      "peak_rss_mb": 270.5,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        4e-05,
+        3.3e-05,
+        2.5e-05,
+        2.5e-05,
+        3.1e-05
+      ]
+    },
+    {
+      "id": "logpdf/uniform",
+      "import_module": "copulax.univariate",
+      "import_s": 0.247015,
+      "first_call_s": 0.064751,
+      "run_s": 0.000109,
+      "peak_rss_mb": 233.7,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.000235,
+        0.000124,
+        0.000109,
+        0.000104,
+        0.0001
+      ]
+    },
+    {
+      "id": "cdf/uniform",
+      "import_module": "copulax.univariate",
+      "import_s": 0.246956,
+      "first_call_s": 0.14053,
+      "run_s": 0.000376,
+      "peak_rss_mb": 252.4,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.000543,
+        0.000376,
+        0.00035,
+        0.000516,
+        0.000355
+      ]
+    },
+    {
+      "id": "ppf/uniform",
+      "import_module": "copulax.univariate",
+      "import_s": 0.248347,
+      "first_call_s": 0.072631,
+      "run_s": 0.000142,
+      "peak_rss_mb": 235.6,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.000255,
+        0.000157,
+        0.000141,
+        0.000142,
+        0.000137
+      ]
+    },
+    {
+      "id": "ppf-brent/uniform/n100",
+      "import_module": "copulax.univariate",
+      "import_s": 0.248373,
+      "first_call_s": 0.636961,
+      "run_s": 0.053401,
+      "peak_rss_mb": 400.2,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.054283,
+        0.052658,
+        0.05251,
+        0.053651,
+        0.053401
+      ]
+    },
+    {
+      "id": "ppf-brent/uniform/n1_000",
+      "import_module": "copulax.univariate",
+      "import_s": 0.246604,
+      "first_call_s": 0.596368,
+      "run_s": 0.05339,
+      "peak_rss_mb": 403.1,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.054205,
+        0.05339,
+        0.052813,
+        0.052267,
+        0.053851
+      ]
+    },
+    {
+      "id": "ppf-brent/uniform/n10_000",
+      "import_module": "copulax.univariate",
+      "import_s": 0.248777,
+      "first_call_s": 0.593895,
+      "run_s": 0.05579,
+      "peak_rss_mb": 398.4,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.057618,
+        0.056517,
+        0.05579,
+        0.055708,
+        0.05551
+      ]
+    },
+    {
+      "id": "cdf-grad/uniform",
+      "import_module": "copulax.univariate",
+      "import_s": 0.24575,
+      "first_call_s": 0.032263,
+      "run_s": 2.7e-05,
+      "peak_rss_mb": 246.0,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        3.1e-05,
+        2.3e-05,
+        1.9e-05,
+        2.7e-05,
+        3e-05
+      ]
+    },
+    {
+      "id": "logpdf/wald",
+      "import_module": "copulax.univariate",
+      "import_s": 0.268074,
+      "first_call_s": 0.189496,
+      "run_s": 0.000401,
+      "peak_rss_mb": 259.9,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.000647,
+        0.000435,
+        0.000382,
+        0.000401,
+        0.000399
+      ]
+    },
+    {
+      "id": "cdf/wald",
+      "import_module": "copulax.univariate",
+      "import_s": 0.246461,
+      "first_call_s": 0.37823,
+      "run_s": 0.000903,
+      "peak_rss_mb": 290.9,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.001352,
+        0.00098,
+        0.00089,
+        0.000903,
+        0.000873
+      ]
+    },
+    {
+      "id": "ppf/wald",
+      "import_module": "copulax.univariate",
+      "import_s": 0.245327,
+      "first_call_s": 0.906453,
+      "run_s": 0.002532,
+      "peak_rss_mb": 419.4,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.003069,
+        0.00271,
+        0.002464,
+        0.002532,
+        0.002472
+      ]
+    },
+    {
+      "id": "ppf-brent/wald/n100",
+      "import_module": "copulax.univariate",
+      "import_s": 0.244556,
+      "first_call_s": 1.114069,
+      "run_s": 0.088773,
+      "peak_rss_mb": 498.3,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.086899,
+        0.086643,
+        0.088773,
+        0.091453,
+        0.090305
+      ]
+    },
+    {
+      "id": "ppf-brent/wald/n1_000",
+      "import_module": "copulax.univariate",
+      "import_s": 0.24829,
+      "first_call_s": 1.101613,
+      "run_s": 0.093318,
+      "peak_rss_mb": 494.1,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.093601,
+        0.094342,
+        0.092542,
+        0.092933,
+        0.093318
+      ]
+    },
+    {
+      "id": "ppf-brent/wald/n10_000",
+      "import_module": "copulax.univariate",
+      "import_s": 0.250083,
+      "first_call_s": 1.100036,
+      "run_s": 0.096583,
+      "peak_rss_mb": 493.9,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.096346,
+        0.099181,
+        0.095478,
+        0.096583,
+        0.097163
+      ]
+    },
+    {
+      "id": "cdf-grad/wald",
+      "import_module": "copulax.univariate",
+      "import_s": 0.243407,
+      "first_call_s": 0.057471,
+      "run_s": 3.7e-05,
+      "peak_rss_mb": 279.0,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        5.2e-05,
+        4e-05,
+        3.5e-05,
+        3.6e-05,
+        3.7e-05
+      ]
+    },
+    {
+      "id": "fit/asym_gen_normal/mle",
+      "import_module": "copulax.univariate",
+      "import_s": 0.246478,
+      "first_call_s": 0.63084,
+      "run_s": 0.204137,
+      "peak_rss_mb": 513.8,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.201614,
+        0.20805,
+        0.205764,
+        0.201256,
+        0.204137
+      ]
+    },
+    {
+      "id": "fit/asym_gen_normal/mom",
+      "import_module": "copulax.univariate",
+      "import_s": 0.248063,
+      "first_call_s": 0.403217,
+      "run_s": 0.035827,
+      "peak_rss_mb": 375.8,
+      "fingerprint": {
+        "system": "Darwin",
+        "machine": "arm64",
+        "release": "25.5.0",
+        "cpus": "18",
+        "python": "3.13.14",
+        "jax": "0.10.2",
+        "jaxlib": "0.10.2",
+        "numpy": "2.4.4"
+      },
+      "repeats": 5,
+      "run_s_all": [
+        0.035827,
+        0.034794,
+        0.035913,
+        0.034865,
+        0.036367
       ]
     },
     {
       "id": "fit/exponential/mle",
       "import_module": "copulax.univariate",
-      "import_s": 0.246017,
-      "first_call_s": 0.040877,
-      "run_s": 0.000103,
-      "peak_rss_mb": 259.2,
+      "import_s": 0.243803,
+      "first_call_s": 0.040541,
+      "run_s": 0.000107,
+      "peak_rss_mb": 260.5,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -2574,20 +2577,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.000138,
-        0.000281,
-        0.000103,
-        8.7e-05,
-        7.8e-05
+        0.000139,
+        0.000295,
+        0.000107,
+        9.6e-05,
+        9.4e-05
       ]
     },
     {
       "id": "fit/gamma/mle",
       "import_module": "copulax.univariate",
-      "import_s": 0.247532,
-      "first_call_s": 0.213673,
-      "run_s": 0.106321,
-      "peak_rss_mb": 400.3,
+      "import_s": 0.242876,
+      "first_call_s": 0.219221,
+      "run_s": 0.104722,
+      "peak_rss_mb": 395.2,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -2600,20 +2603,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.10404,
-        0.106321,
-        0.106273,
-        0.107398,
-        0.107748
+        0.105765,
+        0.103795,
+        0.102731,
+        0.104722,
+        0.107851
       ]
     },
     {
       "id": "fit/gen_normal/mle",
       "import_module": "copulax.univariate",
-      "import_s": 0.24423,
-      "first_call_s": 0.445836,
-      "run_s": 0.087799,
-      "peak_rss_mb": 439.2,
+      "import_s": 0.245483,
+      "first_call_s": 0.451247,
+      "run_s": 0.086862,
+      "peak_rss_mb": 438.8,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -2626,20 +2629,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.088487,
-        0.086539,
-        0.088612,
-        0.087799,
-        0.087367
+        0.087392,
+        0.086862,
+        0.08678,
+        0.086368,
+        0.088031
       ]
     },
     {
       "id": "fit/gen_normal/mom",
       "import_module": "copulax.univariate",
-      "import_s": 0.244726,
-      "first_call_s": 0.358962,
-      "run_s": 0.049361,
-      "peak_rss_mb": 415.0,
+      "import_s": 0.244589,
+      "first_call_s": 0.355285,
+      "run_s": 0.050024,
+      "peak_rss_mb": 416.5,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -2652,20 +2655,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.050693,
-        0.050296,
-        0.048595,
-        0.049289,
-        0.049361
+        0.050469,
+        0.049017,
+        0.050173,
+        0.050024,
+        0.049164
       ]
     },
     {
       "id": "fit/gh/em",
       "import_module": "copulax.univariate",
-      "import_s": 0.246109,
-      "first_call_s": 2.903965,
-      "run_s": 2.682133,
-      "peak_rss_mb": 680.7,
+      "import_s": 0.246599,
+      "first_call_s": 2.890452,
+      "run_s": 2.654014,
+      "peak_rss_mb": 678.8,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -2678,20 +2681,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        2.61968,
-        2.687573,
-        2.662038,
-        2.682133,
-        2.692862
+        2.654014,
+        2.665862,
+        2.642127,
+        2.65273,
+        2.677915
       ]
     },
     {
       "id": "fit/gh/ldmle",
       "import_module": "copulax.univariate",
-      "import_s": 0.247055,
-      "first_call_s": 2.658221,
-      "run_s": 2.321064,
-      "peak_rss_mb": 1277.8,
+      "import_s": 0.249535,
+      "first_call_s": 2.662612,
+      "run_s": 2.318399,
+      "peak_rss_mb": 1280.4,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -2704,20 +2707,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        2.308369,
-        2.320231,
-        2.331322,
-        2.323936,
-        2.321064
+        2.255101,
+        2.318399,
+        2.312963,
+        2.348497,
+        2.342737
       ]
     },
     {
       "id": "fit/gh/mle",
       "import_module": "copulax.univariate",
-      "import_s": 0.247295,
-      "first_call_s": 1.248135,
-      "run_s": 1.040367,
-      "peak_rss_mb": 778.8,
+      "import_s": 0.250029,
+      "first_call_s": 1.253283,
+      "run_s": 1.016463,
+      "peak_rss_mb": 780.4,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -2730,20 +2733,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        1.04784,
-        1.040367,
-        1.051288,
-        1.022269,
-        1.022567
+        1.039697,
+        1.010578,
+        1.044122,
+        1.016463,
+        1.016208
       ]
     },
     {
       "id": "fit/gig/mle",
       "import_module": "copulax.univariate",
-      "import_s": 0.250348,
-      "first_call_s": 0.530453,
-      "run_s": 0.406909,
-      "peak_rss_mb": 549.8,
+      "import_s": 0.249637,
+      "first_call_s": 0.537464,
+      "run_s": 0.411285,
+      "peak_rss_mb": 551.4,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -2756,20 +2759,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.406909,
-        0.404203,
-        0.432915,
-        0.40585,
-        0.408064
+        0.408473,
+        0.411614,
+        0.434498,
+        0.411145,
+        0.411285
       ]
     },
     {
       "id": "fit/ig/mle",
       "import_module": "copulax.univariate",
-      "import_s": 0.245983,
-      "first_call_s": 0.23267,
-      "run_s": 0.106263,
-      "peak_rss_mb": 403.3,
+      "import_s": 0.247527,
+      "first_call_s": 0.228102,
+      "run_s": 0.107889,
+      "peak_rss_mb": 400.8,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -2782,20 +2785,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.109923,
-        0.108473,
-        0.105738,
-        0.106263,
-        0.10579
+        0.108981,
+        0.108835,
+        0.107889,
+        0.105969,
+        0.105123
       ]
     },
     {
       "id": "fit/lognormal/mle",
       "import_module": "copulax.univariate",
-      "import_s": 0.247503,
-      "first_call_s": 0.048664,
-      "run_s": 0.00017,
-      "peak_rss_mb": 267.2,
+      "import_s": 0.261026,
+      "first_call_s": 0.049382,
+      "run_s": 0.000159,
+      "peak_rss_mb": 264.8,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -2809,19 +2812,19 @@
       "repeats": 5,
       "run_s_all": [
         0.000216,
-        0.00017,
-        0.000158,
-        0.00017,
+        0.000173,
+        0.000159,
+        0.000155,
         0.000151
       ]
     },
     {
       "id": "fit/nig/em",
       "import_module": "copulax.univariate",
-      "import_s": 0.245473,
-      "first_call_s": 0.480953,
-      "run_s": 0.314679,
-      "peak_rss_mb": 448.8,
+      "import_s": 0.245323,
+      "first_call_s": 0.485058,
+      "run_s": 0.313959,
+      "peak_rss_mb": 449.9,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -2834,20 +2837,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.314323,
-        0.31372,
-        0.314679,
-        0.315866,
-        0.339591
+        0.313959,
+        0.313185,
+        0.314427,
+        0.313152,
+        0.34047
       ]
     },
     {
       "id": "fit/nig/mle",
       "import_module": "copulax.univariate",
-      "import_s": 0.245928,
-      "first_call_s": 0.628651,
-      "run_s": 0.41122,
-      "peak_rss_mb": 543.3,
+      "import_s": 0.244153,
+      "first_call_s": 0.630197,
+      "run_s": 0.417193,
+      "peak_rss_mb": 540.8,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -2860,20 +2863,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.410647,
-        0.410018,
-        0.434884,
-        0.41346,
-        0.41122
+        0.421928,
+        0.412214,
+        0.438414,
+        0.417193,
+        0.41589
       ]
     },
     {
       "id": "fit/nig/mom",
       "import_module": "copulax.univariate",
-      "import_s": 0.248337,
-      "first_call_s": 0.185286,
-      "run_s": 0.017097,
-      "peak_rss_mb": 333.3,
+      "import_s": 0.247613,
+      "first_call_s": 0.186244,
+      "run_s": 0.016054,
+      "peak_rss_mb": 333.0,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -2886,20 +2889,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.017519,
-        0.017097,
-        0.01721,
-        0.016655,
-        0.016731
+        0.015998,
+        0.016257,
+        0.01586,
+        0.016054,
+        0.016057
       ]
     },
     {
       "id": "fit/normal/mle",
       "import_module": "copulax.univariate",
-      "import_s": 0.246417,
-      "first_call_s": 0.038175,
-      "run_s": 9.6e-05,
-      "peak_rss_mb": 262.5,
+      "import_s": 0.247101,
+      "first_call_s": 0.038288,
+      "run_s": 9.9e-05,
+      "peak_rss_mb": 262.0,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -2912,20 +2915,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.000143,
-        0.000104,
-        9.6e-05,
-        9.3e-05,
-        8.7e-05
+        0.00014,
+        0.000106,
+        9.5e-05,
+        9.9e-05,
+        8.6e-05
       ]
     },
     {
       "id": "fit/skewed_t/em",
       "import_module": "copulax.univariate",
-      "import_s": 0.24735,
-      "first_call_s": 2.747546,
-      "run_s": 2.581002,
-      "peak_rss_mb": 572.4,
+      "import_s": 0.246854,
+      "first_call_s": 2.75294,
+      "run_s": 2.544124,
+      "peak_rss_mb": 574.7,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -2938,20 +2941,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        2.528365,
-        2.556536,
-        2.584488,
-        2.581002,
-        2.593113
+        2.531321,
+        2.522473,
+        2.571484,
+        2.544124,
+        2.561431
       ]
     },
     {
       "id": "fit/skewed_t/ldmle",
       "import_module": "copulax.univariate",
-      "import_s": 0.248892,
-      "first_call_s": 1.14183,
-      "run_s": 0.821779,
-      "peak_rss_mb": 689.4,
+      "import_s": 0.25189,
+      "first_call_s": 1.165245,
+      "run_s": 0.84821,
+      "peak_rss_mb": 691.4,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -2964,20 +2967,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.83576,
-        0.816106,
-        0.849989,
-        0.820206,
-        0.821779
+        0.84821,
+        0.845331,
+        0.876354,
+        0.845857,
+        0.848966
       ]
     },
     {
       "id": "fit/skewed_t/mle",
       "import_module": "copulax.univariate",
-      "import_s": 0.249563,
-      "first_call_s": 1.023937,
-      "run_s": 0.797658,
-      "peak_rss_mb": 648.4,
+      "import_s": 0.249887,
+      "first_call_s": 1.047353,
+      "run_s": 0.809581,
+      "peak_rss_mb": 646.9,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -2990,20 +2993,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.783866,
-        0.78578,
-        0.823198,
-        0.803898,
-        0.797658
+        0.79707,
+        0.802889,
+        0.847676,
+        0.809581,
+        0.813617
       ]
     },
     {
       "id": "fit/student_t/ldmle",
       "import_module": "copulax.univariate",
-      "import_s": 0.248296,
-      "first_call_s": 0.368229,
-      "run_s": 0.15744,
-      "peak_rss_mb": 462.4,
+      "import_s": 0.246647,
+      "first_call_s": 0.366677,
+      "run_s": 0.157774,
+      "peak_rss_mb": 467.0,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3016,20 +3019,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.15744,
-        0.155641,
-        0.16483,
-        0.157051,
-        0.157691
+        0.157248,
+        0.156272,
+        0.157774,
+        0.158361,
+        0.161077
       ]
     },
     {
       "id": "fit/student_t/mle",
       "import_module": "copulax.univariate",
-      "import_s": 0.247938,
-      "first_call_s": 0.332634,
-      "run_s": 0.145749,
-      "peak_rss_mb": 451.5,
+      "import_s": 0.246957,
+      "first_call_s": 0.337201,
+      "run_s": 0.146597,
+      "peak_rss_mb": 447.8,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3042,20 +3045,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.146264,
-        0.145749,
-        0.142163,
-        0.146079,
-        0.143091
+        0.14763,
+        0.14629,
+        0.147858,
+        0.146202,
+        0.146597
       ]
     },
     {
       "id": "fit/uniform/mle",
       "import_module": "copulax.univariate",
-      "import_s": 0.248643,
-      "first_call_s": 0.034978,
-      "run_s": 8.7e-05,
-      "peak_rss_mb": 253.5,
+      "import_s": 0.247312,
+      "first_call_s": 0.03371,
+      "run_s": 9e-05,
+      "peak_rss_mb": 255.0,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3068,20 +3071,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.000133,
-        9.6e-05,
-        8.7e-05,
-        8.5e-05,
-        8.4e-05
+        0.000138,
+        0.000102,
+        9e-05,
+        8.8e-05,
+        8.7e-05
       ]
     },
     {
       "id": "fit/wald/mle",
       "import_module": "copulax.univariate",
-      "import_s": 0.248193,
-      "first_call_s": 0.043543,
-      "run_s": 0.000105,
-      "peak_rss_mb": 289.4,
+      "import_s": 0.246314,
+      "first_call_s": 0.041335,
+      "run_s": 0.000113,
+      "peak_rss_mb": 288.5,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3094,20 +3097,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.000154,
-        0.000114,
-        0.000105,
-        0.000102,
-        9.8e-05
+        0.000178,
+        0.000124,
+        0.000113,
+        0.000108,
+        0.000102
       ]
     },
     {
       "id": "fitter-repeat/no-gof",
       "import_module": "copulax.univariate",
-      "import_s": 0.253638,
-      "first_call_s": 2.366034,
-      "run_s": 2.007128,
-      "peak_rss_mb": 1907.8,
+      "import_s": 0.253261,
+      "first_call_s": 2.368624,
+      "run_s": 2.015055,
+      "peak_rss_mb": 1907.7,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3120,37 +3123,37 @@
       },
       "repeats": 9,
       "run_s_all": [
-        1.965883,
-        1.984545,
-        1.991688,
-        2.010762,
-        2.012351,
-        2.051414,
-        2.023887,
-        1.952712,
-        2.007128
+        1.972458,
+        1.953253,
+        2.015055,
+        1.95973,
+        2.054315,
+        2.062659,
+        2.037919,
+        1.989855,
+        2.049608
       ],
       "peak_rss_after_call_mb": [
-        794.8,
-        935.2,
-        1052.9,
-        1171.8,
-        1293.4,
-        1414.5,
-        1530.4,
-        1651.3,
-        1778.3,
-        1907.8
+        795.3,
+        949.0,
+        1063.3,
+        1178.1,
+        1299.1,
+        1417.2,
+        1539.8,
+        1660.6,
+        1774.8,
+        1907.7
       ],
-      "peak_growth_mb_per_call": 123.7
+      "peak_growth_mb_per_call": 123.6
     },
     {
       "id": "fitter-repeat/gof-ks",
       "import_module": "copulax.univariate",
-      "import_s": 0.249865,
-      "first_call_s": 3.321229,
-      "run_s": 2.642819,
-      "peak_rss_mb": 2409.8,
+      "import_s": 0.24662,
+      "first_call_s": 3.29302,
+      "run_s": 2.646611,
+      "peak_rss_mb": 2410.5,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3163,37 +3166,37 @@
       },
       "repeats": 9,
       "run_s_all": [
-        2.630827,
-        2.642819,
-        2.62017,
-        2.664386,
-        2.664895,
-        2.70425,
-        2.595216,
-        2.74416,
-        2.574086
+        2.595882,
+        2.646611,
+        2.635595,
+        2.619746,
+        2.681946,
+        2.701735,
+        2.585829,
+        2.736043,
+        2.689198
       ],
       "peak_rss_after_call_mb": [
-        962.0,
-        1137.2,
+        951.2,
+        1140.4,
         1300.4,
-        1459.8,
-        1621.9,
-        1769.3,
-        1930.5,
-        2091.2,
-        2249.1,
-        2409.8
+        1458.8,
+        1616.8,
+        1771.5,
+        1931.8,
+        2090.6,
+        2248.0,
+        2410.5
       ],
-      "peak_growth_mb_per_call": 160.9
+      "peak_growth_mb_per_call": 162.1
     },
     {
       "id": "fit/mvt_gh/em/d2",
       "import_module": "copulax.multivariate",
-      "import_s": 0.24119,
-      "first_call_s": 3.0141,
-      "run_s": 2.711965,
-      "peak_rss_mb": 731.1,
+      "import_s": 0.239188,
+      "first_call_s": 3.033047,
+      "run_s": 2.687305,
+      "peak_rss_mb": 736.1,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3206,20 +3209,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        2.727512,
-        2.704889,
-        2.692287,
-        2.711965,
-        2.719187
+        2.689959,
+        2.668884,
+        2.687305,
+        2.691855,
+        2.686971
       ]
     },
     {
       "id": "fit/mvt_gh/ldmle/d2",
       "import_module": "copulax.multivariate",
-      "import_s": 0.244515,
-      "first_call_s": 3.136271,
-      "run_s": 2.485996,
-      "peak_rss_mb": 1306.6,
+      "import_s": 0.240794,
+      "first_call_s": 3.189633,
+      "run_s": 2.485338,
+      "peak_rss_mb": 1312.1,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3232,20 +3235,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        2.485996,
-        2.443462,
-        2.443733,
-        2.514432,
-        2.491987
+        2.496359,
+        2.454361,
+        2.428571,
+        2.523107,
+        2.485338
       ]
     },
     {
       "id": "fit/mvt_normal/mle/d2",
       "import_module": "copulax.multivariate",
-      "import_s": 0.244892,
-      "first_call_s": 0.18872,
-      "run_s": 0.0004,
-      "peak_rss_mb": 312.8,
+      "import_s": 0.244351,
+      "first_call_s": 0.189803,
+      "run_s": 0.000409,
+      "peak_rss_mb": 313.4,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3258,20 +3261,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.001893,
-        0.000443,
-        0.0004,
-        0.000395,
-        0.000388
+        0.000806,
+        0.000451,
+        0.000408,
+        0.000409,
+        0.000397
       ]
     },
     {
       "id": "fit/mvt_skewed_t/em/d2",
       "import_module": "copulax.multivariate",
-      "import_s": 0.240768,
-      "first_call_s": 3.071141,
-      "run_s": 2.607794,
-      "peak_rss_mb": 657.6,
+      "import_s": 0.23989,
+      "first_call_s": 3.063946,
+      "run_s": 2.614852,
+      "peak_rss_mb": 660.1,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3284,20 +3287,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        2.56298,
-        2.60969,
-        2.600644,
-        2.607794,
-        2.619311
+        2.574835,
+        2.615238,
+        2.59494,
+        2.614852,
+        2.625637
       ]
     },
     {
       "id": "fit/mvt_skewed_t/ldmle/d2",
       "import_module": "copulax.multivariate",
-      "import_s": 0.242624,
-      "first_call_s": 1.617282,
-      "run_s": 0.888894,
-      "peak_rss_mb": 829.5,
+      "import_s": 0.244432,
+      "first_call_s": 1.623867,
+      "run_s": 0.887391,
+      "peak_rss_mb": 829.1,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3310,20 +3313,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.888894,
-        0.920078,
-        0.866108,
-        0.874008,
-        0.889877
+        0.886691,
+        0.913721,
+        0.86502,
+        0.895964,
+        0.887391
       ]
     },
     {
       "id": "fit/mvt_student_t/ldmle/d2",
       "import_module": "copulax.multivariate",
-      "import_s": 0.240894,
-      "first_call_s": 0.636441,
-      "run_s": 0.207188,
-      "peak_rss_mb": 573.9,
+      "import_s": 0.240985,
+      "first_call_s": 0.637501,
+      "run_s": 0.204057,
+      "peak_rss_mb": 572.1,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3336,20 +3339,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.205628,
-        0.210373,
-        0.203703,
-        0.207188,
-        0.208519
+        0.203342,
+        0.204507,
+        0.202611,
+        0.206925,
+        0.204057
       ]
     },
     {
       "id": "fit_copula/amh_copula/kendall/d2",
       "import_module": "copulax.copulas",
-      "import_s": 0.255461,
-      "first_call_s": 0.500456,
-      "run_s": 0.036318,
-      "peak_rss_mb": 448.5,
+      "import_s": 0.253456,
+      "first_call_s": 0.494416,
+      "run_s": 0.036589,
+      "peak_rss_mb": 449.0,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3362,20 +3365,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.036378,
-        0.036866,
-        0.036186,
-        0.036283,
-        0.036318
+        0.036589,
+        0.035844,
+        0.036621,
+        0.037684,
+        0.036454
       ]
     },
     {
       "id": "fit_copula/clayton_copula/kendall/d2",
       "import_module": "copulax.copulas",
-      "import_s": 0.277608,
-      "first_call_s": 0.342441,
-      "run_s": 0.002452,
-      "peak_rss_mb": 396.4,
+      "import_s": 0.256624,
+      "first_call_s": 0.303385,
+      "run_s": 0.002371,
+      "peak_rss_mb": 395.1,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3388,20 +3391,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.003085,
-        0.002452,
-        0.002293,
-        0.0027,
-        0.00237
+        0.003219,
+        0.002371,
+        0.002212,
+        0.002325,
+        0.002609
       ]
     },
     {
       "id": "fit_copula/frank_copula/kendall/d2",
       "import_module": "copulax.copulas",
-      "import_s": 0.255272,
-      "first_call_s": 0.611369,
-      "run_s": 0.040823,
-      "peak_rss_mb": 511.5,
+      "import_s": 0.25402,
+      "first_call_s": 0.598697,
+      "run_s": 0.040021,
+      "peak_rss_mb": 512.2,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3414,20 +3417,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.041761,
-        0.046829,
-        0.040823,
-        0.040571,
-        0.040193
+        0.041703,
+        0.03966,
+        0.040268,
+        0.040021,
+        0.039888
       ]
     },
     {
       "id": "fit_copula/gaussian_copula/fc_mle/d2",
       "import_module": "copulax.copulas",
-      "import_s": 0.253668,
-      "first_call_s": 0.304029,
-      "run_s": 0.002844,
-      "peak_rss_mb": 416.6,
+      "import_s": 0.251336,
+      "first_call_s": 0.302062,
+      "run_s": 0.002839,
+      "peak_rss_mb": 418.9,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3440,20 +3443,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.00345,
-        0.002844,
-        0.002815,
-        0.003043,
-        0.002622
+        0.003529,
+        0.002839,
+        0.003013,
+        0.002627,
+        0.002583
       ]
     },
     {
       "id": "fit/gaussian_copula/d2",
       "import_module": "copulax.copulas",
-      "import_s": 0.251007,
-      "first_call_s": 3.56062,
-      "run_s": 2.784642,
-      "peak_rss_mb": 1897.6,
+      "import_s": 0.250041,
+      "first_call_s": 3.502033,
+      "run_s": 2.814702,
+      "peak_rss_mb": 1896.9,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3466,20 +3469,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        2.745541,
-        2.82265,
-        2.784642,
-        2.779287,
-        2.847442
+        2.701755,
+        2.82776,
+        2.754109,
+        2.832265,
+        2.814702
       ]
     },
     {
       "id": "fit_copula/gumbel_copula/kendall/d2",
       "import_module": "copulax.copulas",
-      "import_s": 0.250493,
-      "first_call_s": 0.284689,
-      "run_s": 0.002495,
-      "peak_rss_mb": 376.2,
+      "import_s": 0.262864,
+      "first_call_s": 0.296881,
+      "run_s": 0.002393,
+      "peak_rss_mb": 377.2,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3492,20 +3495,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.003112,
-        0.002432,
-        0.002362,
-        0.002495,
-        0.002503
+        0.003176,
+        0.002393,
+        0.002365,
+        0.002658,
+        0.002269
       ]
     },
     {
       "id": "fit_copula/independence_copula/kendall/d2",
       "import_module": "copulax.copulas",
-      "import_s": 0.250174,
-      "first_call_s": 2e-05,
+      "import_s": 0.250806,
+      "first_call_s": 1.8e-05,
       "run_s": 1e-05,
-      "peak_rss_mb": 253.3,
+      "peak_rss_mb": 253.1,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3528,10 +3531,10 @@
     {
       "id": "fit_copula/joe_copula/kendall/d2",
       "import_module": "copulax.copulas",
-      "import_s": 0.250403,
-      "first_call_s": 0.326363,
-      "run_s": 0.033443,
-      "peak_rss_mb": 428.0,
+      "import_s": 0.250957,
+      "first_call_s": 0.323642,
+      "run_s": 0.034559,
+      "peak_rss_mb": 428.7,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3544,20 +3547,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.033276,
-        0.033249,
-        0.033544,
-        0.033443,
-        0.035084
+        0.033571,
+        0.033316,
+        0.035151,
+        0.034559,
+        0.034706
       ]
     },
     {
       "id": "fit_copula/student_t_copula/fc_mle/d2",
       "import_module": "copulax.copulas",
-      "import_s": 0.252213,
-      "first_call_s": 2.31014,
-      "run_s": 0.937058,
-      "peak_rss_mb": 1132.8,
+      "import_s": 0.253527,
+      "first_call_s": 2.32054,
+      "run_s": 0.932149,
+      "peak_rss_mb": 1129.8,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3570,20 +3573,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.924025,
-        0.938363,
-        0.911471,
-        0.958347,
-        0.937058
+        0.917222,
+        0.913393,
+        0.933764,
+        0.956705,
+        0.932149
       ]
     },
     {
       "id": "fit/student_t_copula/d2",
       "import_module": "copulax.copulas",
-      "import_s": 0.252449,
-      "first_call_s": 5.412541,
-      "run_s": 3.726114,
-      "peak_rss_mb": 2508.9,
+      "import_s": 0.250566,
+      "first_call_s": 5.408291,
+      "run_s": 3.680502,
+      "peak_rss_mb": 2496.4,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3596,20 +3599,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        3.726114,
-        3.676271,
-        3.816102,
-        3.615176,
-        3.769211
+        3.680502,
+        3.646218,
+        3.806951,
+        3.579154,
+        3.701429
       ]
     },
     {
       "id": "fit/mvt_gh/em/d5",
       "import_module": "copulax.multivariate",
-      "import_s": 0.237853,
-      "first_call_s": 3.05154,
-      "run_s": 2.714822,
-      "peak_rss_mb": 736.3,
+      "import_s": 0.239858,
+      "first_call_s": 3.039495,
+      "run_s": 2.682106,
+      "peak_rss_mb": 733.8,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3622,20 +3625,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        2.694586,
-        2.680268,
-        2.718372,
-        2.714822,
-        2.722112
+        2.682106,
+        2.669251,
+        2.674679,
+        2.701647,
+        2.733748
       ]
     },
     {
       "id": "fit/mvt_gh/ldmle/d5",
       "import_module": "copulax.multivariate",
-      "import_s": 0.241211,
-      "first_call_s": 3.229669,
-      "run_s": 2.465427,
-      "peak_rss_mb": 1308.7,
+      "import_s": 0.243461,
+      "first_call_s": 3.168356,
+      "run_s": 2.451089,
+      "peak_rss_mb": 1314.1,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3648,20 +3651,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        2.465427,
-        2.447642,
-        2.471676,
-        2.528581,
-        2.46019
+        2.486205,
+        2.451089,
+        2.449374,
+        2.493735,
+        2.449669
       ]
     },
     {
       "id": "fit/mvt_normal/mle/d5",
       "import_module": "copulax.multivariate",
-      "import_s": 0.240844,
-      "first_call_s": 0.181467,
-      "run_s": 0.000412,
-      "peak_rss_mb": 312.1,
+      "import_s": 0.23838,
+      "first_call_s": 0.181905,
+      "run_s": 0.000433,
+      "peak_rss_mb": 312.9,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3674,20 +3677,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.000652,
-        0.000441,
-        0.000412,
-        0.000399,
-        0.000384
+        0.000634,
+        0.000433,
+        0.000408,
+        0.000406,
+        0.000532
       ]
     },
     {
       "id": "fit/mvt_skewed_t/em/d5",
       "import_module": "copulax.multivariate",
-      "import_s": 0.242656,
-      "first_call_s": 3.114183,
-      "run_s": 2.643443,
-      "peak_rss_mb": 656.0,
+      "import_s": 0.238022,
+      "first_call_s": 3.116608,
+      "run_s": 2.619968,
+      "peak_rss_mb": 662.6,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3700,20 +3703,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        2.5887,
-        2.647346,
-        2.637648,
-        2.643443,
-        2.656115
+        2.584784,
+        2.624405,
+        2.618086,
+        2.624423,
+        2.619968
       ]
     },
     {
       "id": "fit/mvt_skewed_t/ldmle/d5",
       "import_module": "copulax.multivariate",
-      "import_s": 0.241885,
-      "first_call_s": 1.666273,
-      "run_s": 0.904682,
-      "peak_rss_mb": 827.5,
+      "import_s": 0.245437,
+      "first_call_s": 1.67367,
+      "run_s": 0.892169,
+      "peak_rss_mb": 828.3,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3726,20 +3729,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.904682,
-        0.939086,
-        0.909069,
-        0.891113,
-        0.894221
+        0.892169,
+        0.934175,
+        0.888461,
+        0.890987,
+        0.907304
       ]
     },
     {
       "id": "fit/mvt_student_t/ldmle/d5",
       "import_module": "copulax.multivariate",
-      "import_s": 0.255852,
-      "first_call_s": 0.657443,
-      "run_s": 0.215121,
-      "peak_rss_mb": 581.7,
+      "import_s": 0.24043,
+      "first_call_s": 0.659616,
+      "run_s": 0.216644,
+      "peak_rss_mb": 581.3,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3752,20 +3755,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.215095,
-        0.216023,
-        0.217528,
-        0.215121,
-        0.213655
+        0.218703,
+        0.21704,
+        0.216644,
+        0.215383,
+        0.210362
       ]
     },
     {
       "id": "fit_copula/clayton_copula/kendall/d5",
       "import_module": "copulax.copulas",
-      "import_s": 0.252752,
-      "first_call_s": 0.366082,
-      "run_s": 0.011579,
-      "peak_rss_mb": 433.2,
+      "import_s": 0.25113,
+      "first_call_s": 0.363525,
+      "run_s": 0.011441,
+      "peak_rss_mb": 433.4,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3778,20 +3781,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.012281,
-        0.011579,
-        0.011492,
-        0.012233,
-        0.01146
+        0.012017,
+        0.011462,
+        0.011441,
+        0.011276,
+        0.01142
       ]
     },
     {
       "id": "fit_copula/frank_copula/kendall/d5",
       "import_module": "copulax.copulas",
-      "import_s": 0.255936,
-      "first_call_s": 0.694963,
-      "run_s": 0.049345,
-      "peak_rss_mb": 546.8,
+      "import_s": 0.253673,
+      "first_call_s": 0.675002,
+      "run_s": 0.049873,
+      "peak_rss_mb": 551.5,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3804,20 +3807,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.05062,
-        0.048853,
-        0.04877,
-        0.049345,
-        0.050613
+        0.050766,
+        0.049435,
+        0.049212,
+        0.049873,
+        0.050171
       ]
     },
     {
       "id": "fit_copula/gaussian_copula/fc_mle/d5",
       "import_module": "copulax.copulas",
-      "import_s": 0.251742,
-      "first_call_s": 0.370032,
-      "run_s": 0.012138,
-      "peak_rss_mb": 470.5,
+      "import_s": 0.251857,
+      "first_call_s": 0.364015,
+      "run_s": 0.011821,
+      "peak_rss_mb": 467.4,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3830,20 +3833,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.014022,
-        0.012931,
-        0.012138,
-        0.012069,
-        0.011943
+        0.012463,
+        0.011807,
+        0.011821,
+        0.011795,
+        0.012037
       ]
     },
     {
       "id": "fit/gaussian_copula/d5",
       "import_module": "copulax.copulas",
-      "import_s": 0.251298,
-      "first_call_s": 3.588005,
-      "run_s": 2.771767,
-      "peak_rss_mb": 1850.6,
+      "import_s": 0.251061,
+      "first_call_s": 3.552068,
+      "run_s": 2.778751,
+      "peak_rss_mb": 1846.5,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3856,20 +3859,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        2.731354,
-        2.774845,
-        2.771767,
-        2.787225,
-        2.771041
+        2.713706,
+        2.837939,
+        2.753479,
+        2.778751,
+        2.83855
       ]
     },
     {
       "id": "fit_copula/gumbel_copula/kendall/d5",
       "import_module": "copulax.copulas",
-      "import_s": 0.251588,
-      "first_call_s": 0.359186,
-      "run_s": 0.012168,
-      "peak_rss_mb": 433.6,
+      "import_s": 0.252012,
+      "first_call_s": 0.343981,
+      "run_s": 0.011368,
+      "peak_rss_mb": 434.5,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3882,20 +3885,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.014374,
-        0.012168,
-        0.011687,
-        0.012354,
-        0.011766
+        0.012416,
+        0.011574,
+        0.011368,
+        0.011367,
+        0.011179
       ]
     },
     {
       "id": "fit_copula/independence_copula/kendall/d5",
       "import_module": "copulax.copulas",
-      "import_s": 0.252225,
-      "first_call_s": 1.9e-05,
-      "run_s": 1e-05,
-      "peak_rss_mb": 261.1,
+      "import_s": 0.248819,
+      "first_call_s": 2e-05,
+      "run_s": 1.1e-05,
+      "peak_rss_mb": 260.9,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3910,18 +3913,18 @@
       "run_s_all": [
         1.9e-05,
         1.2e-05,
+        1.1e-05,
         1e-05,
-        9e-06,
         9e-06
       ]
     },
     {
       "id": "fit_copula/joe_copula/kendall/d5",
       "import_module": "copulax.copulas",
-      "import_s": 0.250823,
-      "first_call_s": 0.384678,
-      "run_s": 0.043245,
-      "peak_rss_mb": 470.9,
+      "import_s": 0.254531,
+      "first_call_s": 0.377883,
+      "run_s": 0.043894,
+      "peak_rss_mb": 472.3,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3934,20 +3937,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.044555,
-        0.042603,
-        0.042721,
-        0.043245,
-        0.04466
+        0.043894,
+        0.04373,
+        0.045563,
+        0.04457,
+        0.043393
       ]
     },
     {
       "id": "fit_copula/student_t_copula/fc_mle/d5",
       "import_module": "copulax.copulas",
-      "import_s": 0.251555,
-      "first_call_s": 2.442955,
-      "run_s": 1.005594,
-      "peak_rss_mb": 1162.1,
+      "import_s": 0.254396,
+      "first_call_s": 2.443727,
+      "run_s": 0.989732,
+      "peak_rss_mb": 1163.2,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3960,20 +3963,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        1.002828,
-        1.002872,
-        1.010824,
-        1.019306,
-        1.005594
+        0.97954,
+        0.983552,
+        0.989732,
+        1.022928,
+        0.990247
       ]
     },
     {
       "id": "fit/student_t_copula/d5",
       "import_module": "copulax.copulas",
-      "import_s": 0.251393,
-      "first_call_s": 5.577462,
-      "run_s": 3.801448,
-      "peak_rss_mb": 2452.3,
+      "import_s": 0.252586,
+      "first_call_s": 5.551367,
+      "run_s": 3.806238,
+      "peak_rss_mb": 2459.4,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -3986,20 +3989,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        3.801448,
-        3.710331,
-        3.889046,
-        3.704485,
-        3.821818
+        3.806238,
+        3.753722,
+        3.891727,
+        3.815257,
+        3.628095
       ]
     },
     {
       "id": "fit/mvt_gh/em/d10",
       "import_module": "copulax.multivariate",
-      "import_s": 0.246128,
-      "first_call_s": 3.068376,
-      "run_s": 2.707047,
-      "peak_rss_mb": 733.3,
+      "import_s": 0.242899,
+      "first_call_s": 3.064534,
+      "run_s": 2.723731,
+      "peak_rss_mb": 734.2,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4012,20 +4015,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        2.684316,
-        2.687131,
-        2.707047,
-        2.718643,
-        2.737159
+        2.691179,
+        2.689671,
+        2.723731,
+        2.723785,
+        2.726948
       ]
     },
     {
       "id": "fit/mvt_gh/ldmle/d10",
       "import_module": "copulax.multivariate",
-      "import_s": 0.242383,
-      "first_call_s": 3.245562,
-      "run_s": 2.450317,
-      "peak_rss_mb": 1312.2,
+      "import_s": 0.24323,
+      "first_call_s": 3.253813,
+      "run_s": 2.502367,
+      "peak_rss_mb": 1309.9,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4038,20 +4041,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        2.499051,
-        2.447407,
-        2.449013,
-        2.542823,
-        2.450317
+        2.488499,
+        2.444912,
+        2.502367,
+        2.5244,
+        2.508511
       ]
     },
     {
       "id": "fit/mvt_normal/mle/d10",
       "import_module": "copulax.multivariate",
-      "import_s": 0.242758,
-      "first_call_s": 0.201727,
-      "run_s": 0.00041,
-      "peak_rss_mb": 323.3,
+      "import_s": 0.244176,
+      "first_call_s": 0.201721,
+      "run_s": 0.000412,
+      "peak_rss_mb": 324.4,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4064,20 +4067,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.001944,
-        0.000443,
-        0.00041,
-        0.000404,
-        0.000395
+        0.000792,
+        0.000448,
+        0.000409,
+        0.000412,
+        0.000394
       ]
     },
     {
       "id": "fit/mvt_skewed_t/em/d10",
       "import_module": "copulax.multivariate",
-      "import_s": 0.241333,
-      "first_call_s": 3.152792,
-      "run_s": 2.636263,
-      "peak_rss_mb": 660.5,
+      "import_s": 0.239666,
+      "first_call_s": 3.146124,
+      "run_s": 2.636625,
+      "peak_rss_mb": 662.2,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4090,20 +4093,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        2.615109,
-        2.636263,
-        2.628072,
-        2.647066,
-        2.675831
+        2.59542,
+        2.644402,
+        2.615883,
+        2.636625,
+        2.649232
       ]
     },
     {
       "id": "fit/mvt_skewed_t/ldmle/d10",
       "import_module": "copulax.multivariate",
-      "import_s": 0.245131,
-      "first_call_s": 1.78954,
-      "run_s": 0.945623,
-      "peak_rss_mb": 832.2,
+      "import_s": 0.241823,
+      "first_call_s": 1.764457,
+      "run_s": 0.901677,
+      "peak_rss_mb": 832.6,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4116,20 +4119,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.949306,
-        0.972175,
-        0.945623,
-        0.903516,
-        0.902134
+        0.912239,
+        0.949154,
+        0.882578,
+        0.894434,
+        0.901677
       ]
     },
     {
       "id": "fit/mvt_student_t/ldmle/d10",
       "import_module": "copulax.multivariate",
-      "import_s": 0.243945,
-      "first_call_s": 0.692025,
-      "run_s": 0.233753,
-      "peak_rss_mb": 577.8,
+      "import_s": 0.241932,
+      "first_call_s": 0.689175,
+      "run_s": 0.231366,
+      "peak_rss_mb": 580.5,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4142,20 +4145,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.234668,
-        0.224447,
-        0.233753,
-        0.234081,
-        0.221692
+        0.232463,
+        0.230132,
+        0.226668,
+        0.232029,
+        0.231366
       ]
     },
     {
       "id": "fit_copula/clayton_copula/kendall/d10",
       "import_module": "copulax.copulas",
-      "import_s": 0.253335,
-      "first_call_s": 0.975237,
-      "run_s": 0.652643,
-      "peak_rss_mb": 413.3,
+      "import_s": 0.2546,
+      "first_call_s": 0.967365,
+      "run_s": 0.653751,
+      "peak_rss_mb": 418.4,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4168,20 +4171,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.656099,
-        0.654056,
-        0.652538,
-        0.652152,
-        0.652643
+        0.654703,
+        0.654259,
+        0.653751,
+        0.652722,
+        0.650601
       ]
     },
     {
       "id": "fit_copula/frank_copula/kendall/d10",
       "import_module": "copulax.copulas",
-      "import_s": 0.257317,
-      "first_call_s": 1.308257,
-      "run_s": 0.690214,
-      "peak_rss_mb": 532.0,
+      "import_s": 0.251,
+      "first_call_s": 1.302522,
+      "run_s": 0.690628,
+      "peak_rss_mb": 535.9,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4194,20 +4197,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.69392,
-        0.690715,
-        0.690214,
-        0.6888,
-        0.688982
+        0.701484,
+        0.692172,
+        0.689451,
+        0.684716,
+        0.690628
       ]
     },
     {
       "id": "fit_copula/gaussian_copula/fc_mle/d10",
       "import_module": "copulax.copulas",
-      "import_s": 0.254153,
-      "first_call_s": 1.042684,
-      "run_s": 0.643273,
-      "peak_rss_mb": 439.6,
+      "import_s": 0.249095,
+      "first_call_s": 1.03279,
+      "run_s": 0.641098,
+      "peak_rss_mb": 439.4,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4220,20 +4223,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.646317,
-        0.643273,
-        0.641855,
-        0.643432,
-        0.639136
+        0.643678,
+        0.645267,
+        0.641098,
+        0.640914,
+        0.639412
       ]
     },
     {
       "id": "fit/gaussian_copula/d10",
       "import_module": "copulax.copulas",
-      "import_s": 0.251785,
-      "first_call_s": 4.988022,
-      "run_s": 3.557734,
-      "peak_rss_mb": 1947.0,
+      "import_s": 0.24819,
+      "first_call_s": 4.997001,
+      "run_s": 3.554679,
+      "peak_rss_mb": 1944.3,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4246,20 +4249,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        3.533163,
-        3.516716,
-        3.557734,
-        3.557734,
-        3.560699
+        3.559286,
+        3.504174,
+        3.53841,
+        3.554679,
+        3.569964
       ]
     },
     {
       "id": "fit_copula/gumbel_copula/kendall/d10",
       "import_module": "copulax.copulas",
-      "import_s": 0.251115,
-      "first_call_s": 0.948925,
-      "run_s": 0.636403,
-      "peak_rss_mb": 397.4,
+      "import_s": 0.248384,
+      "first_call_s": 0.947256,
+      "run_s": 0.634261,
+      "peak_rss_mb": 398.4,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4272,20 +4275,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.637259,
-        0.634995,
-        0.6346,
-        0.636403,
-        0.656984
+        0.636034,
+        0.634261,
+        0.634149,
+        0.634863,
+        0.633439
       ]
     },
     {
       "id": "fit_copula/independence_copula/kendall/d10",
       "import_module": "copulax.copulas",
-      "import_s": 0.248681,
+      "import_s": 0.251259,
       "first_call_s": 1.9e-05,
-      "run_s": 1.2e-05,
-      "peak_rss_mb": 272.7,
+      "run_s": 1e-05,
+      "peak_rss_mb": 273.7,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4298,20 +4301,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        1.8e-05,
+        1.7e-05,
         1.2e-05,
         1e-05,
         9e-06,
-        1.6e-05
+        9e-06
       ]
     },
     {
       "id": "fit_copula/joe_copula/kendall/d10",
       "import_module": "copulax.copulas",
-      "import_s": 0.249199,
-      "first_call_s": 0.980469,
-      "run_s": 0.666315,
-      "peak_rss_mb": 444.8,
+      "import_s": 0.247717,
+      "first_call_s": 0.966425,
+      "run_s": 0.662422,
+      "peak_rss_mb": 445.6,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4324,20 +4327,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.663604,
-        0.668071,
-        0.666326,
-        0.66385,
-        0.666315
+        0.661173,
+        0.6647,
+        0.662422,
+        0.663799,
+        0.660212
       ]
     },
     {
       "id": "fit_copula/student_t_copula/fc_mle/d10",
       "import_module": "copulax.copulas",
-      "import_s": 0.252513,
-      "first_call_s": 3.13808,
-      "run_s": 1.672825,
-      "peak_rss_mb": 1142.6,
+      "import_s": 0.24652,
+      "first_call_s": 3.12678,
+      "run_s": 1.669858,
+      "peak_rss_mb": 1133.1,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4350,20 +4353,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        1.668278,
-        1.664218,
-        1.672825,
-        1.717424,
-        1.684598
+        1.658491,
+        1.660608,
+        1.669858,
+        1.713252,
+        1.70378
       ]
     },
     {
       "id": "fit/student_t_copula/d10",
       "import_module": "copulax.copulas",
-      "import_s": 0.250322,
-      "first_call_s": 6.404227,
-      "run_s": 4.602469,
-      "peak_rss_mb": 2437.3,
+      "import_s": 0.250746,
+      "first_call_s": 6.401628,
+      "run_s": 4.629996,
+      "peak_rss_mb": 2426.3,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4376,19 +4379,19 @@
       },
       "repeats": 5,
       "run_s_all": [
-        4.602469,
-        4.537433,
-        4.692769,
-        4.47436,
-        4.660716
+        4.629996,
+        4.546591,
+        4.737847,
+        4.452022,
+        4.649458
       ]
     },
     {
       "id": "fit/GARCH(1,1)",
       "import_module": "copulax.timeseries",
-      "import_s": 0.356345,
-      "first_call_s": 5.595554,
-      "run_s": 0.301059,
+      "import_s": 0.349703,
+      "first_call_s": 5.561787,
+      "run_s": 0.302327,
       "peak_rss_mb": 1333.1,
       "fingerprint": {
         "system": "Darwin",
@@ -4402,20 +4405,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.300886,
-        0.301059,
-        0.298791,
-        0.336122,
-        0.302332
+        0.302327,
+        0.299589,
+        0.305155,
+        0.337176,
+        0.300762
       ]
     },
     {
       "id": "fit/EGARCH(1,1)",
       "import_module": "copulax.timeseries",
-      "import_s": 0.347463,
-      "first_call_s": 6.15395,
-      "run_s": 0.415154,
-      "peak_rss_mb": 1404.6,
+      "import_s": 0.346474,
+      "first_call_s": 6.008626,
+      "run_s": 0.412704,
+      "peak_rss_mb": 1401.2,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4428,20 +4431,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.415154,
-        0.413354,
-        0.456211,
-        0.411749,
-        0.415647
+        0.409472,
+        0.412033,
+        0.449034,
+        0.414774,
+        0.412704
       ]
     },
     {
       "id": "fit/ARMA(1,1)-GARCH(1,1)",
       "import_module": "copulax.timeseries",
-      "import_s": 0.346286,
-      "first_call_s": 10.520455,
-      "run_s": 1.334924,
-      "peak_rss_mb": 2512.8,
+      "import_s": 0.347116,
+      "first_call_s": 10.49441,
+      "run_s": 1.34024,
+      "peak_rss_mb": 2512.7,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4454,20 +4457,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        1.328195,
-        1.326475,
-        1.336545,
-        1.398662,
-        1.334924
+        1.322317,
+        1.34024,
+        1.327298,
+        1.409441,
+        1.348583
       ]
     },
     {
       "id": "corr/kendall/d5/n1_000",
       "import_module": "copulax.multivariate",
-      "import_s": 0.234006,
-      "first_call_s": 0.305437,
-      "run_s": 0.003985,
-      "peak_rss_mb": 335.0,
+      "import_s": 0.2386,
+      "first_call_s": 0.303622,
+      "run_s": 0.003966,
+      "peak_rss_mb": 337.7,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4480,20 +4483,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.004541,
-        0.003985,
-        0.003836,
-        0.003952,
-        0.004063
+        0.004515,
+        0.003966,
+        0.004699,
+        0.003804,
+        0.003919
       ]
     },
     {
       "id": "corr/kendall/d5/n2_500",
       "import_module": "copulax.multivariate",
-      "import_s": 0.235936,
-      "first_call_s": 0.298961,
-      "run_s": 0.017016,
-      "peak_rss_mb": 381.2,
+      "import_s": 0.232587,
+      "first_call_s": 0.306745,
+      "run_s": 0.017277,
+      "peak_rss_mb": 374.5,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4506,20 +4509,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.017385,
-        0.017156,
-        0.016817,
-        0.017016,
-        0.016849
+        0.01736,
+        0.017426,
+        0.016984,
+        0.017277,
+        0.016921
       ]
     },
     {
       "id": "corr/kendall/d5/n5_000",
       "import_module": "copulax.multivariate",
-      "import_s": 0.233288,
-      "first_call_s": 0.339445,
-      "run_s": 0.064421,
-      "peak_rss_mb": 529.7,
+      "import_s": 0.233086,
+      "first_call_s": 0.34024,
+      "run_s": 0.064535,
+      "peak_rss_mb": 528.6,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4532,20 +4535,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.064421,
-        0.063328,
-        0.064592,
-        0.063445,
-        0.065796
+        0.065454,
+        0.064535,
+        0.064566,
+        0.06412,
+        0.064096
       ]
     },
     {
       "id": "copula_rvs/frank_copula/d2/n10_000",
       "import_module": "copulax.copulas",
-      "import_s": 0.249239,
-      "first_call_s": 0.481999,
-      "run_s": 0.01706,
-      "peak_rss_mb": 407.0,
+      "import_s": 0.245387,
+      "first_call_s": 0.490689,
+      "run_s": 0.016275,
+      "peak_rss_mb": 408.6,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4558,20 +4561,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.017007,
-        0.01706,
-        0.016914,
-        0.017132,
-        0.017135
+        0.016755,
+        0.016275,
+        0.016241,
+        0.016419,
+        0.016266
       ]
     },
     {
       "id": "copula_rvs/frank_copula/d2/n100_000",
       "import_module": "copulax.copulas",
-      "import_s": 0.247385,
-      "first_call_s": 0.545829,
-      "run_s": 0.163558,
-      "peak_rss_mb": 1276.2,
+      "import_s": 0.245624,
+      "first_call_s": 0.539601,
+      "run_s": 0.159986,
+      "peak_rss_mb": 1277.0,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4584,20 +4587,20 @@
       },
       "repeats": 5,
       "run_s_all": [
-        0.161506,
-        0.168335,
-        0.163558,
-        0.161342,
-        0.166047
+        0.161627,
+        0.158969,
+        0.162444,
+        0.158492,
+        0.159986
       ]
     },
     {
-      "id": "copula_rvs/frank_copula/d2/n1_000_000",
+      "id": "copula_rvs/frank_copula/d2/n300_000",
       "import_module": "copulax.copulas",
-      "import_s": 0.253603,
-      "first_call_s": 2.098291,
-      "run_s": 3.121985,
-      "peak_rss_mb": null,
+      "import_s": 0.250886,
+      "first_call_s": 0.784305,
+      "run_s": 0.478047,
+      "peak_rss_mb": 3191.2,
       "fingerprint": {
         "system": "Darwin",
         "machine": "arm64",
@@ -4610,59 +4613,62 @@
       },
       "repeats": 5,
       "run_s_all": [
-        3.121985
-      ],
-      "error": "stopped by the memory limit: resident memory 13,569 MB after 5.9 s, above the limit of 12,288 MB"
+        0.473275,
+        0.47352,
+        0.481619,
+        0.483852,
+        0.478047
+      ]
     }
   ],
   "not_run": [
     {
       "id": "fit_copula/gh_copula/ecme/d2",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/gh_copula/ecme_double_gamma/d2",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/gh_copula/ecme_outer_gamma/d2",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/gh_copula/fc_mle/d2",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/gh_copula/mle/d2",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit/gh_copula/d2",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/skewed_t_copula/ecme/d2",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/skewed_t_copula/ecme_double_gamma/d2",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/skewed_t_copula/ecme_outer_gamma/d2",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/skewed_t_copula/fc_mle/d2",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/skewed_t_copula/mle/d2",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit/skewed_t_copula/d2",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/amh_copula/kendall/d5",
@@ -4670,51 +4676,51 @@
     },
     {
       "id": "fit_copula/gh_copula/ecme/d5",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/gh_copula/ecme_double_gamma/d5",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/gh_copula/ecme_outer_gamma/d5",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/gh_copula/fc_mle/d5",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/gh_copula/mle/d5",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit/gh_copula/d5",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/skewed_t_copula/ecme/d5",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/skewed_t_copula/ecme_double_gamma/d5",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/skewed_t_copula/ecme_outer_gamma/d5",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/skewed_t_copula/fc_mle/d5",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/skewed_t_copula/mle/d5",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit/skewed_t_copula/d5",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/amh_copula/kendall/d10",
@@ -4722,68 +4728,73 @@
     },
     {
       "id": "fit_copula/gh_copula/ecme/d10",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/gh_copula/ecme_double_gamma/d10",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/gh_copula/ecme_outer_gamma/d10",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/gh_copula/fc_mle/d10",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/gh_copula/mle/d10",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit/gh_copula/d10",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/skewed_t_copula/ecme/d10",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/skewed_t_copula/ecme_double_gamma/d10",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/skewed_t_copula/ecme_outer_gamma/d10",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/skewed_t_copula/fc_mle/d10",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit_copula/skewed_t_copula/mle/d10",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "fit/skewed_t_copula/d10",
-      "reason": "every fit of this copula takes minutes to hours, the four methods that 4.0.0 removes included; the status audit of December 2026 timed them"
+      "reason": "every fit of this copula takes minutes to hours; the status audit of December 2026 timed them"
     },
     {
       "id": "ppf-brent/gh/n10_000",
-      "reason": "the peaks 1,663.6 MB at 100 and 3,215.2 MB at 1,000, extrapolated in proportion to the size, give 18,731.2 MB at 10,000, not under the limit of 8,192 MB"
+      "reason": "the peaks 1,658.5 MB at 100 and 3,214.7 MB at 1,000, extrapolated in proportion to the size, give 18,776.7 MB at 10,000; times the margin of 1.5, 28,165.0 MB, not under the limit of 8,192 MB"
     },
     {
       "id": "ppf-brent/nig/n10_000",
-      "reason": "the peaks 1,173.4 MB at 100 and 3,467.8 MB at 1,000, extrapolated in proportion to the size, give 26,411.8 MB at 10,000, not under the limit of 8,192 MB"
+      "reason": "the peaks 1,168.9 MB at 100 and 3,466.4 MB at 1,000, extrapolated in proportion to the size, give 26,441.4 MB at 10,000; times the margin of 1.5, 39,662.1 MB, not under the limit of 8,192 MB"
     },
     {
       "id": "ppf-brent/skewed_t/n10_000",
-      "reason": "the peaks 1,090.9 MB at 100 and 2,658.1 MB at 1,000, extrapolated in proportion to the size, give 18,330.1 MB at 10,000, not under the limit of 8,192 MB"
+      "reason": "the peaks 1,092.4 MB at 100 and 2,658.2 MB at 1,000, extrapolated in proportion to the size, give 18,316.2 MB at 10,000; times the margin of 1.5, 27,474.3 MB, not under the limit of 8,192 MB"
+    },
+    {
+      "id": "copula_rvs/frank_copula/d2/n1_000_000",
+      "reason": "the peaks 1,277.0 MB at 100,000 and 3,191.2 MB at 300,000, extrapolated in proportion to the size, give 9,890.9 MB at 1,000,000; times the margin of 1.5, 14,836.3 MB, not under the limit of 12,288 MB"
     }
   ],
   "refused": [
     "ppf-brent/gh/n10_000",
     "ppf-brent/nig/n10_000",
-    "ppf-brent/skewed_t/n10_000"
+    "ppf-brent/skewed_t/n10_000",
+    "copula_rvs/frank_copula/d2/n1_000_000"
   ]
 }
