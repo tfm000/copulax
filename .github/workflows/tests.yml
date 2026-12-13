@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
 
     steps:
       - uses: actions/checkout@v4
@@ -135,7 +135,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
         # marker/workers/timeout/coverage are supplied entirely through
         # `include` and are deliberately not declared as matrix axes. An
         # include entry may add a key to an existing combination, and may
@@ -147,9 +147,9 @@ jobs:
         # name collides with an existing required status check.
         #
         # Every entry that names `os`/`python-version` matches an existing
-        # combination exactly, so the nine job names are unchanged.
+        # combination exactly, so the twelve job names are unchanged.
         include:
-          # Defaults applied to all nine legs: the light selection, the
+          # Defaults applied to all twelve legs: the light selection, the
           # 4-vCPU worker count and the light-leg timeout. Worker counts are
           # pinned per runner class rather than left to -n auto, which
           # resolves through psutil when it is importable and through CPU
@@ -164,10 +164,10 @@ jobs:
           - os: macos-latest
             workers: 3
           # The two heavy legs run the full "not slow" selection, both on
-          # ubuntu: the newest interpreter, which is also the coverage
-          # producer, and the oldest supported one. The heavy tier on macOS
-          # and Windows runs every night from scheduled.yml rather than on
-          # every pull request.
+          # ubuntu: Python 3.13, which is also the coverage producer, and the
+          # oldest supported interpreter. Python 3.14 runs the light selection
+          # on all three systems. The heavy tier on macOS and Windows runs
+          # every night from scheduled.yml rather than on every pull request.
           #
           # Heavy legs are pinned to 2 workers: xdist workers are separate
           # processes whose JAX kernel and fitted-model residency accumulates
