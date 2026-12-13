@@ -11671,24 +11671,25 @@ def test_n_70_zscore_constant_column(value):
     replaces only an exact 0 by 1 (``_safe_scale``, ``data_scaler.py:195-197``). Where
     the float64 mean of the column is not its value, the standard deviation is that
     residue, the clamp does not act, and (x − mean)/std is ±1 in every row. The three
-    values are chosen so that this holds however a backend adds and divides: over all
+    values are chosen so that this holds in whatever order a backend adds the ten
+    terms and whether it divides their sum by 10 or multiplies it by 0.1: over all
     4,862 orders and groupings of a sum of ten terms (the full binary trees with ten
     leaves), ten copies of 0.11 sum to 1.1 and of 0.027 to 0.27 under every one, and of
-    123456.789 to one of two sums, and none of these sums, divided by 10 or multiplied
-    by 0.1, is the value; every mean is above it. Today the scale is 1.39e-17,
-    3.47e-18 and 1.46e-11 and the column is −1.0 in every row. A value whose mean is
-    exact under some orders would pass under them with the defect in place: ten
-    copies of 0.1 under 3,550 of the trees and of 1/3 under 2,194 (sum divided by 10),
+    123456.789 to one of two sums, and each of these sums gives a mean above the value
+    under both forms. Today the scale is 1.39e-17, 3.47e-18 and 1.46e-11 and the
+    column is −1.0 in every row. A value whose mean is exact under some orders would
+    pass under them with the defect in place: ten copies of 0.1 under 3,550 of the
+    trees and of 1/3 under 2,194 (either form), of 1/9 under 384 (the sum times 0.1),
     and on this machine the mean of ten copies of 0.123456789 is exact. The docstring
-    (``data_scaler.py:55-57``) clamps zero-variance features to a
-    scale of 1, so a constant column is scaled to 0, as it is for 7.0, whose mean is
-    exact (``test_data_scaler.py:150`` uses 7.0 and cannot see this). Correct: 0 in
-    the constant column, up to the rounding of x − mean (below 1e-11 here), and an
-    unchanged scaling of the other column. A control on a column of 7.0 gives 0 (to
-    1e-12; it is 0 today), and the varying column is guarded against (x − mean)/std
-    from NumPy with divisor n (relative 1e-12). Tolerance: |z| at most 1e-9 in the
-    constant column, far below today's 1 and above the 1.5e-11 rounding of
-    123456.789.
+    (``data_scaler.py:55-57``) clamps zero-variance features to a scale of 1, so a
+    constant column is scaled to 0, as it is for 7.0, whose mean is exact
+    (``test_data_scaler.py:150`` uses 7.0 and cannot see this). Correct: 0 in the
+    constant column, up to the rounding of x − mean (at most 1.5e-11 here, for
+    123456.789), and an unchanged scaling of the other column. A control on a column
+    of 7.0 gives 0 (to 1e-12; it is 0 today), and the varying column is guarded
+    against (x − mean)/std from NumPy with divisor n (relative 1e-12). Tolerance: |z|
+    at most 1e-9 in the constant column, far below today's 1 and above the 1.5e-11
+    rounding of 123456.789.
     """
     rng = np.random.default_rng(0)
     varying = rng.normal(size=10)
