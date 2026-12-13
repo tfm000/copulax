@@ -12181,16 +12181,7 @@ def test_n_77_nig_mle_fit_maximum(seed):
     fitted = nig.fit(jnp.asarray(x), method="mle").params
     estimate = [float(fitted[k]) for k in ("alpha", "beta", "delta", "mu")]
     truth = loglik(np.array([alpha, beta, delta, mu]))
-    maximum = -np.inf
-    for start in ([alpha, beta, delta, mu], estimate):
-        result = scipy.optimize.minimize(
-            lambda p: -loglik(p),
-            x0=start,
-            method="Nelder-Mead",
-            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
-        )
-        _require(bool(result.success), f"the outside maximisation: {result.message}")
-        maximum = max(maximum, -float(result.fun))
+    maximum = _nelder_mead_maximum(loglik, [[alpha, beta, delta, mu], estimate])
     _require(
         np.isfinite(truth) and maximum >= truth,
         f"the outside maximum {maximum!r} is below the truth's {truth!r}",
