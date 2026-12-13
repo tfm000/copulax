@@ -10916,7 +10916,7 @@ def test_n_55_gumbel_sampler_upper_corner(theta, q):
     overflowed rows to the lower corner, which the first statistic, counting the
     upper tail only, accepts. At θ = 2 it is 0 today (0.012 and 0.021 expected); it
     is not required there, since a correct sampler has such a row at θ = 2 with
-    probability up to 2 %. What the test cannot tell apart: an excess in the tail of
+    probability up to 2.1 %. What the test cannot tell apart: an excess in the tail of
     less than four standard errors, about 19 and 21 rows here (float64 at θ = 1.01,
     with 1 to 3 rows at the corner, is not a case for that reason), and a repair
     that draws the overflowed rows from another law spread over the square,
