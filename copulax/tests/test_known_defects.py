@@ -827,8 +827,11 @@ KNOWN_DEFECTS: dict[str, str] = {
         '`kpss(..., regression="ct")`, `adf(..., regression="c")` and `arch_lm` in '
         "float32 at ordinary sizes: The statistic and its p-value are NaN, because the "
         "solve refuses a Gram matrix of the raw columns whose condition number exceeds "
-        "0.1/eps, where the statistic does not depend on the scale of the series; "
-        "`arch_lm` of 500 standard normals times 5e-5 is NaN where it is 7.5291245."
+        "0.1/eps, where the statistic does not depend on the scale of the series "
+        "(`arch_lm` of 500 standard normals times 5e-5 is NaN where it is 7.5291245); "
+        "one repair, an `ols_fit` free of the scale of its columns, covers that solve "
+        "and the floor under the total sum of squares in R², which at 1e-10 still "
+        "gives 494.99994."
     ),
     "N-83": (
         "`kpss` on a constant series and at tiny scale: The long-run variance in the "
@@ -8492,7 +8495,9 @@ def test_n_20_adf_trend_float32():
     2026 hold NaN in 6 of their 8 cases with a trend. The cause is the conditioning
     of the regression: here the Gram matrix of its design has condition number
     3.1e6, above 0.1/eps = 8.4e5 in single precision, and 84 with the trend divided
-    by its length, a change that leaves the statistic as it is. The series is an
+    by its length, a change that leaves the statistic as it is. Row N-82 holds the
+    same solve and the same repair at other scales, lengths and functions
+    (``arch_lm``, ``kpss`` and ``adf``, in both precisions). The series is an
     AR(1) with coefficient 0.6 over 500 standard normals of NumPy's generator with
     seed 42, and the test uses 18 lags. The reference is
     :func:`_adf_trend_statistic` in float64, −6.046410, which the library's 64-bit
@@ -12966,7 +12971,13 @@ def test_n_82_regression_diagnostics_scale(function, size, precision):
     (X′X)⁻¹ (times 1/c), is too. KPSS: the residuals of y on (1, t) and their
     partial sums scale with c, and the statistic is their ratio. Correct: at every
     scale and length the statistic of the same series at unit scale, here from
-    NumPy.
+    NumPy. One repair covers every case: ``ols_fit`` free of the scale of its
+    columns, in both lines where it is not today, the condition test on the Gram
+    matrix of the raw columns (``_ols.py:123``, ``_se.py:88``) and the floor under
+    the total sum of squares in R² = 1 − RSS/max(TSS, 1e-30) (``_ols.py:132-133``).
+    That floor is one of three of a kind, a variance floored at 1e-30 in a ratio that
+    does not depend on the scale; rows N-83 (``kpss``, ``_unit_root.py:419``) and
+    N-85 (``acf``, ``_diagnostics.py:104-105``) hold the other two.
 
     Cases, with the condition number of the Gram matrix over the threshold (each
     computed here in NumPy and required to be at least 10 times it, so that the
@@ -12974,26 +12985,26 @@ def test_n_82_regression_diagnostics_scale(function, size, precision):
     matrix it forms, agrees with it to three digits in every case). In float64, on
     the 500 standard normals of NumPy's generator seeded 0, ``arch_lm(c·z, lags=5)``
     at c = 5e-5 (160 times; the number goes with c⁻⁴ below unit scale, and the total
-    sum of squares of the regressand, 8.2e-15, is far above the floor named below),
+    sum of squares of the regressand, 8.2e-15, is far above the floor named above),
     c = 1e4 (571 times) and c = 1e-10 (1e25 times), where the statistic is
     7.5291245412 at unit scale; it is NaN at c = 1e-4 as well, at 10.0 times, too
     close to the guard for a case, and finite and within 2.2e-14 of that at c = 2e-4
     and 1e3, where the number is 0.627 and 0.0571 times the threshold. The third case
-    is the one that still fails when the solve alone is repaired: at c = 1e-10 the
-    total sum of squares of the regressand is 1.3e-37, below the floor of 1e-30 in
-    R² = 1 − RSS/max(TSS, 1e-30) (``_ols.py:132-133``), and least squares on the
-    scaled columns with that floor kept gives 494.99994 of a possible 495, a
-    rejection for white noise. ``adf(c·y, regression="ct")`` at c = 1e-4 (23.9
-    times), y the AR(1) recursion with coefficient 0.5 over the first 2,000 standard
-    normals of the same generator: the statistic is −8.0294452 at unit scale with
-    the 26 lags the call chooses, and NaN at c = 2e-4 (5.98 times) as well. In
-    float32: ``kpss(y, regression="ct")`` on the 4,000 normals at unit scale (25.4
-    times; finite at n = 500 and 700 and NaN from 800 on, at 6.36 times for n = 2,000
-    and 14.3 for 3,000); ``adf(r, regression="c")`` on
-    500 returns of size 1e-3, the AR(1) recursion with coefficient 0.2 times 1e-3
-    (132 times; at size 1e-2, the size of daily returns, it is NaN as well, at 1.32
-    times, too close to the threshold for a case); ``arch_lm(c·z, lags=5)`` at
-    c = 1e-2 (53 times).
+    holds until both lines of the repair are free of the scale: at c = 1e-10 the
+    total sum of squares of the regressand is 1.3e-37, below the floor, and with the
+    floor kept the library's solve with its condition test lifted in memory, like
+    least squares on the scaled columns, gives 494.99994 of a possible 495, a
+    rejection for white noise (7.5291245412 with the floor lifted as well).
+    ``adf(c·y, regression="ct")`` at c = 1e-4 (23.9 times), y the AR(1) recursion
+    with coefficient 0.5 over the first 2,000 standard normals of the same
+    generator: the statistic is −8.0294452 at unit scale with the 26 lags the call
+    chooses, and NaN at c = 2e-4 (5.98 times) as well. In float32:
+    ``kpss(y, regression="ct")`` on the 4,000 normals at unit scale (25.4 times;
+    finite at n = 500 and 700 and NaN from 800 on, at 6.36 times for n = 2,000 and
+    14.3 for 3,000); ``adf(r, regression="c")`` on 500 returns of size 1e-3, the
+    AR(1) recursion with coefficient 0.2 times 1e-3 (132 times; at size 1e-2, the
+    size of daily returns, it is NaN as well, at 1.32 times, too close to the
+    threshold for a case); ``arch_lm(c·z, lags=5)`` at c = 1e-2 (53 times).
 
     Expected value: the statistic from NumPy by least squares on the series at unit
     scale, :func:`_arch_lm_statistic`, :func:`_kpss_statistic` and
@@ -13015,10 +13026,9 @@ def test_n_82_regression_diagnostics_scale(function, size, precision):
     (``adf`` at size 1e-3; 1.03e-5 for ``arch_lm``, 1.06e-7 for ``kpss``), which it
     exceeds 2.6 times. The p-value, a function of the statistic (``chi2.sf``,
     MacKinnon's surface, the table of KPSS), is not asserted. Row N-20 holds one
-    float32 case of this solve, ``adf`` with a trend at unit scale; this row stands
-    apart because N-20's test runs in the float32 session only, and a repair for
-    float32 that leaves the float64 solve as it is turns N-20 green and not this.
-    One row for both precisions: one solve, one repair. No test of the suite pins
+    float32 case of this solve, ``adf`` with a trend at unit scale; the same repair
+    turns it, and it is a row of its own only because it was registered first. One
+    row for both precisions: one function, one repair. No test of the suite pins
     the NaN or a value at these scales;
     ``test_ols_near_singular_no_silent_finite_se``
     (``test_timeseries_standard_errors.py:565``) requires NaN for a design with two
