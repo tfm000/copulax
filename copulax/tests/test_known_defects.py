@@ -13264,8 +13264,18 @@ def test_n_84_fitter_filter_level(gof_test):
     they do today (p-values 0.989 and 0.962) and after any repair; a repair that
     removes every family does not pass. The assertion: the call with
     ``distributions=[normal]`` and ``significance_level=0.05`` does not keep the
-    normal family, or raises; a repair that removes the argument or renames it
-    passes as a refusal, which the test cannot tell apart.
+    normal family, or raises. The refusal it accepts is one that depends on the
+    sample, such as an error where no family is kept; a call that refuses the
+    arguments themselves refuses the control as well, which makes the same call
+    outside :func:`raised`, and the test then fails there with that error. The
+    nearest wrong behaviour the test accepts is today's filter with a larger level:
+    any level above the sample's fixed-law p-value and not above the control's
+    removes the sample and keeps the control, from 0.0757 to 0.988 for the
+    Kolmogorov statistic and from 0.0842 to 0.962 for Cramér-von Mises, twice the
+    level, 0.10, for one. Such a filter stays far from its level: over the 20,000
+    null samples the fixed-law p-value is below 0.10 in 26 of them for the
+    Kolmogorov statistic and in 1 for Cramér-von Mises (measured, not asserted),
+    where a filter of that level removes the family from about 2,000.
 
     Not asserted: the size under the null, which would need thousands of fits per
     run; ``batch_univariate_fitter``, the same filter line, which gives the same
