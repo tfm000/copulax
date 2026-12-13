@@ -53,16 +53,19 @@ data replaces it:
   series, read through the loader of the test suite
   (``copulax.tests._timeseries_helpers.series``).
 
-The cases whose memory grows with their size are approached in steps, each step a
-case of its own run before the full size: the root-finding quantile of every
-family, above, and two more at the end of the run:
+The cases whose memory grows with their size are approached in steps, each size a
+case of its own, run in ascending order of size: the root-finding quantile of every
+family, above, and two more at the end of the run.  The runner decides from the
+peaks of the smaller sizes whether a larger one starts (``run.py`` describes the
+rule):
 
 - ``corr/kendall/d5/n<n>``: ``copulax.multivariate.corr(x, method="kendall")`` on
   5 columns of standard normal draws of a NumPy generator, at n = 1,000, 2,500 and
   5,000 observations (``n1_000``, ``n2_500``, ``n5_000``);
 - ``copula_rvs/frank_copula/d2/n<n>``: ``copula_rvs`` of the Frank copula at
-  ``example_params(dim=2)``, 10,000, 100,000 and 1,000,000 draws (``n10_000``,
-  ``n100_000``, ``n1_000_000``); the last is the last case of the run.
+  ``example_params(dim=2)``, 10,000, 100,000, 300,000 and 1,000,000 draws
+  (``n10_000``, ``n100_000``, ``n300_000``, ``n1_000_000``); the last is the last
+  case of the run.
 
 What is built from the library
 ------------------------------
@@ -90,6 +93,7 @@ the two stepped cases at the end.
 """
 
 import inspect
+import itertools
 from collections.abc import Callable, Iterable, Mapping
 from types import ModuleType
 from typing import Any
@@ -145,17 +149,16 @@ PPF_BRENT_SIZES: tuple[int, ...] = (100, 1_000, 10_000)
 DIMENSIONS: tuple[int, ...] = (2, 5, 10)
 
 #: The copulas none of whose fits is run.  Written out, as the library cannot say
-#: what a fit costs: every fit of these two takes minutes to hours, the four methods
-#: that 4.0.0 removes included, and the status audit of December 2026 timed them.
-#: The suite's slow tier also holds jit-wrapped multivariate EM fits, time-series
-#: fits with GH innovations and finite-difference Hessian checks; none of these is a
-#: case here.
+#: what a fit costs: every fit of these two takes minutes to hours, and the status
+#: audit of December 2026 timed them.  The suite's slow tier also holds jit-wrapped
+#: multivariate EM fits, time-series fits with GH innovations and finite-difference
+#: Hessian checks; none of these is a case here.
 SLOW_COPULAS: tuple[str, ...] = ("gh_copula", "skewed_t_copula")
 
 #: The reason given in ``not_run`` for every fit of the copulas of SLOW_COPULAS.
 SLOW_COPULA_REASON = (
-    "every fit of this copula takes minutes to hours, the four methods that 4.0.0 "
-    "removes included; the status audit of December 2026 timed them"
+    "every fit of this copula takes minutes to hours; the status audit of December "
+    "2026 timed them"
 )
 
 #: The copulas whose joint fit (``fit``: the margins, then the copula) is timed
@@ -185,12 +188,13 @@ KENDALL_SIZES: tuple[int, ...] = (1_000, 2_500, 5_000)
 
 #: The dimension, and the numbers of draws in their order, of the Frank cases.
 FRANK_DIMENSION = 2
-FRANK_SIZES: tuple[int, ...] = (10_000, 100_000, 1_000_000)
+FRANK_SIZES: tuple[int, ...] = (10_000, 100_000, 300_000, 1_000_000)
 
 #: The resident-memory limit of every case, in MB of 2**20 bytes: 8 GB.
 MEMORY_LIMIT_MB = 8 * 1024
 
-#: The limit of the one case of a million Frank draws: 12 GB.
+#: The limit of the one case of a million Frank draws, the last of FRANK_SIZES:
+#: 12 GB.  The smaller Frank sizes have MEMORY_LIMIT_MB.
 FRANK_FULL_LIMIT_MB = 12 * 1024
 
 #: The public subpackage that holds the object of each kind of case, whose import
@@ -329,7 +333,7 @@ def _stepped(
     full_limit_mb: int,
     **fields: Any,
 ) -> list[dict[str, Any]]:
-    """Return the cases of a size approached in steps, the full size last.
+    """Return the cases of a size approached in steps, in ascending order of size.
 
     A size is written with an underscore between thousands (``n10_000``), so that
     the id of one size never contains that of another and ``--only`` with a whole
@@ -339,31 +343,39 @@ def _stepped(
         prefix: The id of the cases without the size, such as
             ``"corr/kendall/d5"``.
         kind: The kind of the cases.
-        sizes: The sizes in ascending order, the full size last.
+        sizes: Three or more sizes in ascending order, the full size last.
         growth: How the peak memory grows with the size: ``"linear"`` or
             ``"square"``.
-        full_limit_mb: The memory limit of the full size.
+        full_limit_mb: The memory limit of the full size; every smaller size has
+            :data:`MEMORY_LIMIT_MB`.
         **fields: Further arguments of every case.
 
     Returns:
-        One case per size.  The full size carries ``steps``: the ids and the sizes
-        of the smaller cases, its own size and the growth, from which the runner
-        extrapolates its peak before deciding to run it.
+        One case per size, each carrying ``steps``: the id without the size
+        (``series``), the position of its size (``index``), the ids and the sizes of
+        every size of the case (``ids``, ``sizes``) and the growth.  The runner runs
+        the first two sizes, and extrapolates the peak of every later size from the
+        peaks of the two before it before deciding to run it.
+
+    Raises:
+        ValueError: If there are fewer than three sizes, or they do not ascend.
     """
+    if len(sizes) < 3 or any(a >= b for a, b in itertools.pairwise(sizes)):
+        raise ValueError(f"{prefix}: three or more ascending sizes needed, not {sizes}")
     ids = [f"{prefix}/n{size:_}" for size in sizes]
-    cases = [
-        _case(case_id, kind, n=size, **fields)
-        for case_id, size in zip(ids[:-1], sizes[:-1], strict=True)
-    ]
-    steps = {
-        "of": ids[:-1],
-        "sizes": list(sizes[:-1]),
-        "size": sizes[-1],
-        "growth": growth,
-    }
-    cases.append(
-        _case(ids[-1], kind, n=sizes[-1], limit_mb=full_limit_mb, steps=steps, **fields)
-    )
+    cases = []
+    for index, (case_id, size) in enumerate(zip(ids, sizes, strict=True)):
+        steps = {
+            "series": prefix,
+            "index": index,
+            "ids": list(ids),
+            "sizes": list(sizes),
+            "growth": growth,
+        }
+        limit = full_limit_mb if index == len(sizes) - 1 else MEMORY_LIMIT_MB
+        cases.append(
+            _case(case_id, kind, n=size, limit_mb=limit, steps=steps, **fields)
+        )
     return cases
 
 
@@ -378,7 +390,9 @@ def list_cases() -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     Returns:
         The cases, each the plain mapping of :func:`_case`; multivariate and
         copula fits also carry ``dim`` and ``group``, their id without the
-        dimension.  Then the configurations not run, each ``{"id", "reason"}``.
+        dimension, and the sizes of a stepped case carry the ``steps`` of
+        :func:`_stepped`.  Then the configurations not run, each
+        ``{"id", "reason"}``.
 
     Raises:
         ValueError: If two cases have the same id.
