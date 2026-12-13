@@ -828,7 +828,7 @@ KNOWN_DEFECTS: dict[str, str] = {
         "float32 at ordinary sizes: The statistic and its p-value are NaN, because the "
         "solve refuses a Gram matrix of the raw columns whose condition number exceeds "
         "0.1/eps, where the statistic does not depend on the scale of the series; "
-        "`arch_lm` of 500 standard normals times 1e-4 is NaN where it is 7.5291245."
+        "`arch_lm` of 500 standard normals times 5e-5 is NaN where it is 7.5291245."
     ),
     "N-83": (
         "`kpss`, `acf`, `pacf` and `ljung_box` on a constant series and at tiny scale: "
@@ -12852,11 +12852,11 @@ def _diagnostic_scale_case(
 ]:
     """Return the pieces of a case of N-82.
 
-    The series come from the 2,000 standard normals of NumPy's generator seeded 0:
+    The series come from the 4,000 standard normals of NumPy's generator seeded 0:
     for ``arch_lm`` the first 500, times ``size``; for ``kpss`` with a trend the first
     ``size`` of them; for ``adf`` the AR(1) recursion from 0, with coefficient 0.5
-    over all 2,000 (``"adf-ct"``) or 0.2 over the first 500 (``"adf-c"``), times
-    ``size``.
+    over the first 2,000 (``"adf-ct"``) or 0.2 over the first 500 (``"adf-c"``),
+    times ``size``.
 
     Parameters
     ----------
@@ -12874,7 +12874,7 @@ def _diagnostic_scale_case(
         scale and the lag count; and the design of the regression, given the series
         of the case and the lag count.
     """
-    draws = np.random.default_rng(0).standard_normal(2000)
+    draws = np.random.default_rng(0).standard_normal(4000)
     if function == "arch_lm":
         return (
             partial(arch_lm, lags=5),
@@ -12911,15 +12911,15 @@ def _diagnostic_scale_case(
 @pytest.mark.parametrize(
     ("function", "size", "precision"),
     [
-        pytest.param("arch_lm", 1e-4, "float64", id="float64-arch-lm-c-1e-4"),
+        pytest.param("arch_lm", 5e-5, "float64", id="float64-arch-lm-c-5e-5"),
         pytest.param("arch_lm", 1e4, "float64", id="float64-arch-lm-c-1e4"),
         pytest.param("arch_lm", 1e-10, "float64", id="float64-arch-lm-c-1e-10"),
         pytest.param("adf-ct", 1e-4, "float64", id="float64-adf-ct-c-1e-4"),
         pytest.param(
             "kpss-ct",
-            2000,
+            4000,
             "float32",
-            id="float32-kpss-ct-n-2000",
+            id="float32-kpss-ct-n-4000",
             marks=pytest.mark.float32,
         ),
         pytest.param(
@@ -12961,22 +12961,27 @@ def test_n_82_regression_diagnostics_scale(function, size, precision):
     NumPy.
 
     Cases, with the condition number of the Gram matrix over the threshold (each
-    computed here in NumPy and required to be at least 4 times it, so that the
-    cause is present on any machine). In float64, on the 500 standard normals of
-    NumPy's generator seeded 0, ``arch_lm(c·z, lags=5)`` at c = 1e-4 (10.0 times),
+    computed here in NumPy and required to be at least 10 times it, so that the
+    cause is present on any machine; the library's own number, that of the Gram
+    matrix it forms, agrees with it to three digits in every case). In float64, on
+    the 500 standard normals of NumPy's generator seeded 0, ``arch_lm(c·z, lags=5)``
+    at c = 5e-5 (160 times; the number goes with c⁻⁴ below unit scale, and the total
+    sum of squares of the regressand, 8.2e-15, is far above the floor named below),
     c = 1e4 (571 times) and c = 1e-10 (1e25 times), where the statistic is
-    7.5291245412 at unit scale; it is finite and within 2.2e-14 of that at c = 2e-4
+    7.5291245412 at unit scale; it is NaN at c = 1e-4 as well, at 10.0 times, too
+    close to the guard for a case, and finite and within 2.2e-14 of that at c = 2e-4
     and 1e3, where the number is 0.627 and 0.0571 times the threshold. The third case
     is the one that still fails when the solve alone is repaired: at c = 1e-10 the
     total sum of squares of the regressand is 1.3e-37, below the floor of 1e-30 in
     R² = 1 − RSS/max(TSS, 1e-30) (``_ols.py:132-133``), and least squares on the
     scaled columns with that floor kept gives 494.99994 of a possible 495, a
     rejection for white noise. ``adf(c·y, regression="ct")`` at c = 1e-4 (23.9
-    times), y the AR(1) recursion with coefficient 0.5 over 2,000 standard normals
-    of the same generator: the statistic is −8.0294452 at unit scale with the 26
-    lags the call chooses, and NaN at c = 2e-4 (5.98 times) as well. In float32:
-    ``kpss(y, regression="ct")`` on the 2,000 normals at unit scale (6.36 times;
-    finite at n = 500 and 700 and NaN from 800 on); ``adf(r, regression="c")`` on
+    times), y the AR(1) recursion with coefficient 0.5 over the first 2,000 standard
+    normals of the same generator: the statistic is −8.0294452 at unit scale with
+    the 26 lags the call chooses, and NaN at c = 2e-4 (5.98 times) as well. In
+    float32: ``kpss(y, regression="ct")`` on the 4,000 normals at unit scale (25.4
+    times; finite at n = 500 and 700 and NaN from 800 on, at 6.36 times for n = 2,000
+    and 14.3 for 3,000); ``adf(r, regression="c")`` on
     500 returns of size 1e-3, the AR(1) recursion with coefficient 0.2 times 1e-3
     (132 times; at size 1e-2, the size of daily returns, it is NaN as well, at 1.32
     times, too close to the threshold for a case); ``arch_lm(c·z, lags=5)`` at
@@ -13033,9 +13038,9 @@ def test_n_82_regression_diagnostics_scale(function, size, precision):
     columns = design(series, lags)
     condition = float(np.linalg.cond(columns.T @ columns))
     _require(
-        condition >= 4.0 * threshold,
+        condition >= 10.0 * threshold,
         f"the Gram matrix of the case has condition number {condition:.3e}, under "
-        f"4 times the threshold {threshold:.4e}",
+        f"10 times the threshold {threshold:.4e}",
     )
     expected = reference(series if function == "kpss-ct" else control, lags)
     _require_finite(expected, "the statistic from NumPy")
