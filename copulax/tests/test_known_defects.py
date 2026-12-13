@@ -10910,17 +10910,18 @@ def test_n_55_gumbel_sampler_upper_corner(theta, q):
     precision), which must be 0. Today it is 173 and 137, all at the upper corner.
     Under the copula the number expected is 2.8e-5 in float64 (both coordinates
     within 1e-7 of 0 or of 1, four corners) and 0.0020 in float32, where values from
-    1 − 1.49e-7 up round to the clip 0.99999988 (0.0024 if the float32 exponential
-    rounds one spacing further), so a correct sampler fails it with probability at
-    most 2.8e-5 and 0.0024. It catches a repair that moves the overflowed rows to
-    the lower corner, which the first statistic, counting the upper tail only,
-    accepts. At θ = 2 it is 0 today (0.012 and 0.021 expected); it is not required
-    there, since a correct sampler has such a row at θ = 2 with probability up to
-    2 %. What the test cannot tell apart: an excess in the tail of less than four
-    standard errors, about 19 and 21 rows here (float64 at θ = 1.01, with 1 to 3
-    rows at the corner, is not a case for that reason), and a repair that draws the
-    overflowed rows from another law spread over the square, independent uniforms
-    for one, which near θ = 1 neither statistic tells from the copula.
+    1 − 1.49e-7 up are rounded to the clip 0.99999988 (0.0024 if the float32
+    exponential rounds one spacing further), so a correct sampler fails it with
+    probability at most 2.8e-5 and 0.0024. It catches a repair that moves the
+    overflowed rows to the lower corner, which the first statistic, counting the
+    upper tail only, accepts. At θ = 2 it is 0 today (0.012 and 0.021 expected); it
+    is not required there, since a correct sampler has such a row at θ = 2 with
+    probability up to 2 %. What the test cannot tell apart: an excess in the tail of
+    less than four standard errors, about 19 and 21 rows here (float64 at θ = 1.01,
+    with 1 to 3 rows at the corner, is not a case for that reason), and a repair
+    that draws the overflowed rows from another law spread over the square,
+    independent uniforms for one, which near θ = 1 neither statistic tells from the
+    copula.
     """
     n = 200_000
 
@@ -13294,8 +13295,8 @@ def test_n_84_fitter_goodness_of_fit_level(gof_test):
     passes as a refusal, which the test cannot tell apart.
 
     Not asserted: the size under the null, which would need thousands of fits per
-    run; ``batch_univariate_fitter``, the same filter line, which the probe behind
-    this test called once on the two samples side by side with the same decisions;
+    run; ``batch_univariate_fitter``, the same filter line, which gives the same
+    decisions on the two samples side by side (measured once);
     families other than the normal, for which the null law depends on the shape
     parameters, so that these bounds do not carry over; and the stand-alone p-values
     of ``ks_test`` and ``cvm_test``, right when the parameters do not come from the
