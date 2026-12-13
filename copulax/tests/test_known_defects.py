@@ -831,13 +831,12 @@ KNOWN_DEFECTS: dict[str, str] = {
         "`arch_lm` of 500 standard normals times 5e-5 is NaN where it is 7.5291245."
     ),
     "N-83": (
-        "`kpss`, `acf`, `pacf` and `ljung_box` on a constant series and at tiny scale: "
-        "A variance in a denominator is floored at 1e-30, so on a constant series, "
-        "where the statistic is 0/0, they return finite numbers (`acf` 0 at every lag, "
-        "lag 0 included; `kpss` 0, or with a trend a statistic made of rounding "
-        "residue), and below the floor the statistic, which does not depend on the "
-        "scale, shrinks: `kpss` of 500 standard normals times 1e-16 is 0.0010206 where "
-        "it is 0.10854576."
+        "`kpss` on a constant series and at tiny scale: The long-run variance in the "
+        "denominator is floored at 1e-30, so on a constant series, where the statistic "
+        "is 0/0, it returns a finite number (0 in the level case; with a trend a "
+        "statistic made of rounding residue), and below the floor the statistic, which "
+        "does not depend on the scale, shrinks: `kpss` of 500 standard normals times "
+        "1e-16 is 0.0010206 where it is 0.10854576."
     ),
     "N-84": (
         "`univariate_fitter` and `batch_univariate_fitter` with `gof_test`: The filter "
@@ -847,6 +846,15 @@ KNOWN_DEFECTS: dict[str, str] = {
         "the normal family is kept at 0.05 for 200 uniform draws whose p-value with "
         "the parameters estimated is 0.0005 (Kolmogorov; 0.00005 for Cramér-von "
         "Mises)."
+    ),
+    "N-85": (
+        "`acf`, `pacf` and `ljung_box` on a constant series and at tiny scale: γ̂(0) "
+        "in the denominator of `acf` is floored at 1e-30, so on a constant series, "
+        "where each statistic is 0/0, they return finite numbers (`acf` 0 at every "
+        "lag, lag 0 included; `pacf` 0 beyond lag 0; `ljung_box` 0 with p-value 1), "
+        "and below the floor the statistic, which does not depend on the scale, "
+        "shrinks: `ljung_box` of the squares of 500 standard normals times 1e-8 is "
+        "0.0072078 where it is 10.511156."
     ),
 }
 
@@ -943,7 +951,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 171
+REGISTER_ROWS = 172
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -13056,107 +13064,58 @@ def test_n_82_regression_diagnostics_scale(function, size, precision):
     )
 
 
-def _autocorrelations(y: np.ndarray, lags: int) -> np.ndarray:
-    """Return the sample autocorrelations at lags 0 to ``lags``, without the library.
-
-    γ̂(k) = Σ_t (y_t − ȳ)(y_{t+k} − ȳ)/n, the biased estimate, and ρ(k) = γ̂(k)/γ̂(0).
-
-    Parameters
-    ----------
-    y : numpy.ndarray
-        The series.
-    lags : int
-        The largest lag.
-
-    Returns
-    -------
-    numpy.ndarray
-        ρ(0), …, ρ(lags).
-    """
-    centred = np.asarray(y, dtype=float) - np.mean(y)
-    n = centred.size
-    gamma = np.array([centred[: n - k] @ centred[k:] / n for k in range(lags + 1)])
-    return gamma / gamma[0]
-
-
 @known_defect("N-83")
 @pytest.mark.parametrize(
     "case",
-    [
-        "constant-kpss-level",
-        "constant-kpss-ct",
-        "constant-acf",
-        "constant-pacf",
-        "constant-ljung-box",
-        "scale-kpss-level-c-1e-16",
-        "scale-ljung-box-squares-c-1e-8",
-    ],
+    ["constant-kpss-level", "constant-kpss-ct", "scale-kpss-level-c-1e-16"],
 )
-def test_n_83_variance_floor_constant_series(case):
-    """``kpss``, ``acf``, ``pacf`` and ``ljung_box`` where a variance is below 1e-30.
+def test_n_83_kpss_variance_floor(case):
+    """``kpss`` where the long-run variance is below 1e-30.
 
     N-83: ``kpss`` divides by ``jnp.maximum(s2, 1e-30)``, s² the Bartlett estimate
-    of the long-run variance (``_unit_root.py:419``), and ``acf`` divides by
-    ``jnp.maximum(gamma[0], 1e-30)`` (``_diagnostics.py:104-105``), whose docstring
-    says that "entry ``0`` is identically ``1.0`` by definition"; ``ljung_box`` and
-    ``pacf`` are computed from ``acf``. Each statistic is a ratio that does not
-    depend on the scale of the series: the level-case KPSS statistic
-    Σ S_t²/(n² s²), S_t the partial sums of the residuals, has numerator and
-    denominator both multiplied by c² under y → cy, and so do γ̂(k) and γ̂(0) in
-    ρ(k) = γ̂(k)/γ̂(0) and in the Ljung-Box statistic, a function of the ρ(k). On a
-    constant series the residuals are 0 in either regression, and every one of these
-    statistics is 0/0. Correct: on a constant series NaN for the statistic and the
-    p-value, or a refusal (the form of rows N-57 and N-72, and what ``adf`` and
-    ``arch_lm`` return on the same input today); at any scale the value at unit
-    scale.
+    of the long-run variance (``_unit_root.py:419``). The statistic is a ratio that
+    does not depend on the scale of the series: in the level case Σ S_t²/(n² s²),
+    S_t the partial sums of the residuals, numerator and denominator are both
+    multiplied by c² under y → cy, and so they are with a trend. On a constant
+    series the residuals are 0 in either regression, and the statistic is 0/0.
+    Correct: on a constant series NaN for the statistic and the p-value, or a
+    refusal (the form of rows N-57 and N-72, and what ``adf`` and ``arch_lm`` return
+    on the same input today); at any scale the value at unit scale. Row N-85 holds
+    the floor of the same kind in ``acf`` (``_diagnostics.py:104-105``), from which
+    ``pacf`` and ``ljung_box`` are computed, a line of another module with a repair
+    of its own; row N-82 holds the third, the floor under the total sum of squares
+    in R² (``_ols.py:132-133``).
 
     Constant cases, on 200 copies of 3.5, each accepting NaN or a raise (only the
     library call inside :func:`raised`), each after a control, the same call on the
-    500 standard normals of NumPy's generator seeded 0 returning finite values:
-    ``kpss`` in the level case and with a trend (statistic and p-value), ``acf`` at
-    lags 1 to 3, ``pacf`` at lags 1 to 3 and ``ljung_box`` with 10 lags (statistic
-    and p-value). Entry 0 of ``acf`` and of ``pacf`` may be 1, by the docstrings'
-    definition, or NaN, as 0/0; the test accepts both. Today: ``kpss`` 0 with
-    p-value 0.7952 in the level case; with a trend the residuals are rounding residue
-    and not 0, the mechanism of row N-70, so the statistic is whatever the floor
-    makes of them: on the machine that measured it 5.0879 with p-value 1e-4, a
-    rejection of stationarity at the smallest p-value the function returns (0 and
-    0.99 for the constants 1 and 0), and on another machine possibly another finite
-    value, 0 included; ``acf`` (0, 0, 0, 0), lag 0 included; ``pacf``
-    (1, 0, 0, 0); ``ljung_box`` 0 with p-value 1.
+    500 standard normals of NumPy's generator seeded 0 returning a finite statistic
+    and p-value: ``kpss`` in the level case and with a trend. Today: 0 with p-value
+    0.7952 in the level case; with a trend the residuals are rounding residue and
+    not 0, the mechanism of row N-70, so the statistic is whatever the floor makes
+    of them: on the machine that measured it 5.0879 with p-value 1e-4, a rejection
+    of stationarity at the smallest p-value the function returns (0 and 0.99 for the
+    constants 1 and 0), and on another machine possibly another finite value, 0
+    included.
 
-    Scale cases, one for each floored line, against the statistic of the unscaled
-    series from NumPy (:func:`_kpss_statistic` with the call's bandwidth;
-    :func:`_autocorrelations`), with the library's own value at unit scale required
-    to agree with it to 1e-10 (6.7e-16 today in both): ``kpss`` of the 500 normals
-    times 1e-16, 0.0010206 today where the statistic is 0.10854576 (the long-run
-    variance is 9.4e-33; at 1e-14 the call is exact and at 1e-15 it is 0.94 of the
-    value); and ``ljung_box`` of the squares of the 500 normals times 1e-8, the
-    usual check for ARCH effects, 0.0072078 with p-value 1 − 5e-15 today where the
-    statistic is 10.511156 with p-value 0.3968 (γ̂(0) of the squares is 2.6e-32).
-    Tolerance 1e-8 relative: where the floor does not bind the library's values
-    agree with the unit-scale one to rounding (above), and today's are off by a
-    factor of 100 and of 1,400. A value is the only correct behaviour at these
-    scales: squares of size 1e-32 lie far inside float64, so a NaN there would be a
-    refusal by scale, the defect of row N-82, and a repair that keeps an absolute
-    threshold and returns NaN below it fails here, as it should. ``pacf`` has a
-    floor of its own on the prediction-error ratio (``_diagnostics.py:183``), a pure
-    number; on the alternating series 1, −1, … of 200 values the ratio stays at
-    0.009975 and the call equals the Durbin-Levinson recursion in NumPy exactly, so
-    that floor is not part of this row. No test of the suite pins a value on a
-    constant series or at these scales.
+    Scale case: ``kpss`` of the 500 normals times 1e-16, against the statistic of
+    the unscaled series from NumPy (:func:`_kpss_statistic` with the call's
+    bandwidth), with the library's own value at unit scale required to agree with
+    it to 1e-10 (6.7e-16 today): 0.0010206 today where the statistic is 0.10854576
+    (the long-run variance is 9.4e-33; at 1e-14 the call is exact and at 1e-15 it is
+    0.94 of the value). Tolerance 1e-8 relative: where the floor does not bind the
+    library's value agrees with the unit-scale one to rounding (above), and today's
+    is off by a factor of more than 100. A value is the only correct behaviour at
+    this scale: a series of size 1e-16, with a long-run variance of 9.4e-33, lies
+    far inside float64, so a NaN there would be a refusal by scale, the defect of
+    row N-82, and a repair that keeps an absolute threshold and returns NaN below it
+    fails here, as it should. No test of the suite pins a value on a constant series
+    or at this scale.
     """
     z = np.random.default_rng(0).standard_normal(500)
-    if case.startswith("scale"):
-        if case == "scale-kpss-level-c-1e-16":
-            checked = kpss(jnp.asarray(z))
-            reference = _kpss_statistic(z, int(checked["used_lag"]), trend=False)
-            output = kpss(jnp.asarray(1e-16 * z))
-        else:
-            checked = ljung_box(jnp.asarray(z**2), 10)
-            rho = _autocorrelations(z**2, 10)[1:]
-            reference = float(500 * 502 * np.sum(rho**2 / (500 - np.arange(1, 11))))
-            output = ljung_box(jnp.asarray((1e-8 * z) ** 2), 10)
+    if case == "scale-kpss-level-c-1e-16":
+        checked = kpss(jnp.asarray(z))
+        reference = _kpss_statistic(z, int(checked["used_lag"]), trend=False)
+        output = kpss(jnp.asarray(1e-16 * z))
         _require_finite(reference, "the statistic from NumPy")
         _require(
             bool(
@@ -13176,36 +13135,23 @@ def test_n_83_variance_floor_constant_series(case):
     call = {
         "constant-kpss-level": partial(kpss),
         "constant-kpss-ct": partial(kpss, regression="ct"),
-        "constant-acf": partial(acf, lags=3),
-        "constant-pacf": partial(pacf, lags=3),
-        "constant-ljung-box": partial(ljung_box, lags=10),
     }[case]
-
-    def values(result: dict | jax.Array) -> np.ndarray:
-        if isinstance(result, dict):
-            return np.array([float(result["statistic"]), float(result["p_value"])])
-        return np.asarray(result, dtype=float)
-
-    control = values(call(jnp.asarray(z)))
+    checked = call(jnp.asarray(z))
+    control = np.array([float(checked["statistic"]), float(checked["p_value"])])
     _require(
         bool(np.all(np.isfinite(control))),
         f"{case}: the call on 500 standard normals gives {control.tolist()}",
     )
-    returned: dict[str, dict | jax.Array] = {}
+    returned: dict[str, dict] = {}
 
     def library_call() -> None:
         returned["result"] = jax.block_until_ready(call(jnp.full(200, 3.5)))
 
     if raised(library_call, Exception):
         return
-    value = values(returned["result"])
-    if case in ("constant-acf", "constant-pacf"):
-        correct = bool(np.all(np.isnan(value[1:]))) and (
-            value[0] == 1.0 or bool(np.isnan(value[0]))
-        )
-    else:
-        correct = bool(np.all(np.isnan(value)))
-    assert correct, (
+    result = returned["result"]
+    value = np.array([float(result["statistic"]), float(result["p_value"])])
+    assert bool(np.all(np.isnan(value))), (
         f"{case} on 200 copies of 3.5: {value.tolist()}, where the statistic is 0/0 "
         "(NaN, or a refusal)"
     )
@@ -13377,4 +13323,139 @@ def test_n_84_fitter_filter_level(gof_test):
     assert "Normal" not in names, (
         f"{gof_test}: the fitter keeps the normal family for 200 uniform draws whose "
         f"p-value with the parameters estimated is {null_p} (fixed law: {fixed_p:.4f})"
+    )
+
+
+def _autocorrelations(y: np.ndarray, lags: int) -> np.ndarray:
+    """Return the sample autocorrelations at lags 0 to ``lags``, without the library.
+
+    γ̂(k) = Σ_t (y_t − ȳ)(y_{t+k} − ȳ)/n, the biased estimate, and ρ(k) = γ̂(k)/γ̂(0).
+
+    Parameters
+    ----------
+    y : numpy.ndarray
+        The series.
+    lags : int
+        The largest lag.
+
+    Returns
+    -------
+    numpy.ndarray
+        ρ(0), …, ρ(lags).
+    """
+    centred = np.asarray(y, dtype=float) - np.mean(y)
+    n = centred.size
+    gamma = np.array([centred[: n - k] @ centred[k:] / n for k in range(lags + 1)])
+    return gamma / gamma[0]
+
+
+@known_defect("N-85")
+@pytest.mark.parametrize(
+    "case",
+    [
+        "constant-acf",
+        "constant-pacf",
+        "constant-ljung-box",
+        "scale-ljung-box-squares-c-1e-8",
+    ],
+)
+def test_n_85_acf_variance_floor(case):
+    """``acf``, ``pacf`` and ``ljung_box`` where γ̂(0) is below 1e-30.
+
+    N-85: ``acf`` divides by ``jnp.maximum(gamma[0], 1e-30)``
+    (``_diagnostics.py:104-105``), whose docstring says that "entry ``0`` is
+    identically ``1.0`` by definition"; ``ljung_box`` and ``pacf`` are computed from
+    ``acf``. Each statistic is a ratio that does not depend on the scale of the
+    series: γ̂(k) and γ̂(0) are both multiplied by c² under y → cy, in
+    ρ(k) = γ̂(k)/γ̂(0) and in the Ljung-Box statistic, a function of the ρ(k). On a
+    constant series every γ̂(k) is 0, and each statistic is 0/0. Correct: on a
+    constant series NaN for the statistic and the p-value, or a refusal (the form of
+    rows N-57 and N-72, and what ``arch_lm`` returns on the same input today); at
+    any scale the value at unit scale. Row N-83 holds the floor of the same kind in
+    ``kpss`` (``_unit_root.py:419``), a line of another module with a repair of its
+    own; row N-82 holds the third, the floor under the total sum of squares in R²
+    (``_ols.py:132-133``).
+
+    Constant cases, on 200 copies of 3.5, each accepting NaN or a raise (only the
+    library call inside :func:`raised`), each after a control, the same call on the
+    500 standard normals of NumPy's generator seeded 0 returning finite values:
+    ``acf`` at lags 1 to 3, ``pacf`` at lags 1 to 3 and ``ljung_box`` with 10 lags
+    (statistic and p-value). Entry 0 of ``acf`` and of ``pacf`` may be 1, by the
+    docstrings' definition, or NaN, as 0/0; the test accepts both. Today: ``acf``
+    (0, 0, 0, 0), lag 0 included; ``pacf`` (1, 0, 0, 0); ``ljung_box`` 0 with
+    p-value 1.
+
+    Scale case: ``ljung_box`` of the squares of the 500 normals times 1e-8, the
+    usual check for ARCH effects, against the statistic of the unscaled squares from
+    NumPy (:func:`_autocorrelations`), with the library's own value at unit scale
+    required to agree with it to 1e-10 (6.7e-16 today): 0.0072078 with p-value
+    1 − 5e-15 today where the statistic is 10.511156 with p-value 0.3968 (γ̂(0) of
+    the squares is 2.6e-32). Tolerance 1e-8 relative: where the floor does not bind
+    the library's value agrees with the unit-scale one to rounding (above), and
+    today's is off by a factor of more than 1,400. A value is the only correct
+    behaviour at this scale: squares of size 1e-16, with γ̂(0) = 2.6e-32, lie far
+    inside float64, so a NaN there would be a refusal by scale, the defect of row
+    N-82, and a repair that keeps an absolute threshold and returns NaN below it
+    fails here, as it should. ``pacf`` has a floor of its own on the
+    prediction-error ratio (``_diagnostics.py:183``), a pure number; on the
+    alternating series 1, −1, … of 200 values the ratio stays at 0.009975 and the
+    call equals the Durbin-Levinson recursion in NumPy exactly, so that floor is not
+    part of this row. No test of the suite pins a value on a constant series or at
+    this scale.
+    """
+    z = np.random.default_rng(0).standard_normal(500)
+    if case == "scale-ljung-box-squares-c-1e-8":
+        checked = ljung_box(jnp.asarray(z**2), 10)
+        rho = _autocorrelations(z**2, 10)[1:]
+        reference = float(500 * 502 * np.sum(rho**2 / (500 - np.arange(1, 11))))
+        output = ljung_box(jnp.asarray((1e-8 * z) ** 2), 10)
+        _require_finite(reference, "the statistic from NumPy")
+        _require(
+            bool(
+                np.isclose(float(checked["statistic"]), reference, rtol=1e-10, atol=0.0)
+            ),
+            f"{case}: the call at unit scale gives {float(checked['statistic'])!r} "
+            f"against {reference!r} from NumPy",
+        )
+        np.testing.assert_allclose(
+            float(output["statistic"]),
+            reference,
+            rtol=1e-8,
+            atol=0.0,
+            err_msg=f"{case}: the statistic at unit scale is {reference!r}",
+        )
+        return
+    call = {
+        "constant-acf": partial(acf, lags=3),
+        "constant-pacf": partial(pacf, lags=3),
+        "constant-ljung-box": partial(ljung_box, lags=10),
+    }[case]
+
+    def values(result: dict | jax.Array) -> np.ndarray:
+        if isinstance(result, dict):
+            return np.array([float(result["statistic"]), float(result["p_value"])])
+        return np.asarray(result, dtype=float)
+
+    control = values(call(jnp.asarray(z)))
+    _require(
+        bool(np.all(np.isfinite(control))),
+        f"{case}: the call on 500 standard normals gives {control.tolist()}",
+    )
+    returned: dict[str, dict | jax.Array] = {}
+
+    def library_call() -> None:
+        returned["result"] = jax.block_until_ready(call(jnp.full(200, 3.5)))
+
+    if raised(library_call, Exception):
+        return
+    value = values(returned["result"])
+    if case == "constant-ljung-box":
+        correct = bool(np.all(np.isnan(value)))
+    else:
+        correct = bool(np.all(np.isnan(value[1:]))) and (
+            value[0] == 1.0 or bool(np.isnan(value[0]))
+        )
+    assert correct, (
+        f"{case} on 200 copies of 3.5: {value.tolist()}, where the statistic is 0/0 "
+        "(NaN, or a refusal)"
     )
