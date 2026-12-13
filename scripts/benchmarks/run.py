@@ -3,6 +3,7 @@
 Usage, from the root of the repository::
 
     .venv/bin/python scripts/benchmarks/run.py --list
+    .venv/bin/python scripts/benchmarks/run.py --add-inputs
     .venv/bin/python scripts/benchmarks/run.py --out FILE.json --only ppf/normal
     .venv/bin/python scripts/benchmarks/run.py \\
         --out scripts/benchmarks/results/baseline-2026-12.json
@@ -13,14 +14,37 @@ cases (and the configurations not run) whose id contains ``SUBSTRING``, and the
 smaller sizes that a later size of a stepped case needs (see below).  The cases are
 described in ``cases.py`` beside this script.  Both first check that no case id,
 run or not run, is contained in another, so that a whole id given to ``--only``
-selects exactly its own case; if one is, the runner names the pair and exits with
-2.
+selects exactly its own case; if one is, the runner names the pair and stops.
+
+The inputs
+----------
+The cases that fit data, and Kendall's tau, read them from files in the folder
+:data:`INPUTS`, which ``cases.py`` names and describes; no measuring process calls a
+sampler or draws a random number, except the Frank draws, whose call is the
+sampler.  ``--add-inputs`` makes every file the cases name that does not exist, each
+in a fresh process under the same watch and limits as a case, and measures nothing:
+a file that exists is never opened for writing, and a new one is written under a
+temporary name in the same folder and then linked to its name.  It prints one line
+per file (added, present, or failed with the reason) and a count.  A run whose
+cases need a file that does not exist stops before its first case and names the
+files and the command that makes them.  The record of a case that reads a file names
+it (``input``) and gives the SHA-256 of its bytes (``input_sha256``), read at the
+start of the run; the process of the case checks the bytes it reads against it.
 
 How a case is measured
 ----------------------
 Every case runs in a fresh Python process, one at a time, with JAX's 64-bit mode
 switched on and without a persistent compilation cache (``JAX_COMPILATION_CACHE_DIR``
-is removed from its environment).  The record of each case holds:
+is removed from its environment).  After the first call, one call is timed alone.
+If it took :data:`MEASUREMENT_S` seconds or longer, or the case is a stepped one, it
+is the first measurement, of one call.  Otherwise it calibrates the others: a
+measurement is then as many calls as that call's time fits into
+:data:`MEASUREMENT_S` seconds, rounded up and at most
+:data:`MAX_CALLS_PER_MEASUREMENT`, made one after another, each waited for, with one
+clock around them all.  ``cases.MEASUREMENTS`` measurements are planned, or
+``cases.FITTER_MEASUREMENTS`` in a ``fitter-repeat`` case; one if the first call
+took more than :data:`SLOW_FIRST_CALL_S` seconds, and none if it took more than
+:data:`VERY_SLOW_FIRST_CALL_S`.  The record of each case holds:
 
 ``import_module`` and ``import_s``
     The public subpackage that holds the case's object, such as
@@ -30,46 +54,61 @@ is removed from its environment).  The record of each case holds:
 ``first_call_s``
     The seconds of the first call of the timed method in the process, compilation
     included, until everything it returns is ready (``jax.block_until_ready``).
-    The set-up that reads the parameters and draws the data runs before it and is
-    not timed; a fit's set-up runs the object's sampler.
+    The set-up that reads the parameters or the input file runs before it and is
+    not timed.
+``calls_per_measurement`` and ``calibration_s``
+    The number of calls of a measurement, null where no call after the first was
+    timed (none was planned, or the process ended first); and, only where a call
+    calibrated it, the seconds of that call.
 ``run_s``, ``run_s_all`` and ``repeats``
-    The further calls, each the same call with the same arguments: ``run_s_all``
-    holds the seconds of each that ended, ``repeats`` their number and ``run_s``
-    their median, null when none ended.  Five are planned, or nine in a
-    ``fitter-repeat`` case; one if the first call took more than 60 seconds, and
-    none if it took more than 600.
+    The seconds per call of each measurement that ended (``run_s_all``), their
+    number (``repeats``) and their median (``run_s``, null when none ended).
 ``repeats_planned``
-    Written only where the first call ended and fewer further calls ended than
-    were planned after it (a case stopped by a limit, or whose process raised or
-    ended during a further call): the number planned.
+    Written only where the first call ended and fewer measurements ended than were
+    planned after it (a case stopped by the runner, or whose process raised or
+    ended during a later call): the number planned.
+``peak_rss_after_setup_mb``
+    The peak resident memory of the process so far, read by the process itself
+    after the set-up, before the first call.
+``peak_rss_after_first_call_mb``
+    The same, after the first call.
+``peak_rss_after_measurement_mb``
+    The same, after each measurement that ended: a list.
+``peak_growth_mb_per_call``
+    The last figure of ``peak_rss_after_measurement_mb`` less
+    ``peak_rss_after_first_call_mb``, divided by the number of calls made from the
+    first call's end to the end of that measurement (a calibrating call included),
+    to four decimal places; null when no measurement ended.  That is the memory a
+    call leaves behind as long as nothing is freed between calls.
 ``peak_rss_mb``
     The peak resident memory of the process over its whole life (the interpreter,
     the imports, the set-up and every call), from ``resource.getrusage``, whose
-    ``ru_maxrss`` is in bytes on macOS and in kilobytes on Linux; written in MB of
-    2**20 bytes.  Null for a process that was stopped, whose own peak is not known.
+    ``ru_maxrss`` is in bytes on macOS and in kilobytes on Linux.  Null for a
+    process that was stopped, whose own peak is not known.
 ``rss_at_stop_mb``
-    Written only for a process stopped by a limit: the resident memory, in MB, that
-    the watch read when it stopped the process (null if it could not be read at
-    that moment).
+    Written only for a process stopped by the runner: the resident memory that the
+    watch read when it stopped the process (null if that reading gave no figure).
+``input`` and ``input_sha256``
+    Written only for a case that reads an input file (see above).
 ``fingerprint``
     ``copulax.tests._snapshots.store.current_fingerprint()`` in the process of the
     case: the system, the machine, the release of the operating system, the number
     of logical CPUs and the versions of Python, jax, jaxlib and numpy.
 
-The two ``fitter-repeat`` cases also report ``peak_rss_after_call_mb``, the peak
-resident memory of the process so far after each call, and
-``peak_growth_mb_per_call``, the mean rise of that reading per call from the second
-call on.  That is the memory a call leaves behind only as long as nothing is freed
-between calls.
+Every memory figure is in MB of 2**20 bytes.
 
 Limits, steps and order
 -----------------------
-This process reads the resident memory of each child four times a second and stops
-a child above its limit, 8 GB (12 GB for the case of a million Frank draws), or one
-that has run for more than 1,800 seconds.  A child that ends by itself with a peak
-above its limit passed it between two readings and fails on memory in the same
-way.  A case that fails on time or memory, or whose call raises, is written with
-its error, the other cases still run, and the runner exits with 1.
+This process reads the resident memory of each child with ``ps`` every
+:data:`POLL_S` seconds, each reading allowed :data:`PS_TIME_LIMIT_S` seconds, and
+stops a child above the memory limit of its case (``limit_mb``:
+``cases.MEMORY_LIMIT_MB``, or ``cases.FRANK_FULL_LIMIT_MB`` for the largest Frank
+draws), one that has run for more than :data:`TIME_LIMIT_S` seconds, and one whose
+memory :data:`MISSED_READINGS` readings in a row could not read while it ran.  A
+child that ends by itself with a peak above its limit passed it between two
+readings and fails on memory in the same way, and a child ended by a signal the
+runner did not send fails with the signal named.  A case that fails, is stopped or
+raises is written with its error, and the other cases still run.
 
 The cases whose memory grows with their size are approached in steps, each size a
 case of its own (``cases.py`` names them).  The first two sizes of such a case
@@ -78,34 +117,36 @@ the two sizes before it, measured in this run (in proportion to the size for the
 root-finding quantile and the Frank draws, to its square for Kendall's tau), times
 the margin :data:`STEP_MARGIN`, is under its limit; otherwise it is refused: it is
 listed under ``not_run`` with the two peaks, the extrapolated peak and the margin,
-and in ``refused``, and the runner exits with 1, for the case was meant to run and
-gave no figure.  Once a size has failed, been stopped or been refused, the larger
-sizes of that case do not start; they are listed under ``not_run`` with that
+and in ``refused``.  Once a size has failed, been stopped or been refused, the
+larger sizes of that case do not start; they are listed under ``not_run`` with that
 reason.  A later size never starts without the peaks of the two sizes before it
 from the same run: if ``--only`` selects it without its smaller sizes, they run
 first, and the runner says so.
 
-Multivariate and copula fits run at d = 2, then at d = 5, then at d = 10, and a
-method whose case failed on time or memory at one dimension is not run at the
-larger ones.  The configurations listed as not run before the run starts (in
-``cases.py``) do not change the exit code.
+Multivariate and copula fits run at each dimension of ``cases.DIMENSIONS`` in turn,
+and a method whose case was stopped, passed its memory limit or was ended by a
+signal at one dimension is not run at the larger ones.  The configurations listed
+as not run before the run starts (in ``cases.py``) do not change the exit code.
 
 The results
 -----------
 The JSON file named by ``--out`` holds the fingerprint, the load averages at the
 start and at the end (``os.getloadavg``), the seconds of the whole run, every case,
 ``not_run`` and ``refused`` (the ids of the sizes refused on their extrapolated
-peak).  The fingerprint is that of the process that lists the cases, with five
-more fields: ``power_start`` and ``power_end``, the power state at the start and at
-the end of the run where the system offers it (on macOS the source of ``pmset -g
-batt`` and the ``powermode`` or ``lowpowermode`` line of ``pmset -g``; elsewhere
-null); and, read once at the start, ``copulax``, the installed version of the
-library (``importlib.metadata``), ``commit``, the full hash of the commit that the
-repository of this script is at (``git rev-parse HEAD``), and ``tracked_changes``,
-the number of tracked files that differ from that commit (the lines of ``git status
---porcelain --untracked-files=no``), the last two null where git or a work tree is
-missing.  No path is written.  A baseline is taken at a commit with no tracked
-change, and its results are committed after it.
+peak).  The fingerprint is that of the process that lists the cases, with six more
+fields: ``package``, ``"repository"`` if the ``copulax`` that process imported lies
+in the repository of this script and ``"elsewhere"`` if not; ``power_start`` and
+``power_end``, the power state at the start and at the end of the run where the
+system offers it (on macOS the source of ``pmset -g batt`` and the ``powermode`` or
+``lowpowermode`` line of ``pmset -g``; elsewhere null); and, read once at the start,
+``copulax``, the installed version of the library (``importlib.metadata``),
+``commit``, the full hash of the commit that the repository of this script is at
+(``git rev-parse HEAD``), and ``tracked_changes``, the number of tracked files that
+differ from that commit (the lines of ``git status --porcelain
+--untracked-files=no``).  ``commit`` and ``tracked_changes`` are null where git or a
+work tree is missing, and where ``package`` is ``"elsewhere"``.  No path is written.
+A baseline is taken at a commit with no tracked change, and its results are
+committed after it.
 
 The file is written again after every case, so that a run that is stopped keeps
 what it has.  A markdown table with the same name and the suffix ``.md`` is written
@@ -115,14 +156,33 @@ and the home folder to ``~``.
 The runner needs a Unix system: it reads the memory of its children with ``ps`` and
 their peaks with the standard library's ``resource``.  It uses the standard library
 only; the cases use NumPy, JAX and the package.
+
+Exit codes
+----------
+0
+    Every selected case ran, none failed, and no size was refused; with
+    ``--add-inputs``, every input file exists at the end; ``--list`` printed the
+    cases.
+1
+    A case failed or was stopped, or the process that lists the cases failed; with
+    ``--add-inputs``, a file could not be made.
+2
+    The command line or the inputs: an empty selection, a case id contained in
+    another, or an input file that does not exist.
+3
+    No case failed, and at least one size of a stepped case was refused on its
+    extrapolated memory.
 """
 
 import argparse
+import hashlib
 import importlib.metadata
 import json
+import math
 import os
 import re
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
@@ -131,9 +191,11 @@ import time
 from pathlib import Path
 from typing import Any
 
-#: This script, and the root of the repository it belongs to.
+#: This script, the root of the repository it belongs to, and the folder of the
+#: input files of the cases.
 SCRIPT = Path(__file__).resolve()
 REPOSITORY = SCRIPT.parents[2]
+INPUTS = SCRIPT.parent / "inputs"
 
 #: The longest a child may run, in seconds.
 TIME_LIMIT_S = 1_800
@@ -143,10 +205,23 @@ TIME_LIMIT_S = 1_800
 #: pass its limit by as much before it is stopped.
 POLL_S = 0.25
 
-#: A first call longer than this many seconds leaves one further call, and one
+#: The longest one reading of ``ps`` may take, in seconds, and the number of
+#: readings in a row that may give no figure while the child runs before it is
+#: stopped: a watch that cannot read the memory does not protect the machine.
+PS_TIME_LIMIT_S = 5
+MISSED_READINGS = 3
+
+#: A first call longer than this many seconds leaves one measurement, and one
 #: longer than the second none.
 SLOW_FIRST_CALL_S = 60
 VERY_SLOW_FIRST_CALL_S = 600
+
+#: A call after the first that is shorter than ``MEASUREMENT_S`` seconds calibrates
+#: the measurements: each is as many calls as fit into that time, at most
+#: ``MAX_CALLS_PER_MEASUREMENT``.  One call of a millisecond is mostly dispatch and
+#: scheduling, and a timing of it says little about the method.
+MEASUREMENT_S = 0.1
+MAX_CALLS_PER_MEASUREMENT = 100_000
 
 #: The margin of a later size of a stepped case: it starts only if the peak
 #: extrapolated from the two sizes before it, times this factor, is under its
@@ -186,16 +261,17 @@ def _peak_rss_mb() -> float:
     return peak / 2**20 if sys.platform == "darwin" else peak / 2**10
 
 
-def _repeats(planned: int, first_call_s: float) -> int:
-    """Return the number of further calls after a first call of the given length.
+def _planned_measurements(planned: int, first_call_s: float) -> int:
+    """Return the number of measurements after a first call of the given length.
 
     Args:
-        planned: The number of further calls of the case.
+        planned: The number of measurements of the case.
         first_call_s: The seconds of the first call.
 
     Returns:
-        ``planned``; one if the first call took more than 60 seconds; none if it
-        took more than 600.
+        ``planned``; one if the first call took more than
+        :data:`SLOW_FIRST_CALL_S` seconds; none if it took more than
+        :data:`VERY_SLOW_FIRST_CALL_S`.
     """
     if first_call_s > VERY_SLOW_FIRST_CALL_S:
         return 0
@@ -204,15 +280,36 @@ def _repeats(planned: int, first_call_s: float) -> int:
     return planned
 
 
+def _calls_per_measurement(calibration_s: float) -> int:
+    """Return the number of calls of a measurement after a calibrating call.
+
+    Args:
+        calibration_s: The seconds of the calibrating call, under
+            :data:`MEASUREMENT_S`.
+
+    Returns:
+        :data:`MEASUREMENT_S` divided by ``calibration_s``, rounded up, and at
+        most :data:`MAX_CALLS_PER_MEASUREMENT`; the most for a call that the clock
+        did not see take any time.
+    """
+    if calibration_s <= 0:
+        return MAX_CALLS_PER_MEASUREMENT
+    return min(math.ceil(MEASUREMENT_S / calibration_s), MAX_CALLS_PER_MEASUREMENT)
+
+
 def _child(case_text: str, events_path: Path) -> int:
     """Run one case in this process and report it, event by event.
 
     The events are JSON lines appended to ``events_path`` and flushed one by one,
-    so that a process stopped from outside leaves what it measured: ``import``,
-    ``fingerprint``, one ``call`` per call that returned (its index, its seconds
-    and the peak resident memory so far), and ``end`` with the final peak and, if
-    something raised, the error.  The number of further calls follows from the
-    first call by :func:`_repeats`, which the parent applies as well.
+    so that a process stopped from outside leaves what it measured: ``import``;
+    ``fingerprint``; ``setup`` with the peak resident memory after the set-up;
+    ``first_call`` with its seconds and the peak after it; ``calibration`` with
+    the seconds of a calibrating call and the calls of a measurement, where a call
+    calibrates them; one ``measurement`` per measurement that ended, with its
+    index, its calls, its seconds per call and the peak after it; and ``end`` with
+    the final peak and, if something raised, the error.  The number of
+    measurements follows from the first call by :func:`_planned_measurements`,
+    which the parent applies as well.
 
     Args:
         case_text: The case, as JSON.
@@ -249,32 +346,85 @@ def _child(case_text: str, events_path: Path) -> int:
             fingerprint = dataclasses.asdict(store.current_fingerprint())
             emit(event="fingerprint", fingerprint=fingerprint)
             call = case_module.prepare(case)
+            emit(event="setup", peak_rss_mb=_peak_rss_mb())
 
             stage = "first call"
             started = time.perf_counter()
             jax.block_until_ready(call())
             first_call_s = time.perf_counter() - started
-            emit(
-                event="call", index=0, seconds=first_call_s, peak_rss_mb=_peak_rss_mb()
-            )
+            emit(event="first_call", seconds=first_call_s, peak_rss_mb=_peak_rss_mb())
 
-            repeats = _repeats(case["further_calls"], first_call_s)
-            for index in range(1, repeats + 1):
-                stage = f"further call {index}"
+            planned = _planned_measurements(case["measurements"], first_call_s)
+            if planned:
+                stage = "second call"
                 started = time.perf_counter()
                 jax.block_until_ready(call())
                 seconds = time.perf_counter() - started
-                emit(
-                    event="call",
-                    index=index,
-                    seconds=seconds,
-                    peak_rss_mb=_peak_rss_mb(),
-                )
+                if "steps" in case or seconds >= MEASUREMENT_S:
+                    calls, first_index = 1, 2
+                    emit(
+                        event="measurement",
+                        index=1,
+                        calls=1,
+                        seconds=seconds,
+                        peak_rss_mb=_peak_rss_mb(),
+                    )
+                else:
+                    calls, first_index = _calls_per_measurement(seconds), 1
+                    emit(event="calibration", seconds=seconds, calls=calls)
+                for index in range(first_index, planned + 1):
+                    stage = f"measurement {index}"
+                    started = time.perf_counter()
+                    for _ in range(calls):
+                        jax.block_until_ready(call())
+                    seconds = (time.perf_counter() - started) / calls
+                    emit(
+                        event="measurement",
+                        index=index,
+                        calls=calls,
+                        seconds=seconds,
+                        peak_rss_mb=_peak_rss_mb(),
+                    )
         except Exception as exc:
             error = f"{stage}: {type(exc).__name__}: {exc}"
             emit(event="end", peak_rss_mb=_peak_rss_mb(), error=error)
             return 1
         emit(event="end", peak_rss_mb=_peak_rss_mb())
+    return 0
+
+
+def _input_child(spec_text: str, events_path: Path) -> int:
+    """Make one input file in this process and report it as one ``end`` event.
+
+    Args:
+        spec_text: The input file of the listing, as JSON, with ``path`` (the file
+            to make) and ``partial`` (the temporary name to write under).
+        events_path: The file the event is appended to.
+
+    Returns:
+        0 if the file exists at the end, 1 if something raised.
+    """
+    spec = json.loads(spec_text)
+    with events_path.open("a", encoding="utf-8") as events:
+
+        def emit(**fields: Any) -> None:
+            events.write(json.dumps(fields) + "\n")
+            events.flush()
+
+        try:
+            import jax
+
+            jax.config.update("jax_enable_x64", True)
+
+            import cases as case_module
+
+            outcome = case_module.write_input(spec, spec["path"], spec["partial"])
+            size = Path(spec["path"]).stat().st_size
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"
+            emit(event="end", peak_rss_mb=_peak_rss_mb(), error=error)
+            return 1
+        emit(event="end", outcome=outcome, bytes=size, peak_rss_mb=_peak_rss_mb())
     return 0
 
 
@@ -295,13 +445,17 @@ def _list_child(path: Path) -> int:
 
     import cases as case_module
 
+    import copulax
     from copulax.tests._snapshots import store
 
-    cases, not_run = case_module.list_cases()
+    cases, not_run, inputs = case_module.list_cases()
+    package = Path(copulax.__file__).resolve()
     listing = {
         "fingerprint": dataclasses.asdict(store.current_fingerprint()),
+        "package": "repository" if package.is_relative_to(REPOSITORY) else "elsewhere",
         "cases": cases,
         "not_run": not_run,
+        "inputs": inputs,
     }
     path.write_text(json.dumps(listing), encoding="utf-8")
     return 0
@@ -320,12 +474,34 @@ def _resident_mb(pid: int) -> float | None:
 
     Returns:
         The resident set size in MB of 2**20 bytes (``ps`` gives kilobytes on
-        macOS and on Linux), or None if the process has ended.
+        macOS and on Linux); None if the reading gives no figure: ``ps`` failed,
+        printed nothing (as for a process that has ended) or took longer than
+        :data:`PS_TIME_LIMIT_S` seconds.
     """
-    output = subprocess.run(
-        ["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True
-    ).stdout.strip()
-    return int(output) / 1024 if output else None
+    try:
+        completed = subprocess.run(
+            ["ps", "-o", "rss=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            timeout=PS_TIME_LIMIT_S,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    output = completed.stdout.strip()
+    if completed.returncode != 0 or not output:
+        return None
+    try:
+        return int(output) / 1024
+    except ValueError:
+        return None
+
+
+def _signal_name(number: int) -> str:
+    """Name a signal by its number, such as ``"signal 9 (SIGKILL)"``."""
+    try:
+        return f"signal {number} ({signal.Signals(number).name})"
+    except ValueError:
+        return f"signal {number}"
 
 
 def _watch(
@@ -333,9 +509,12 @@ def _watch(
 ) -> tuple[int, str | None, float | None]:
     """Run a child, reading its resident memory often, and stop it at a limit.
 
-    The resident memory is read every ``POLL_S`` seconds.  The child's standard
-    output and error go to ``log_path``.  The child is stopped through the handle
-    this process holds, never by its name.
+    The resident memory is read every :data:`POLL_S` seconds.  A reading that
+    gives no figure while the child still runs is a missed reading, and after
+    :data:`MISSED_READINGS` of them in a row the child is stopped: the watch no
+    longer protects the machine.  The child's standard output and error go to
+    ``log_path``.  The child is stopped through the handle this process holds,
+    never by its name.
 
     Args:
         command: The child's command line.
@@ -344,9 +523,10 @@ def _watch(
         log_path: The file of the child's output.
 
     Returns:
-        The child's exit code; why it was stopped, or None if it ended by itself;
+        The child's exit code (negative for a signal); why it was stopped, or None
+        if it ended by itself or was ended by a signal this process did not send;
         and the resident memory in MB of the reading at which it was stopped, or
-        None if it ended by itself or that reading found no process.
+        None if it was not stopped or that reading gave no figure.
     """
     env = {
         name: value
@@ -364,6 +544,7 @@ def _watch(
     started = time.monotonic()
     stop = None
     resident: float | None = None
+    missed = 0
     try:
         while True:
             try:
@@ -373,12 +554,24 @@ def _watch(
                 pass
             elapsed = time.monotonic() - started
             resident = _resident_mb(process.pid)
-            if resident is not None and resident > limit_mb:
-                stop = (
-                    f"stopped by the memory limit: resident memory {resident:,.0f} MB "
-                    f"after {elapsed:,.1f} s, above the limit of {limit_mb:,} MB"
-                )
-            elif elapsed > time_limit_s:
+            if resident is None:
+                if process.poll() is not None:
+                    break
+                missed += 1
+                if missed >= MISSED_READINGS:
+                    stop = (
+                        "stopped because the watch could not read its resident "
+                        f"memory in {missed} readings in a row, after {elapsed:,.1f} s"
+                    )
+            else:
+                missed = 0
+                if resident > limit_mb:
+                    stop = (
+                        f"stopped by the memory limit: resident memory "
+                        f"{resident:,.0f} MB after {elapsed:,.1f} s, above the limit "
+                        f"of {limit_mb:,} MB"
+                    )
+            if stop is None and elapsed > time_limit_s:
                 stop = f"stopped by the time limit of {time_limit_s:,} s"
             if stop is not None:
                 process.kill()
@@ -445,13 +638,20 @@ def _last_line(path: Path) -> str:
 
 
 def _seconds(value: float | None) -> float | None:
-    """Round seconds to the microsecond, keeping None."""
-    return None if value is None else round(value, 6)
+    """Round seconds to the nanosecond, keeping None."""
+    return None if value is None else round(value, 9)
 
 
 def _megabytes(value: float | None) -> float | None:
     """Round megabytes to a tenth, keeping None."""
     return None if value is None else round(value, 1)
+
+
+def _ended_without_report(code: int, log_path: Path) -> str:
+    """Describe a child that ended without reporting its end, from its last output."""
+    error = f"the process ended with exit code {code} before reporting its end"
+    line = _last_line(log_path)
+    return f"{error}; its last output: {line}" if line else error
 
 
 def _result(
@@ -466,12 +666,13 @@ def _result(
 
     A child that ended by itself with a peak above its limit has passed the limit
     between two readings of the watch: it fails on memory as a stopped child does,
-    whatever the moment of the readings.
+    whatever the moment of the readings.  A child ended by a signal this process
+    did not send fails with that signal named.
 
     Args:
         case: The case.
         events: The events its child wrote.
-        code: The child's exit code.
+        code: The child's exit code, negative for a signal.
         stop: Why the child was stopped, or None.
         rss_at_stop: The resident memory in MB of the reading at which the child
             was stopped, or None.
@@ -479,23 +680,24 @@ def _result(
             ended without reporting its end.
 
     Returns:
-        The case's id, ``import_module``, the five fields, ``repeats`` and
-        ``run_s_all``, the memory after every call for a case that asks for it, and
-        ``error`` where there is one.  ``repeats`` is the number of further calls
-        that ended, so it always equals the length of ``run_s_all``; where the
-        first call ended and fewer further calls ended than were planned after it,
-        ``repeats_planned`` gives the number planned.  ``peak_rss_mb`` is the
-        child's own final reading, so it is null for a child that was stopped or
-        ended without reporting; a stopped child's record has ``rss_at_stop_mb``.
-        Then why the case failed on time or memory, or None.
+        The record of the case, with the fields the module docstring lists:
+        ``repeats`` always equals the length of ``run_s_all``, ``repeats_planned``
+        is written where the first call ended and fewer measurements ended than
+        were planned after it, and a stopped child's record has ``rss_at_stop_mb``
+        and a null ``peak_rss_mb``.  Then the failure that keeps the larger sizes
+        of a stepped case and the larger dimensions of a method from starting (a
+        stop, a peak above the limit, a signal from outside), or None.
     """
     import_s: float | None = None
     first_call_s: float | None = None
+    calibration_s: float | None = None
+    calls: int | None = None
+    setup_peak: float | None = None
+    first_call_peak: float | None = None
     peak: float | None = None
     fingerprint: dict[str, str] | None = None
     error: str | None = None
-    further: list[float] = []
-    after_call: list[float] = []
+    measured: list[tuple[float, float]] = []
     ended = False
     for event in events:
         kind = event["event"]
@@ -503,12 +705,15 @@ def _result(
             import_s = event["import_s"]
         elif kind == "fingerprint":
             fingerprint = event["fingerprint"]
-        elif kind == "call":
-            after_call.append(event["peak_rss_mb"])
-            if event["index"] == 0:
-                first_call_s = event["seconds"]
-            else:
-                further.append(event["seconds"])
+        elif kind == "setup":
+            setup_peak = event["peak_rss_mb"]
+        elif kind == "first_call":
+            first_call_s, first_call_peak = event["seconds"], event["peak_rss_mb"]
+        elif kind == "calibration":
+            calibration_s, calls = event["seconds"], event["calls"]
+        elif kind == "measurement":
+            calls = event["calls"]
+            measured.append((event["seconds"], event["peak_rss_mb"]))
         elif kind == "end":
             ended = True
             peak = event["peak_rss_mb"]
@@ -516,11 +721,14 @@ def _result(
     failure = stop
     if stop is not None:
         peak, error = None, stop
+    elif code < 0:
+        failure = (
+            f"the process was ended by {_signal_name(-code)}, which the runner did "
+            "not send"
+        )
+        error = failure if error is None else f"{error}; {failure}"
     elif not ended:
-        error = f"the process ended with exit code {code} before reporting its end"
-        line = _last_line(log_path)
-        if line:
-            error = f"{error}; its last output: {line}"
+        error = _ended_without_report(code, log_path)
     elif error is None and code != 0:
         error = f"the process reported its end but exited with code {code}"
     if failure is None and peak is not None and peak > case["limit_mb"]:
@@ -529,30 +737,38 @@ def _result(
             f"{case['limit_mb']:,} MB between two readings of the watch"
         )
         error = failure if error is None else f"{error}; {failure}"
-    result: dict[str, Any] = {
-        "id": case["id"],
-        "import_module": case["import_module"],
-        "import_s": _seconds(import_s),
-        "first_call_s": _seconds(first_call_s),
-        "run_s": _seconds(statistics.median(further)) if further else None,
-        "peak_rss_mb": _megabytes(peak),
-    }
+    run_s_all = [seconds for seconds, _ in measured]
+    after_measurement = [peak_mb for _, peak_mb in measured]
+    growth = None
+    if measured and first_call_peak is not None and calls is not None:
+        calls_after_first = (calibration_s is not None) + len(measured) * calls
+        growth = round((after_measurement[-1] - first_call_peak) / calls_after_first, 4)
+    result: dict[str, Any] = {"id": case["id"], "import_module": case["import_module"]}
+    if "input" in case:
+        result["input"] = case["input"]
+        result["input_sha256"] = case["input_sha256"]
+    result["import_s"] = _seconds(import_s)
+    result["first_call_s"] = _seconds(first_call_s)
+    if calibration_s is not None:
+        result["calibration_s"] = _seconds(calibration_s)
+    result["calls_per_measurement"] = calls
+    result["run_s"] = _seconds(statistics.median(run_s_all)) if run_s_all else None
+    result["run_s_all"] = [_seconds(seconds) for seconds in run_s_all]
+    result["repeats"] = len(run_s_all)
+    if first_call_s is not None:
+        planned = _planned_measurements(case["measurements"], first_call_s)
+        if len(run_s_all) < planned:
+            result["repeats_planned"] = planned
+    result["peak_rss_after_setup_mb"] = _megabytes(setup_peak)
+    result["peak_rss_after_first_call_mb"] = _megabytes(first_call_peak)
+    result["peak_rss_after_measurement_mb"] = [
+        _megabytes(peak_mb) for peak_mb in after_measurement
+    ]
+    result["peak_growth_mb_per_call"] = growth
+    result["peak_rss_mb"] = _megabytes(peak)
     if stop is not None:
         result["rss_at_stop_mb"] = _megabytes(rss_at_stop)
     result["fingerprint"] = fingerprint
-    result["repeats"] = len(further)
-    if first_call_s is not None:
-        planned = _repeats(case["further_calls"], first_call_s)
-        if len(further) < planned:
-            result["repeats_planned"] = planned
-    result["run_s_all"] = [_seconds(seconds) for seconds in further]
-    if case.get("per_call_memory"):
-        result["peak_rss_after_call_mb"] = [_megabytes(mb) for mb in after_call]
-        result["peak_growth_mb_per_call"] = (
-            _megabytes((after_call[-1] - after_call[0]) / (len(after_call) - 1))
-            if len(after_call) > 1
-            else None
-        )
     if error is not None:
         result["error"] = _shorten(error)
     return result, failure
@@ -564,12 +780,13 @@ def _run_case(
     """Run one case in a fresh process under the limits, and return its result.
 
     Args:
-        case: The case.
+        case: The case, with ``input_path`` and ``input_sha256`` where it reads a
+            file.
         work: A folder for the child's events and output.
         position: The case's position in the run, which names its files.
 
     Returns:
-        The result and the failure on time or memory of :func:`_result`.
+        The record and the failure of :func:`_result`.
     """
     events_path = work / f"case-{position}.jsonl"
     log_path = work / f"case-{position}.log"
@@ -651,8 +868,8 @@ def _reason_not_to_run(
         case: The case.
         done: The results of the cases run so far, by id.
         failed: For each group (a method of a multivariate or copula fit) whose
-            case failed on time or memory at a smaller dimension, which case and
-            why.
+            case failed at a smaller dimension in a way that keeps the larger ones
+            from starting, which case and why.
         halted: For each stepped case (its ``series``) of which a size has
             failed, been stopped or been refused, which size and what happened.
 
@@ -825,12 +1042,13 @@ def _code_sentence(fingerprint: dict[str, Any]) -> str:
     """Describe the code a run measured for the heading of its table.
 
     Args:
-        fingerprint: The fingerprint of the results, with ``copulax``, ``commit``
-            and ``tracked_changes``.
+        fingerprint: The fingerprint of the results, with ``package``,
+            ``copulax``, ``commit`` and ``tracked_changes``.
 
     Returns:
         The installed version of the library, the first twelve characters of the
-        commit, and, where tracked files differed from the commit, how many.
+        commit, and, where tracked files differed from the commit, how many; or
+        why no commit is given.
     """
     version = fingerprint["copulax"]
     sentence = (
@@ -838,6 +1056,11 @@ def _code_sentence(fingerprint: dict[str, Any]) -> str:
         if version is None
         else f"copulax {version}"
     )
+    if fingerprint["package"] != "repository":
+        return (
+            f"{sentence}, imported from outside the repository of the runner, so no "
+            "commit is given."
+        )
     commit, changes = fingerprint["commit"], fingerprint["tracked_changes"]
     if commit is None:
         return f"{sentence}; no commit read (git or a work tree is missing)."
@@ -858,9 +1081,9 @@ def _table(results: dict[str, Any]) -> str:
         results: The contents of the JSON file.
 
     Returns:
-        A heading that names the machine, the code measured, the power state and
-        the load averages; one row per case; the memory after every call of the
-        cases that report it; and the configurations not run.
+        A heading that names the machine, the code measured, the power state, the
+        load averages and what a measurement is; one row per case; and the
+        configurations not run.
     """
     fingerprint = results["fingerprint"]
     load = results["load_average"]
@@ -897,36 +1120,40 @@ def _table(results: dict[str, Any]) -> str:
         )
     lines += [
         "",
-        "Seconds and MB (2**20 bytes).  `repeats` is the number of further calls "
-        "that ended, written `k of m` where fewer than the m planned ended, and "
-        "`run_s` is their median.",
+        "Seconds and MB (2**20 bytes).  After the first call one call is timed "
+        f"alone: if it took {MEASUREMENT_S:g} s or longer, or the case is a stepped "
+        "one, it is the first measurement, of one call; otherwise "
+        "`calls_per_measurement` is as many calls as its time fits into "
+        f"{MEASUREMENT_S:g} s, rounded up and at most "
+        f"{MAX_CALLS_PER_MEASUREMENT:,}.  A measurement is that many calls under one "
+        "clock, and its figure is its seconds per call.  `run_s` is the median of "
+        "the figures, and `repeats` the number of measurements that ended, written "
+        "`k of m` where fewer than the m planned ended.  "
+        "`peak_rss_after_first_call_mb` is the peak resident memory of the process "
+        "after the first call, and `peak_growth_mb_per_call` its rise from there to "
+        "the last measurement, per call made after the first.",
         "",
-        "| case | import_module | import_s | first_call_s | run_s | repeats | "
+        "| case | import_module | import_s | first_call_s | calls_per_measurement | "
+        "run_s | repeats | peak_rss_after_first_call_mb | peak_growth_mb_per_call | "
         "peak_rss_mb | error |",
-        "|---|---|---:|---:|---:|---:|---:|---|",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     for case in cases:
         error = case.get("error", "").replace("|", "\\|")
         repeats = str(case["repeats"])
         if "repeats_planned" in case:
             repeats += f" of {case['repeats_planned']}"
+        calls = case["calls_per_measurement"]
         lines.append(
             f"| `{case['id']}` | `{case['import_module']}` | "
             f"{_cell(case['import_s'], '.4g')} | "
-            f"{_cell(case['first_call_s'], '.4g')} | {_cell(case['run_s'], '.4g')} | "
-            f"{repeats} | {_cell(case['peak_rss_mb'], ',.1f')} | {error} |"
+            f"{_cell(case['first_call_s'], '.4g')} | "
+            f"{'' if calls is None else f'{calls:,}'} | "
+            f"{_cell(case['run_s'], '.4g')} | {repeats} | "
+            f"{_cell(case['peak_rss_after_first_call_mb'], ',.1f')} | "
+            f"{_cell(case['peak_growth_mb_per_call'], ',.4f')} | "
+            f"{_cell(case['peak_rss_mb'], ',.1f')} | {error} |"
         )
-    repeated = [case for case in cases if "peak_rss_after_call_mb" in case]
-    if repeated:
-        lines += ["", "## Peak memory after every call", ""]
-        for case in repeated:
-            readings = ", ".join(f"{mb:,.1f}" for mb in case["peak_rss_after_call_mb"])
-            growth = case["peak_growth_mb_per_call"]
-            lines.append(
-                f"- `{case['id']}`: {readings} MB; a rise of "
-                f"{_cell(growth, ',.1f') or 'nothing measurable'} MB per call from "
-                "the second call on."
-            )
     lines += ["", "## Not run", ""]
     lines += [f"- `{entry['id']}`: {entry['reason']}" for entry in not_run] or ["None."]
     return "\n".join(lines) + "\n"
@@ -936,6 +1163,135 @@ def _write(out: Path, results: dict[str, Any]) -> None:
     """Write the JSON file of the results and the markdown table beside it."""
     _replace(out, json.dumps(results, indent=2, allow_nan=False) + "\n")
     _replace(out.with_suffix(".md"), _table(results))
+
+
+# ---------------------------------------------------------------------------
+# The inputs
+# ---------------------------------------------------------------------------
+
+
+def _sha256(path: Path) -> str:
+    """Return the SHA-256 of a file's bytes, in hexadecimal."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _input_names(cases: list[dict[str, Any]]) -> list[str]:
+    """Return the names of the input files the cases read, each once, in order."""
+    return list(dict.fromkeys(case["input"] for case in cases if "input" in case))
+
+
+def _make_input(
+    spec: dict[str, Any], work: Path, position: int
+) -> tuple[str, str, float | None]:
+    """Make one input file in a fresh process under the limits of a case.
+
+    Args:
+        spec: The input file, as the listing describes it.
+        work: A folder for the child's events and output.
+        position: The file's position in the listing, which names the child's
+            files.
+
+    Returns:
+        ``"added"``, ``"present"`` (a file of that name appeared meanwhile) or
+        ``"failed"``; the details printed after it; and the peak resident memory
+        of the child in MB, or None if the child did not report it.
+    """
+    path = INPUTS / spec["name"]
+    partial = INPUTS / f".{spec['name']}.partial"
+    partial.unlink(missing_ok=True)
+    events_path = work / f"input-{position}.jsonl"
+    log_path = work / f"input-{position}.log"
+    command = [
+        sys.executable,
+        str(SCRIPT),
+        "--input-child",
+        json.dumps({**spec, "path": str(path), "partial": str(partial)}),
+        "--events",
+        str(events_path),
+    ]
+    try:
+        code, stop, _ = _watch(
+            command,
+            limit_mb=spec["limit_mb"],
+            time_limit_s=TIME_LIMIT_S,
+            log_path=log_path,
+        )
+    finally:
+        partial.unlink(missing_ok=True)
+    end = next(
+        (event for event in _read_events(events_path) if event["event"] == "end"),
+        None,
+    )
+    peak = None if end is None else end["peak_rss_mb"]
+    if stop is not None:
+        return "failed", f": {stop}", None
+    if code < 0:
+        return (
+            "failed",
+            f": the process was ended by {_signal_name(-code)}, which the runner did "
+            "not send",
+            None,
+        )
+    if end is None:
+        return "failed", f": {_shorten(_ended_without_report(code, log_path))}", None
+    if "error" in end:
+        return "failed", f": {_shorten(end['error'])}", peak
+    if code != 0:
+        return (
+            "failed",
+            f": the process reported its end but exited with code {code}",
+            peak,
+        )
+    return (
+        end["outcome"],
+        f", {end['bytes']:,} bytes, peak resident memory {peak:,.1f} MB",
+        peak,
+    )
+
+
+def _add_inputs() -> int:
+    """Make every input file the cases read that does not exist.
+
+    Returns:
+        0 if every input file exists at the end, 1 if one could not be made.
+    """
+    started = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="copulax-benchmarks-") as folder:
+        work = Path(folder)
+        specs = _listing(work)["inputs"]
+        INPUTS.mkdir(exist_ok=True)
+        outcomes = {"added": 0, "present": 0, "failed": 0}
+        peaks = []
+        for position, spec in enumerate(specs, 1):
+            label = f"[{position:3d}/{len(specs)}] {spec['name']}"
+            if (INPUTS / spec["name"]).exists():
+                outcomes["present"] += 1
+                print(f"{label}: present", flush=True)
+                continue
+            file_started = time.monotonic()
+            outcome, details, peak = _make_input(spec, work, position)
+            outcomes[outcome] += 1
+            if peak is not None:
+                peaks.append(peak)
+            took = time.monotonic() - file_started
+            print(f"{label}: {outcome}{details} ({took:,.1f} s)", flush=True)
+    existing = [INPUTS / spec["name"] for spec in specs]
+    existing = [path for path in existing if path.exists()]
+    total = sum(path.stat().st_size for path in existing)
+    largest = (
+        f"; the largest peak resident memory of a process that made one, "
+        f"{max(peaks):,.1f} MB"
+        if peaks
+        else ""
+    )
+    print(
+        f"{len(specs)} input files: {outcomes['added']} added, "
+        f"{outcomes['present']} present, {outcomes['failed']} failed; "
+        f"{len(existing)} exist, {total:,} bytes in all{largest}; "
+        f"{time.monotonic() - started:,.1f} s",
+        flush=True,
+    )
+    return 1 if outcomes["failed"] or len(existing) != len(specs) else 0
 
 
 # ---------------------------------------------------------------------------
@@ -950,7 +1306,8 @@ def _listing(work: Path) -> dict[str, Any]:
         work: A folder for the listing and the child's output.
 
     Returns:
-        ``{"fingerprint", "cases", "not_run"}`` as :func:`_list_child` writes it.
+        ``{"fingerprint", "package", "cases", "not_run", "inputs"}`` as
+        :func:`_list_child` writes it.
 
     Raises:
         SystemExit: If the child fails, with its output.
@@ -1076,9 +1433,7 @@ def _run(out: Path, only: str | None) -> int:
         only: The substring that selects the cases, or None for all.
 
     Returns:
-        0 if every case that ran returned its calls and no size of a stepped case
-        was refused; 1 if a case failed or was stopped, or a size was refused; 2
-        if a listed id is contained in another or no case is selected.
+        The exit code of the module docstring: 0, 1, 2 or 3.
     """
     started = time.monotonic()
     code_state = _code_state()
@@ -1095,15 +1450,32 @@ def _run(out: Path, only: str | None) -> int:
             print(f"no case id contains {only!r}", file=sys.stderr)
             return 2
         cases, notes = _with_smaller_sizes(listing["cases"], selected)
+        names = _input_names(cases)
+        missing = [name for name in names if not (INPUTS / name).exists()]
+        if missing:
+            relative = os.path.relpath(SCRIPT)
+            script = str(SCRIPT) if relative.startswith("..") else relative
+            print(
+                "the cases selected read input files that do not exist:\n  "
+                + "\n  ".join(missing)
+                + f"\nmake them with: python {script} --add-inputs",
+                file=sys.stderr,
+            )
+            return 2
+        digests = {name: _sha256(INPUTS / name) for name in names}
         for note in notes:
             print(note, flush=True)
+        fingerprint = {
+            **listing["fingerprint"],
+            "package": listing["package"],
+            **code_state,
+            "power_start": power_start,
+            "power_end": None,
+        }
+        if listing["package"] != "repository":
+            fingerprint["commit"] = fingerprint["tracked_changes"] = None
         results: dict[str, Any] = {
-            "fingerprint": {
-                **listing["fingerprint"],
-                **code_state,
-                "power_start": power_start,
-                "power_end": None,
-            },
+            "fingerprint": fingerprint,
             "load_average": {"start": load_start, "end": None},
             "total_s": None,
             "cases": [],
@@ -1127,14 +1499,18 @@ def _run(out: Path, only: str | None) -> int:
                 print(f"{label}: not run: {reason}", flush=True)
                 _write(out, results)
                 continue
+            if "input" in case:
+                case = {
+                    **case,
+                    "input_path": str(INPUTS / case["input"]),
+                    "input_sha256": digests[case["input"]],
+                }
             case_started = time.monotonic()
             result, failure = _run_case(case, work, position)
             results["cases"].append(result)
             done[case["id"]] = result
             if failure is not None and "group" in case:
-                failed_groups[case["group"]] = (
-                    f"{case['id']} failed on time or memory ({failure})"
-                )
+                failed_groups[case["group"]] = f"{case['id']} failed ({failure})"
             if steps is not None and "error" in result:
                 what = "was stopped" if "rss_at_stop_mb" in result else "failed"
                 halted[steps["series"]] = (
@@ -1145,10 +1521,12 @@ def _run(out: Path, only: str | None) -> int:
             if "error" in result:
                 print(f"{label}: {result['error']} ({took:,.1f} s)", flush=True)
             else:
+                calls = result["calls_per_measurement"]
                 print(
                     f"{label}: first {result['first_call_s']:.4g} s, run "
-                    f"{_cell(result['run_s'], '.4g') or '-'} s, peak "
-                    f"{result['peak_rss_mb']:,.1f} MB ({took:,.1f} s)",
+                    f"{_cell(result['run_s'], '.4g') or '-'} s"
+                    + ("" if calls is None else f" over {calls:,} calls")
+                    + f", peak {result['peak_rss_mb']:,.1f} MB ({took:,.1f} s)",
                     flush=True,
                 )
         results["fingerprint"]["power_end"] = _power_state()
@@ -1162,50 +1540,68 @@ def _run(out: Path, only: str | None) -> int:
         f"not run in all; {results['total_s']:,.1f} s",
         flush=True,
     )
-    return 1 if failed or results["refused"] else 0
+    if failed:
+        return 1
+    return 3 if results["refused"] else 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Parse the command line and list the cases, run them, or run one child.
+    """Parse the command line and list the cases, make the inputs, or run them.
 
     Args:
         argv: The arguments, without the program's name; ``sys.argv[1:]`` if None.
 
     Returns:
-        The exit code: 0; 1 if a case failed or was stopped, or a size of a
-        stepped case was refused; 2 for a command line that cannot run, or a
-        listed id contained in another.
+        The exit code of the module docstring, which ``--help`` prints.
     """
-    parser = argparse.ArgumentParser(
-        description="Time the public methods of CopulAX, each case in a fresh process."
+    heading = "Exit codes\n----------\n"
+    epilog = (
+        __doc__[__doc__.index(heading) :] if __doc__ and heading in __doc__ else None
     )
-    parser.add_argument(
+    parser = argparse.ArgumentParser(
+        description="Time the public methods of CopulAX, each case in a fresh process.",
+        epilog=epilog,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--out",
         type=Path,
         help="the JSON file of the results; the markdown table is written beside it",
+    )
+    mode.add_argument(
+        "--list",
+        action="store_true",
+        help="print every case id and their number, and the configurations not run",
+    )
+    mode.add_argument(
+        "--add-inputs",
+        action="store_true",
+        help=(
+            "make every input file the cases read that does not exist, and "
+            "measure nothing"
+        ),
     )
     parser.add_argument(
         "--only",
         metavar="SUBSTRING",
         help=(
-            "run only the cases whose id contains SUBSTRING, and the smaller sizes "
-            "that a later size of a stepped case needs"
+            "run or list only the cases whose id contains SUBSTRING, and the "
+            "smaller sizes that a later size of a stepped case needs"
         ),
     )
-    parser.add_argument(
-        "--list",
-        action="store_true",
-        help="print every case id and their number, and the configurations not run",
-    )
     parser.add_argument("--child", help=argparse.SUPPRESS)
+    parser.add_argument("--input-child", help=argparse.SUPPRESS)
     parser.add_argument("--events", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--list-to", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
 
-    if args.child is not None:
+    if args.child is not None or args.input_child is not None:
         if args.events is None:
-            parser.error("--child needs --events")
-        return _child(args.child, args.events)
+            parser.error("--child and --input-child need --events")
+        if args.child is not None:
+            return _child(args.child, args.events)
+        return _input_child(args.input_child, args.events)
     if args.list_to is not None:
         return _list_child(args.list_to)
 
@@ -1222,6 +1618,10 @@ def main(argv: list[str] | None = None) -> int:
         print("run.py needs the ps command to watch its children.", file=sys.stderr)
         return 2
 
+    if args.add_inputs:
+        if args.only is not None:
+            parser.error("--add-inputs makes every input file and takes no --only")
+        return _add_inputs()
     if args.list:
         with tempfile.TemporaryDirectory(prefix="copulax-benchmarks-") as folder:
             listing = _listing(Path(folder))
@@ -1236,7 +1636,7 @@ def main(argv: list[str] | None = None) -> int:
         _print_list(cases, _selected(listing["not_run"], args.only))
         return 0
     if args.out is None:
-        parser.error("--out is required unless --list is given")
+        parser.error("--out is required unless --list or --add-inputs is given")
     if args.out.suffix != ".json":
         parser.error("--out must name a .json file")
     return _run(args.out, args.only)
