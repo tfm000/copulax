@@ -10866,13 +10866,15 @@ def test_n_54_student_t_fit_float32():
 
 @known_defect("N-55")
 @pytest.mark.parametrize(
-    ("theta", "q"),
+    ("theta", "q", "corner_bound"),
     [
-        pytest.param(1.001, 0.01, id="float64-theta-1.001"),
-        pytest.param(1.05, 0.002, id="float32-theta-1.05", marks=pytest.mark.float32),
+        pytest.param(1.001, 0.01, 0, id="float64-theta-1.001"),
+        pytest.param(
+            1.05, 0.002, 1, id="float32-theta-1.05", marks=pytest.mark.float32
+        ),
     ],
 )
-def test_n_55_gumbel_sampler_upper_corner(theta, q):
+def test_n_55_gumbel_sampler_upper_corner(theta, q, corner_bound):
     """The joint upper tail of Gumbel copula draws near independence.
 
     N-55: ``gumbel_copula.copula_rvs`` draws the frailty V, a positive stable
@@ -10901,27 +10903,33 @@ def test_n_55_gumbel_sampler_upper_corner(theta, q):
     would lie inside the bound, 197 for an expected 148. Control, with the same key,
     q and precision at θ = 2: the count lies within four standard errors on either
     side (1,134 against 1,177.4 in float64; 210 against 234.5 in float32), which a
-    correct sampler leaves with probability 4.13e-5 above and 2.26e-5 below in
+    correct sampler leaves with probability 4.12e-5 above and 2.26e-5 below in
     float64 (n·P = 1,177.44), 6.24e-5 above and 1.51e-5 below in float32
     (n·P = 234.55).
 
     The second statistic: the number of rows whose every coordinate is at a clip
     value or beyond (at most 1e-7 or at least 1 − 1e-7, both in the draws'
-    precision), which must be 0. Today it is 173 and 137, all at the upper corner.
-    Under the copula the number expected is 2.8e-5 in float64 (both coordinates
-    within 1e-7 of 0 or of 1, four corners) and 0.0020 in float32, where values from
-    1 − 1.49e-7 up are rounded to the clip 0.99999988 (0.0024 if the float32
-    exponential rounds one spacing further), so a correct sampler fails it with
-    probability at most 2.8e-5 and 0.0024. It catches a repair that moves the
+    precision), against a bound given with each case, 0 rows in float64 and 1 in
+    float32. Today it is 173 and 137, all at the upper corner. Under the copula the
+    number expected is 2.8e-5 in float64 (both coordinates within 1e-7 of 0 or of 1,
+    four corners) and 0.0020 in float32, where values from 1 − 1.49e-7 up are
+    rounded to the clip 0.99999988 (0.0024 if the float32 exponential rounds one
+    spacing further), so that no row at all would fail a correct float32 sampler
+    with probability up to 0.0024. Each bound is the smallest count that a correct
+    sampler exceeds with probability below the tail the first statistic accepts in
+    the same case: one row or more has probability at most 2.8e-5 in float64, and
+    two rows or more at most 2.9e-6 in float32 at an expected count of 0.0024 (exact
+    binomial tails, ``scipy.stats.binom``). It catches a repair that moves the
     overflowed rows to the lower corner, which the first statistic, counting the
-    upper tail only, accepts. At θ = 2 it is 0 today (0.012 and 0.021 expected); it
-    is not required there, since a correct sampler has such a row at θ = 2 with
-    probability up to 2.1 %. What the test cannot tell apart: an excess in the tail of
-    less than four standard errors, about 19 and 21 rows here (float64 at θ = 1.01,
-    with 1 to 3 rows at the corner, is not a case for that reason), and a repair
-    that draws the overflowed rows from another law spread over the square,
-    independent uniforms for one, which near θ = 1 neither statistic tells from the
-    copula.
+    upper tail only, accepts: those rows stay at a clip value, 173 against the bound
+    of 0 in float64 and 137 against 1 in float32. At θ = 2 it is 0 today (0.012 and
+    0.021 expected); it is not required there, since a correct sampler has such a
+    row at θ = 2 with probability up to 2.1 %. What the test cannot tell apart: an
+    excess in the tail of less than four standard errors, about 19 and 21 rows here
+    (float64 at θ = 1.01, with 1 to 3 rows at the corner, is not a case for that
+    reason), and a repair that draws the overflowed rows from another law spread
+    over the square, independent uniforms for one, which near θ = 1 neither
+    statistic tells from the copula.
     """
     n = 200_000
 
@@ -10958,11 +10966,12 @@ def test_n_55_gumbel_sampler_upper_corner(theta, q):
     count, expected, corner = tail_count(theta)
     _require_finite(expected, f"n·P at θ = {theta}")
     bound = expected + 4.0 * np.sqrt(expected)
-    assert count <= bound and corner == 0, (
+    assert count <= bound and corner <= corner_bound, (
         f"Gumbel copula draws at θ = {theta}: {count} of {n} rows have both "
         f"coordinates above 1 − {q}, where the copula gives {expected:.2f} (four "
         f"standard errors: {bound:.2f}), and {corner} rows have every coordinate at "
-        "a clip value, where the copula gives fewer than 0.003"
+        f"a clip value, where the bound is {corner_bound} (the copula gives fewer "
+        "than 0.003)"
     )
 
 
