@@ -10976,13 +10976,15 @@ def test_n_57_student_t_copula_single_observation():
     returned = {}
 
     def library_call() -> None:
-        fitted = student_t_copula.fit_copula(jnp.asarray(point))
-        returned.update(jax.block_until_ready(fitted["copula"]))
+        returned["fit"] = jax.block_until_ready(
+            student_t_copula.fit_copula(jnp.asarray(point))
+        )
 
     if raised(library_call, Exception):
         return
-    nu = float(np.asarray(returned["nu"]))
-    sigma = np.asarray(returned["sigma"])
+    fitted = returned["fit"]["copula"]
+    nu = float(np.asarray(fitted["nu"]))
+    sigma = np.asarray(fitted["sigma"])
     assert np.isnan(nu), (
         f"student_t_copula.fit_copula on one observation: ν {nu!r} beside a Σ with "
         f"{int(np.isnan(sigma).sum())} of {sigma.size} entries NaN"
