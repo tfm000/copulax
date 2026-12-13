@@ -12483,32 +12483,41 @@ def test_n_79_log_kv_small_order():
     """``log_kv`` at an argument below 1e-8, for orders below 1e-4.
 
     N-79: for v < 1e-4 and x < 1e-8, ``log_kv`` returns log(−log(x/2) − γ), the value
-    of log K_0 (``_k0_branch``, ``special.py:140-142``, whose docstring promises a
-    relative error below 4e-8): at x = 1e-9 it is off by 2.4e-9 at v = 1e-5, 6.0e-8
-    at 5e-5 and 1.95e-7 at 9e-5, relative, and exact at v = 0. Row N-66 is the other
-    small-argument regime, the quadrature for orders from 10 to 15, with its own code
-    and its own repair. Correct: log K_v(x), here log(kve(v, x)) − x from
-    ``scipy.special.kve``. A guard ties it to the two-term small-argument formula,
-    exact to O(x²) and computed in NumPy,
-    (π/2)·[(x/2)^{−v}/Γ(1 − v) − (x/2)^v/Γ(1 + v)]/sin(vπ) (relative 1e-12). That is
-    the formula of the library's next branch (``special.py:144-152``), and written in
-    ``jax.numpy`` it gives the value at (9e-5, 1e-9) to 1.5e-13, so sending
-    0 < v < 1e-4 to that branch repairs the case. Control: the same branch at v = 0,
-    where it is exact, gives SciPy's value to 1e-14 (it is equal today), so the
-    branch and its constant γ are at float64 accuracy and the error is the order
-    alone.
+    of log K_0 (``_k0_branch``, ``special.py:140-142``; the docstring of
+    ``_log_kv_small_x``, ``:114``, promises a relative error below 4e-8 for these
+    orders): at x = 1e-9 it is off by 2.4e-9 at v = 1e-5, 6.0e-8 at 5e-5 and 1.95e-7
+    at 9e-5, relative, and exact at v = 0. Row N-66 is the other small-argument
+    regime, the quadrature for orders from 10 to 15, with its own code and its own
+    repair. Correct: log K_v(x), here log(kve(v, x)) − x from ``scipy.special.kve``.
+    A guard ties it to the two-term small-argument formula, exact to O(x²) and
+    computed in NumPy, (π/2)·[(x/2)^{−v}/Γ(1 − v) − (x/2)^v/Γ(1 + v)]/sin(vπ)
+    (relative 1e-12).
+
+    Controls, through ``_require``, at x = 1e-9: ``log_kv`` at v = 0, where today's
+    branch is exact, gives SciPy's value to 1e-14 (it is equal today), so the branch
+    and its constant γ are at float64 accuracy and the error is the order alone; and
+    at v = 1e-12 it gives SciPy's value to 1e-10 (equal today as well: K_v is even in
+    v, DLMF 10.27.3, so there K_v and K_0 differ by a relative 7e-23). The second
+    refuses a library that sends every 0 < v < 1e-4 to its next branch, which
+    computes the two-term formula (``special.py:144-153``): the two terms cancel as
+    v → 0, and that formula in ``jax.numpy`` is off by 5.6e-6 at v = 1e-12 and by
+    3.9e-8 at 1e-10, relative. Orders between 1e-12 and the case's 9e-5 are not
+    asserted: a boundary between the branches moved to 1e-8 passes the controls and
+    the case and is off by 1.8e-10 at v = 1e-8, one moved to 1e-10 by 3.9e-8 at
+    v = 1e-10.
 
     Today: 3.0368357013932 where log K_9e-5(1e-9) = 3.0368362941668. Tolerance:
-    relative 1e-10 with ``atol=0.0``, far above the two-term formula's 1.5e-13;
-    today's error is 1,900 times as large.
+    relative 1e-10 with ``atol=0.0``, far above the error of the two-term formula in
+    ``jax.numpy`` at this order, 1.5e-13; today's error is 1,900 times as large.
     """
     v, x = 9e-5, 1e-9
-    control = float(log_kv(jnp.asarray(0.0), jnp.asarray(x)))
-    reference = float(np.log(scipy.special.kve(0.0, x)) - x)
-    _require(
-        abs(control / reference - 1.0) < 1e-14,
-        f"log_kv(0, {x}) is {control!r} against SciPy's {reference!r}",
-    )
+    for order, tolerance in ((0.0, 1e-14), (1e-12, 1e-10)):
+        control = float(log_kv(jnp.asarray(order), jnp.asarray(x)))
+        reference = float(np.log(scipy.special.kve(order, x)) - x)
+        _require(
+            abs(control / reference - 1.0) <= tolerance,
+            f"log_kv({order}, {x}) is {control!r} against SciPy's {reference!r}",
+        )
     expected = float(np.log(scipy.special.kve(v, x)) - x)
     log_half = np.log(x / 2.0)
     log_t1 = -v * log_half - scipy.special.gammaln(1.0 - v)
