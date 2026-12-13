@@ -804,6 +804,13 @@ KNOWN_DEFECTS: dict[str, str] = {
         "The branch returns log K_0, the value at order 0, so log K_v(1e-9) for "
         "v = 9e-5 is 3.0368357 where it is 3.0368363."
     ),
+    "N-80": (
+        "`gh.aic`, `gh.bic`, `mvt_gh.aic` and `mvt_gh.bic`: The law is unchanged under "
+        "(χ, ψ, γ, σ) → (cχ, ψ/c, γ/c, σ/√c), with Σ/c for `mvt_gh`, so it has 5 free "
+        "parameters, and 2 + 2d + d(d + 1)/2 in d dimensions, but the count takes 6 "
+        "and 3 + 2d + d(d + 1)/2, so each AIC is 2 too large and each BIC log n too "
+        "large."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -899,7 +906,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 166
+REGISTER_ROWS = 167
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -11985,7 +11992,8 @@ def test_n_76_gh_innovation_parameter_count(model):
     digits at c = 4 and 0.25 (measured, not asserted). The status audit of December
     2026 measured the same at (−0.5, 2.0, 0.7, −0.15), c = 4 and 0.25 (1.8e-15). Row
     N-75 is the same kind of redundancy in ``gh`` and ``mvt_gh``, where the choice of
-    normalisation is open; here no choice is needed for the count. Correct: two
+    normalisation is open; here no choice is needed for the count, and row N-80 is
+    the same count in ``aic`` and ``bic`` of ``gh`` and ``mvt_gh``. Correct: two
     parameter sets that give the same standardised law are not both admitted, and the
     count equals the number of identified parameters: 6 for GARCH(1, 1) and
     ARMA(1, 0), 5 for IGARCH(1, 1), 7 for the four other (1, 1) variance models, 8
@@ -12432,4 +12440,113 @@ def test_n_79_log_kv_small_order():
         rtol=1e-10,
         atol=0.0,
         err_msg=f"log_kv({v}, {x}) = {observed!r}, where log K_v(x) = {expected!r}",
+    )
+
+
+@known_defect("N-80")
+@pytest.mark.parametrize("case", ["gh", "mvt-gh-d-2", "mvt-gh-d-3"])
+def test_n_80_gh_information_criteria_count(case):
+    """The parameter count in ``aic`` and ``bic`` of ``gh`` and ``mvt_gh``.
+
+    N-80: ``Univariate.aic`` and ``bic`` take k = ``len(params)``
+    (``_distributions.py:1006``, ``:1012``), 6 for ``gh``, and ``Multivariate.aic``
+    and ``bic`` (``:1350``, ``:1356``) count through ``_get_num_params`` (``:1273``)
+    over the scalars, vectors and symmetric matrix of ``MvtGH._classify_params``
+    (``mvt_gh.py:91-99``), 3 + 2d + d(d + 1)/2 for ``mvt_gh``. The law is unchanged
+    under (χ, ψ, γ, σ) → (cχ, ψ/c, γ/c, σ/√c), with Σ/c for ``mvt_gh``: if W is
+    GIG(λ, χ, ψ) then cW is GIG(λ, cχ, ψ/c), and
+    μ + γW + σ√W·Z = μ + (γ/c)(cW) + (σ/√c)√(cW)·Z. The family has one direction
+    along which nothing changes, so it has 5 free parameters, and
+    2 + 2d + d(d + 1)/2 in d dimensions (9 and 14 at d = 2 and 3), whatever names it
+    carries. Row N-75 holds the fits, where it is open which member of each class
+    they return; the count is the same under every candidate there, the one that
+    keeps six public parameters included, under which ``len(params)`` stays 6. Row
+    N-76 is the same redundancy in the count of the time-series models with GH
+    innovations, a count of its own in other code. Correct: k = 5 for ``gh`` and
+    2 + 2d + d(d + 1)/2 for ``mvt_gh`` in ``aic`` and ``bic``.
+
+    The test reads k back from the public methods as (aic + 2·LL)/2 and
+    (bic + 2·LL)/log n, LL the public ``loglikelihood`` at the same parameters and
+    data: today 6, 10 and 15 (to 1e-14), where the law has 5, 9 and 14. Tolerance on
+    k: 1e-6, far above the rounding of that arithmetic and far below today's excess
+    of 1. The guard is the invariance at the test's own parameters, since it is what
+    makes the count wrong: the log-density at five points agrees at c = 4 and 0.25
+    to 3.4e-16 (the guard requires 1e-10). Parameters: (λ, χ, ψ, μ, γ, σ) =
+    (1.5, 0.8, 2.5, 0.2, 0.3, 1.2) for ``gh``; for ``mvt_gh`` the same λ, χ and ψ,
+    μ = (0.2, −0.1, 0.05) and γ = (0.3, −0.2, 0.1) cut to d entries, and Σ with 1.44
+    on the diagonal and 0.72 off it. Data: 200 draws of 0.2 + 1.2·N(0, 1), and 200
+    rows of the d-variate normal law with covariance Σ, from NumPy's generator seeded
+    0. Not asserted: the property ``gh.n_params``, 6, which promises the "Number of
+    distribution parameters" (``_distributions.py:984-986``), and six is that number
+    for a law written with six (``mvt_gh`` has no such property).
+    """
+    if case == "gh":
+        family = gh
+        params = {
+            "lamb": 1.5,
+            "chi": 0.8,
+            "psi": 2.5,
+            "mu": 0.2,
+            "gamma": 0.3,
+            "sigma": 1.2,
+        }
+        data = 0.2 + 1.2 * np.random.default_rng(0).standard_normal(200)
+        points = jnp.asarray([-3.0, -0.7, 0.2, 1.1, 4.0])
+        identified = 5
+        n = data.size
+
+        def moved(c: float) -> dict:
+            return {
+                **params,
+                "chi": params["chi"] * c,
+                "psi": params["psi"] / c,
+                "gamma": params["gamma"] / c,
+                "sigma": params["sigma"] / np.sqrt(c),
+            }
+
+    else:
+        d = int(case[-1])
+        family = mvt_gh
+        sigma = 1.44 * (0.5 * np.ones((d, d)) + 0.5 * np.eye(d))
+        params = {
+            "lamb": jnp.asarray(1.5),
+            "chi": jnp.asarray(0.8),
+            "psi": jnp.asarray(2.5),
+            "mu": jnp.asarray(np.array([0.2, -0.1, 0.05])[:d].reshape(d, 1)),
+            "gamma": jnp.asarray(np.array([0.3, -0.2, 0.1])[:d].reshape(d, 1)),
+            "sigma": jnp.asarray(sigma),
+        }
+        data = np.random.default_rng(0).multivariate_normal(
+            np.zeros(d), sigma, size=200
+        )
+        points = jnp.asarray(data[:5])
+        identified = 2 + 2 * d + d * (d + 1) // 2
+        n = data.shape[0]
+
+        def moved(c: float) -> dict:
+            return {
+                **params,
+                "chi": params["chi"] * c,
+                "psi": params["psi"] / c,
+                "gamma": params["gamma"] / c,
+                "sigma": params["sigma"] / c,
+            }
+
+    base = np.asarray(family.logpdf(points, params=params), dtype=float).ravel()
+    for c in (4.0, 0.25):
+        other = np.asarray(family.logpdf(points, params=moved(c)), dtype=float)
+        _require(
+            bool(np.all(np.isfinite(base)))
+            and bool(np.allclose(other.ravel(), base, rtol=1e-10, atol=0.0)),
+            f"the log-density at c = {c} is {other.ravel().tolist()} against "
+            f"{base.tolist()}: the law is not invariant here",
+        )
+    x = jnp.asarray(data)
+    loglik = float(family.loglikelihood(x, params=params))
+    _require_finite(loglik, f"the log-likelihood of {case}")
+    k_aic = (float(family.aic(x, params=params)) + 2.0 * loglik) / 2.0
+    k_bic = (float(family.bic(x, params=params)) + 2.0 * loglik) / float(np.log(n))
+    assert abs(k_aic - identified) <= 1e-6 and abs(k_bic - identified) <= 1e-6, (
+        f"{case}: aic and bic count k = {k_aic!r} and {k_bic!r}, where the law has "
+        f"{identified} free parameters"
     )
