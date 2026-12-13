@@ -122,6 +122,7 @@ from copulax.univariate import (
     skewed_t,
     student_t,
     uniform,
+    univariate_fitter,
     wald,
 )
 
@@ -838,6 +839,15 @@ KNOWN_DEFECTS: dict[str, str] = {
         "scale, shrinks: `kpss` of 500 standard normals times 1e-16 is 0.0010206 where "
         "it is 0.10854576."
     ),
+    "N-84": (
+        "`univariate_fitter` and `batch_univariate_fitter` with `gof_test`: The filter "
+        "compares with `significance_level` the p-value of a law fixed in advance, "
+        "while the parameters are fitted to the same sample, so a correctly specified "
+        "family is removed far less often than the level says and a wrong one is kept: "
+        "the normal family is kept at 0.05 for 200 uniform draws whose p-value with "
+        "the parameters estimated is 0.0005 (Kolmogorov; 0.00005 for Cramér-von "
+        "Mises)."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -933,7 +943,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 170
+REGISTER_ROWS = 171
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -13180,4 +13190,173 @@ def test_n_83_variance_floor_constant_series(case):
     assert correct, (
         f"{case} on 200 copies of 3.5: {value.tolist()}, where the statistic is 0/0 "
         "(NaN, or a refusal)"
+    )
+
+
+def _normal_fit_statistics(samples: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Return the Kolmogorov and Cramér-von Mises statistics against fitted normal laws.
+
+    Written without the library: for each row, the normal law F with the row's mean
+    and standard deviation (divisor n, as ``normal.fit``), and over the ordered values
+    D = max_i max(i/n − F(x_(i)), F(x_(i)) − (i − 1)/n) and
+    W² = 1/(12n) + Σ_i (F(x_(i)) − (2i − 1)/(2n))², the forms of ``ks_test`` and
+    ``cvm_test``.
+
+    Parameters
+    ----------
+    samples : numpy.ndarray
+        One sample, or one sample per row.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        D and W², one value per row.
+    """
+    ordered = np.sort(np.atleast_2d(np.asarray(samples, dtype=float)), axis=1)
+    n = ordered.shape[1]
+    standardised = (ordered - ordered.mean(axis=1, keepdims=True)) / ordered.std(
+        axis=1, keepdims=True
+    )
+    cdf = scipy.special.ndtr(standardised)
+    i = np.arange(1, n + 1)
+    d = np.maximum(np.max(i / n - cdf, axis=1), np.max(cdf - (i - 1) / n, axis=1))
+    w2 = np.sum((cdf - (2 * i - 1) / (2 * n)) ** 2, axis=1) + 1 / (12 * n)
+    return d, w2
+
+
+@cache
+def _normal_fit_null_laws() -> tuple[np.ndarray, np.ndarray]:
+    """Return the null laws of D and W² for the normal family, both parameters fitted.
+
+    They are the statistics of :func:`_normal_fit_statistics` over 20,000 samples of
+    200 standard normals, one draw of shape (20000, 200) from NumPy's generator seeded
+    1; neither law depends on the true mean and standard deviation, since both
+    statistics are unchanged by a shift and a rescaling of the sample.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        The 20,000 values of D and of W².
+    """
+    return _normal_fit_statistics(
+        np.random.default_rng(1).standard_normal((20000, 200))
+    )
+
+
+@known_defect("N-84")
+@pytest.mark.heavy
+@pytest.mark.parametrize("gof_test", ["ks", "cvm"])
+def test_n_84_fitter_goodness_of_fit_level(gof_test):
+    """The level of the goodness-of-fit filter of ``univariate_fitter``.
+
+    N-84: ``univariate_fitter`` (``univariate_fitter.py:226``) and
+    ``batch_univariate_fitter`` (``:345``) fit every candidate family to x (``:97``),
+    call ``ks_test`` or ``cvm_test`` with the fitted parameters on the same x
+    (``:103``), and keep the families whose p-value is at least
+    ``significance_level`` (``:154``); the docstring says that "distributions that
+    fail the test at the given *significance_level* are removed" (``:253-260``). The
+    p-values (``_gof.py:110``, ``:206``) are those of the Kolmogorov and Cramér-von
+    Mises statistics for a law fixed in advance. When the parameters are estimated
+    from the sample, the statistic is computed against a law moved towards the
+    sample, so it is stochastically smaller than under a fixed law and has another
+    null law: for the normal family with both parameters estimated that law does not
+    depend on the true parameters (Lilliefors 1967 tabulated it; Stephens 1974 gives
+    the 5 % point of D as 0.895/(√n − 0.01 + 0.85/√n), against 1.358/√n for a fixed
+    law). A p-value read from the fixed law is then too large, and the filter removes
+    a correctly specified family far less often than the level and a wrong family
+    less often than a test of that level does: over the 20,000 null samples below,
+    the filter at 0.05 removes the normal family from 2 by its Kolmogorov p-value
+    (``scipy.stats.kstwo``) and from none by its Cramér-von Mises one (measured, not
+    asserted). Correct: a correctly specified family is removed with the probability
+    that ``significance_level`` names, the null law of the statistic with the
+    parameters estimated, or the call refuses; how that law is computed is not part
+    of this row.
+
+    One sample, no Monte Carlo over samples at run time: 200 draws of uniform(0, 1)
+    from NumPy's generator seeded 259. Its statistics against its fitted normal law,
+    from :func:`_normal_fit_statistics`, are D = 0.0896648 and W² = 0.3750921, the
+    values the fitter reports. Two bounds, both computed here without the library,
+    are required through :func:`_require`: (i) the p-value under the null law with the
+    parameters estimated, the share of :func:`_normal_fit_null_laws` at least as
+    large, is at most 0.001 (0.0005 for D, 10 of 20,000 with standard error 0.00016;
+    0.00005 for W², 1 of 20,000); (ii) the fixed-law p-value is at least 0.06
+    (``scipy.stats.kstwo.sf``, 0.0754; ``scipy.stats.cramervonmises`` with the fitted
+    law, 0.0841). Between them, any correct level removes the family (a bootstrap of
+    as few as 99 replicates reaches 0.05 with probability 3.5e-6 when the true
+    p-value is 0.001), and today's filter keeps it: the fitter's p-values are
+    0.07568 and 0.08415. Control, required before the assertion: 200 standard
+    normals from the generator seeded 0, whose D = 0.0312 and W² = 0.0337 lie below
+    the medians of the null laws (0.0428 and 0.0508), keep the normal family, as
+    they do today (p-values 0.989 and 0.962) and after any repair; a repair that
+    removes every family does not pass. The assertion: the call with
+    ``distributions=[normal]`` and ``significance_level=0.05`` does not keep the
+    normal family, or raises; a repair that removes the argument or renames it
+    passes as a refusal, which the test cannot tell apart.
+
+    Not asserted: the size under the null, which would need thousands of fits per
+    run; ``batch_univariate_fitter``, the same filter line, which the probe behind
+    this test called once on the two samples side by side with the same decisions;
+    families other than the normal, for which the null law depends on the shape
+    parameters, so that these bounds do not carry over; and the stand-alone p-values
+    of ``ks_test`` and ``cvm_test``, right when the parameters do not come from the
+    sample. In the suite, ``test_gof_filtering_rejects_bad_fits``
+    (``test_fitter.py:62``) removes the normal family from 500 uniform draws, as a
+    correct level does (D = 0.0698, p-value below 1/20,000 with the parameters
+    estimated); ``test_gof_filtering_keeps_good_fits`` (``:81``) keeps it for 500
+    normal draws whose p-value with the parameters estimated is 0.50, as a correct
+    level does, and its Student-t case is not covered by this law;
+    ``test_gof_filtering`` (``:195``) asserts only that each column returns a result,
+    which holds before and after the repair. Measured cost: 5.7 and 6.0 s for the
+    two cases on mains, two compilations of the fitter's graph each; ``heavy`` by
+    that cost.
+    """
+    which = 0 if gof_test == "ks" else 1
+    null = _normal_fit_null_laws()[which]
+    sample = np.random.default_rng(259).uniform(size=200)
+    statistic = float(_normal_fit_statistics(sample)[which][0])
+    null_p = float(np.mean(null >= statistic))
+    if gof_test == "ks":
+        fixed_p = float(scipy.stats.kstwo.sf(statistic, 200))
+    else:
+        fitted_law = scipy.stats.norm(sample.mean(), sample.std())
+        fixed_p = float(scipy.stats.cramervonmises(sample, fitted_law.cdf).pvalue)
+    _require(
+        null_p <= 0.001 and fixed_p >= 0.06,
+        f"{gof_test}: the sample's statistic {statistic!r} has p-value {null_p} with "
+        f"the parameters estimated and {fixed_p} under a fixed law, where the case "
+        "needs at most 0.001 and at least 0.06",
+    )
+    control = np.random.default_rng(0).standard_normal(200)
+    control_statistic = float(_normal_fit_statistics(control)[which][0])
+    _require(
+        control_statistic < float(np.median(null)),
+        f"{gof_test}: the control's statistic {control_statistic!r} is not below the "
+        f"median {float(np.median(null))!r} of the null law",
+    )
+    _, kept = univariate_fitter(
+        jnp.asarray(control),
+        distributions=[normal],
+        gof_test=gof_test,
+        significance_level=0.05,
+    )
+    _require(
+        [result["dist"].name for result in kept] == ["Normal"],
+        f"{gof_test}: the fitter removes the normal family from 200 standard normals",
+    )
+    returned: dict[str, tuple] = {}
+
+    def library_call() -> None:
+        returned["result"] = univariate_fitter(
+            jnp.asarray(sample),
+            distributions=[normal],
+            gof_test=gof_test,
+            significance_level=0.05,
+        )
+
+    if raised(library_call, Exception):
+        return
+    names = [result["dist"].name for result in returned["result"][1]]
+    assert "Normal" not in names, (
+        f"{gof_test}: the fitter keeps the normal family for 200 uniform draws whose "
+        f"p-value with the parameters estimated is {null_p} (fixed law: {fixed_p:.4f})"
     )
