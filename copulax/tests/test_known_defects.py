@@ -829,9 +829,9 @@ KNOWN_DEFECTS: dict[str, str] = {
         "solve refuses a Gram matrix of the raw columns whose condition number exceeds "
         "0.1/eps, where the statistic does not depend on the scale of the series "
         "(`arch_lm` of 500 standard normals times 5e-5 is NaN where it is 7.5291245); "
-        "one repair, an `ols_fit` free of the scale of its columns, covers that solve "
-        "and the floor under the total sum of squares in R², which at 1e-10 still "
-        "gives 494.99994."
+        "the one repair, an `ols_fit` free of the scale of its columns, covers that "
+        "solve and the floor under the total sum of squares in R², through which the "
+        "same series times 1e-10 gives 494.99994 when the solve alone is repaired."
     ),
     "N-83": (
         "`kpss` on a constant series and at tiny scale: The long-run variance in the "
