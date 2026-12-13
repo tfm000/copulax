@@ -762,7 +762,8 @@ KNOWN_DEFECTS: dict[str, str] = {
         '`DataScaler(method="zscore")` on a constant column whose mean is not exact: '
         "The standard deviation is a rounding residue, not 0, so the clamp of a zero "
         "scale to 1 does not act and the column is scaled to ±1 where it should be 0, "
-        "as for the constant 7.0 (ten copies of 0.1 give 1.0, of 1/3 give −1.0)."
+        "as for the constant 7.0 (ten copies of 0.11, of 0.027 and of 123456.789 give "
+        "−1.0 in every row)."
     ),
     "N-71": (
         '`DataScaler(method="zscore")` differentiated through `fit` with a constant '
@@ -11662,16 +11663,24 @@ def test_n_69_gig_variance_large_omega(scale, rtol):
 
 
 @known_defect("N-70")
-@pytest.mark.parametrize("value", [0.1, 1.0 / 3.0, 123456.789])
+@pytest.mark.parametrize("value", [0.11, 0.027, 123456.789])
 def test_n_70_zscore_constant_column(value):
     """``DataScaler(method="zscore")`` on a constant column.
 
     N-70: the scaler divides by ``x.std(axis=0)`` (``data_scaler.py:231-232``) and
-    replaces only an exact 0 by 1 (``_safe_scale``, ``data_scaler.py:195-197``). The
-    mean of ten copies of 0.1 is 0.1 less 1.39e-17, so the standard deviation is
-    1.39e-17, the clamp does not act, and (x − mean)/std is exactly 1.0 for every
-    row; 1/3 gives a scale of 5.55e-17 and −1.0, 123456.789 a scale of 1.46e-11 and
-    −1.0. The docstring (``data_scaler.py:55-57``) clamps zero-variance features to a
+    replaces only an exact 0 by 1 (``_safe_scale``, ``data_scaler.py:195-197``). Where
+    the float64 mean of the column is not its value, the standard deviation is that
+    residue, the clamp does not act, and (x − mean)/std is ±1 in every row. The three
+    values are chosen so that this holds however a backend adds and divides: over all
+    4,862 orders and groupings of a sum of ten terms (the full binary trees with ten
+    leaves), ten copies of 0.11 sum to 1.1 and of 0.027 to 0.27 under every one, and of
+    123456.789 to one of two sums, and none of these sums, divided by 10 or multiplied
+    by 0.1, is the value; every mean is above it. Today the scale is 1.39e-17,
+    3.47e-18 and 1.46e-11 and the column is −1.0 in every row. A value whose mean is
+    exact under some orders would pass under them with the defect in place: ten
+    copies of 0.1 under 3,550 of the trees and of 1/3 under 2,194 (sum divided by 10),
+    and on this machine the mean of ten copies of 0.123456789 is exact. The docstring
+    (``data_scaler.py:55-57``) clamps zero-variance features to a
     scale of 1, so a constant column is scaled to 0, as it is for 7.0, whose mean is
     exact (``test_data_scaler.py:150`` uses 7.0 and cannot see this). Correct: 0 in
     the constant column, up to the rounding of x − mean (below 1e-11 here), and an
