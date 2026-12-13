@@ -96,6 +96,7 @@ from copulax.timeseries import (
     GJR_GARCH,
     IGARCH,
     MA,
+    QGARCH,
     TGARCH,
     ArmaGarch,
     adf,
@@ -778,10 +779,11 @@ KNOWN_DEFECTS: dict[str, str] = {
         "law, where it should be NaN or a refusal."
     ),
     "N-76": (
-        "`n_params`, `aic` and `bic` of the time-series models with GH innovations: "
-        "The standardised GH law is unchanged under (χ, ψ, γ) → (cχ, ψ/c, γ/c), so its "
-        "four shape keys identify three parameters, but the count takes four, so "
-        "GARCH(1, 1) has 7 parameters where it has 6 and its AIC is 2 too large."
+        "`n_params`, and `aic` and `bic` on a series, of the time-series models with "
+        "GH innovations: The standardised GH law is unchanged under (χ, ψ, γ) → "
+        "(cχ, ψ/c, γ/c), so its four shape keys identify three parameters, but every "
+        "model counts four, so GARCH(1, 1) and ARMA(1, 0) count 7 parameters where "
+        "they have 6 and their AIC is 2 too large."
     ),
     "N-77": (
         '`nig.fit(method="mle")` at its default budget of 100 steps: It stops short of '
@@ -11799,67 +11801,302 @@ def test_n_72_ljung_box_nonpositive_dof(dof):
     )
 
 
+def _gh_innovation_series() -> np.ndarray:
+    """Return the series of N-76's test.
+
+    Returns
+    -------
+    numpy.ndarray
+        300 draws of 0.8 times a Student-t with 6 degrees of freedom, NumPy's
+        generator seeded 3.
+    """
+    return np.random.default_rng(3).standard_t(6.0, size=300) * 0.8
+
+
+def _gh_innovation_shape(c: float) -> dict:
+    """Return the GH innovation shape of N-76's test, moved by c along its redundancy.
+
+    Parameters
+    ----------
+    c : float
+        The factor: (λ, χ, ψ, γ) = (1.5, 0.8c, 2.5/c, 0.3/c), the same standardised
+        law for every c > 0.
+
+    Returns
+    -------
+    dict
+        The ``residual_params`` of a time-series model with GH innovations.
+    """
+    return {"lamb": 1.5, "chi": c * 0.8, "psi": 2.5 / c, "gamma": 0.3 / c}
+
+
+def _gh_innovation_garch(c: float) -> GARCH:
+    """Return N-76's GARCH(1, 1): ω 0.05, α 0.1, β 0.85, GH shape moved by c.
+
+    Parameters
+    ----------
+    c : float
+        The factor passed to :func:`_gh_innovation_shape`.
+
+    Returns
+    -------
+    GARCH
+        The model, built from parameters.
+    """
+    return GARCH(
+        p=1,
+        q=1,
+        residual_dist=gh,
+        omega=0.05,
+        alpha=[0.1],
+        beta=[0.85],
+        residual_params=_gh_innovation_shape(c),
+    )
+
+
+@cache
+def _gh_innovation_invariance() -> tuple[float, ...]:
+    """Return the guard of N-76's test: one log-likelihood at three points of the line.
+
+    The public ``loglikelihood`` of :func:`_gh_innovation_garch` at c = 1, 4 and 0.25
+    on :func:`_gh_innovation_series`. The library compiles the log-likelihood again
+    for every model it builds, about 1.5 s each, so the result is cached and the nine
+    cases of the test evaluate the three once.
+
+    Returns
+    -------
+    tuple
+        The three log-likelihoods, at c = 1, 4 and 0.25.
+    """
+    eps = jnp.asarray(_gh_innovation_series())
+    return tuple(
+        float(_gh_innovation_garch(c).loglikelihood(eps)) for c in (1.0, 4.0, 0.25)
+    )
+
+
 @known_defect("N-76")
-def test_n_76_gh_innovation_parameter_count():
-    """The parameter count of a time-series model with GH innovations.
+@pytest.mark.parametrize(
+    "model",
+    [
+        "GARCH",
+        "IGARCH",
+        "GJR_GARCH",
+        "EGARCH",
+        "TGARCH",
+        "QGARCH",
+        "GARCH_M",
+        "ARMA",
+        "ArmaGarch",
+    ],
+)
+def test_n_76_gh_innovation_parameter_count(model):
+    """The parameter count of the time-series models with GH innovations.
 
     N-76: the standardised GH residual has four free keys (lamb, chi, psi, gamma)
     and derives μ and σ from them so that the law has mean 0 and variance 1
     (``_standardise_params``, ``univariate/gh.py:192-252``). Under
     (χ, ψ, γ) → (cχ, ψ/c, γ/c) the mixing variable W becomes cW, σ becomes σ/√c and
     the standardised law does not change, so the four keys describe a family of three
-    parameters, and a fit cannot identify them. ``n_params``, "Number of free fitted
-    parameters in the model", counts 1 + p + q + ``n_shape_params`` with
-    ``n_shape_params`` 4 (``_garch_base.py:328-332``; the ARMA classes count
-    p + q + 2 + 4, ``_arma_base.py:432``), and ``aic`` and ``bic`` use it
-    (``_garch_base.py:1752``, ``:1774``). At (λ, χ, ψ, γ) = (1.5, 0.8, 2.5, 0.3), a
-    GARCH(1, 1) built from ω 0.05, α 0.1, β 0.85 gives the log-likelihood
-    −427.15943177229 on the series below at c = 1, 4, 0.25 and 25 (differences below
-    4e-13), with derived μ −0.4594112550 at each, and ``n_params`` 7 and AIC
-    868.3188635. The status audit of December 2026 measured the same at
-    (−0.5, 2.0, 0.7, −0.15), c = 4 and 0.25 (1.8e-15). Row N-75 is the same kind of
-    redundancy in ``gh`` and ``mvt_gh``, where the choice of normalisation is open;
-    here no choice is needed for the count. Correct: two parameter sets that give the
-    same standardised law are not both admitted, and the count equals the number of
-    identified parameters, 1 + p + q + 3 = 6. The guard is the invariance itself,
-    through the public log-likelihood (relative 1e-11), since it is what makes the
-    count wrong. The series: 300 draws of 0.8 times a Student-t with 6 degrees of
-    freedom, NumPy's generator seeded 3. Not asserted: the first clause, that the
-    parameterisation admits one parameter set per standardised law, which concerns
-    the keys a model accepts and not a value it returns.
+    parameters, and a fit cannot identify them. Every count reads
+    ``StandardisedResidual.n_shape_params``, "Number of free shape parameters under
+    the standardised form", which is ``len(self.shape_keys)``, 4 for GH
+    (``_standardise.py:166-168``): the property ``n_params``, "Number of free fitted
+    parameters in the model", of ``GARCHBase`` (``_garch_base.py:328-332``), of the
+    six variance classes that define their own (``igarch.py:134``,
+    ``gjr_garch.py:209``, ``egarch.py:217``, ``tgarch.py:204``, ``qgarch.py:215``,
+    ``garch_m.py:198``), of ``ARMABase`` (``_arma_base.py:431-435``, which AR and MA
+    share) and of ``ArmaGarch`` (``arma_garch.py:406-419``); and ``aic`` and ``bic``
+    on a series take ``n_params`` in the three classes that define them
+    (``_garch_base.py:1752``, ``:1774``, inherited by every variance class;
+    ``_arma_base.py:1642``, ``:1664``; ``arma_garch.py:1244``, ``:1268``). One case per
+    property, each model built from parameters with (λ, χ, ψ, γ) = (1.5, 0.8, 2.5,
+    0.3): ``n_params`` is 7 for GARCH(1, 1) and ARMA(1, 0), 6 for IGARCH(1, 1), 8 for
+    GJR_GARCH(1, 1), EGARCH(1, 1), TGARCH(1, 1) and QGARCH(1, 1), and 9 for
+    GARCH_M(1, 1) and ArmaGarch((1, 0), GARCH, (1, 1)), one more than the identified
+    count in each. In the GARCH, ARMA and ArmaGarch cases k is also read back from
+    ``aic`` and ``bic`` on the series below as (aic + 2·LL)/2 and (bic + 2·LL)/log n,
+    LL the public ``loglikelihood`` on the same series: 7, 7 and 9 today, to 1e-14.
+    The other six cases read ``n_params`` only, since their ``aic`` and ``bic`` are
+    ``GARCHBase``'s, which the GARCH case reads back.
+
+    The guard is the invariance itself, since it is what makes the count wrong:
+    GARCH(1, 1) with ω 0.05, α 0.1, β 0.85 gives the public log-likelihood
+    −427.15943177229 on the series below at c = 1, 4 and 0.25 (relative differences
+    below 3e-16; the guard requires 1e-11; evaluated once for the nine cases,
+    :func:`_gh_innovation_invariance`), and ARMA(1, 0) (φ 0.4, μ 0.1, σ 0.9) and
+    the ArmaGarch model (φ 0.4, μ 0.1 and the same ω, α, β) give theirs to the same
+    digits at c = 4 and 0.25 (measured, not asserted). The status audit of December
+    2026 measured the same at (−0.5, 2.0, 0.7, −0.15), c = 4 and 0.25 (1.8e-15). Row
+    N-75 is the same kind of redundancy in ``gh`` and ``mvt_gh``, where the choice of
+    normalisation is open; here no choice is needed for the count. Correct: two
+    parameter sets that give the same standardised law are not both admitted, and the
+    count equals the number of identified parameters: 6 for GARCH(1, 1) and
+    ARMA(1, 0), 5 for IGARCH(1, 1), 7 for the four other (1, 1) variance models, 8
+    for GARCH_M(1, 1) and the ArmaGarch model. Tolerance on k: 1e-6, far above the
+    rounding of the arithmetic and far below today's excess of 1. The series: 300
+    draws of 0.8 times a Student-t with 6 degrees of freedom, NumPy's generator
+    seeded 3, and 0.1 plus the same draws for the ARMA and ArmaGarch models.
+
+    Not asserted: the first clause, that the parameterisation admits one parameter
+    set per standardised law, which concerns the keys a model accepts and not a value
+    it returns; and the counts that seven fits compute in their own lines and store
+    in ``residual_diagnostics_``, which ``aic()`` and ``bic()`` return without a
+    series (``egarch.py:558``, ``gjr_garch.py:538``, ``tgarch.py:571``,
+    ``qgarch.py:521``, ``garch_m.py:581``, ``_arma_base.py:1046``,
+    ``arma_garch.py:940``; ``GARCHBase.fit`` takes ``n_params``,
+    ``_garch_base.py:1248``). Each needs a fit with GH innovations: the one measured,
+    of the ArmaGarch model on the series below, took 45 s on mains and stopped with a
+    ``ConvergenceWarning``. Those seven read the same ``n_shape_params``, so a repair
+    there reaches them; the nearest wrong repair this test accepts corrects the nine
+    properties and leaves the seven counts of the fits at four shape parameters.
     """
-    eps = jnp.asarray(np.random.default_rng(3).standard_t(6.0, size=300) * 0.8)
-    base = {"lamb": 1.5, "chi": 0.8, "psi": 2.5, "gamma": 0.3}
-
-    def model_for(c: float) -> GARCH:
-        shape = {
-            "lamb": base["lamb"],
-            "chi": c * base["chi"],
-            "psi": base["psi"] / c,
-            "gamma": base["gamma"] / c,
-        }
-        return GARCH(
-            p=1,
-            q=1,
-            residual_dist=gh,
-            omega=0.05,
-            alpha=[0.1],
-            beta=[0.85],
-            residual_params=shape,
-        )
-
-    reference = float(model_for(1.0).loglikelihood(eps))
-    for c in (4.0, 0.25):
-        scaled = float(model_for(c).loglikelihood(eps))
+    reference, *moved = _gh_innovation_invariance()
+    for c, scaled in zip((4.0, 0.25), moved, strict=True):
         _require(
             np.isfinite(reference) and abs(scaled / reference - 1.0) <= 1e-11,
             f"the log-likelihood at c = {c} is {scaled!r} against {reference!r} at "
             "c = 1: the standardised GH law is not invariant here",
         )
-    observed = model_for(1.0).n_params
-    assert observed == 1 + 1 + 1 + 3, (
-        f"GARCH(1, 1) with GH innovations: n_params {observed}, where the model has "
-        "6 identified parameters (ω, α, β and three of the GH shape)"
+    eps = _gh_innovation_series()
+    shape = _gh_innovation_shape(1.0)
+    models = {
+        "GARCH": (lambda: _gh_innovation_garch(1.0), 6, eps),
+        "IGARCH": (
+            lambda: IGARCH(
+                p=1,
+                q=1,
+                residual_dist=gh,
+                omega=0.05,
+                alpha=[0.1],
+                beta=[0.9],
+                residual_params=shape,
+            ),
+            5,
+            None,
+        ),
+        "GJR_GARCH": (
+            lambda: GJR_GARCH(
+                p=1,
+                q=1,
+                residual_dist=gh,
+                omega=0.05,
+                alpha=[0.05],
+                gamma=[0.08],
+                beta=[0.85],
+                residual_params=shape,
+            ),
+            7,
+            None,
+        ),
+        "EGARCH": (
+            lambda: EGARCH(
+                p=1,
+                q=1,
+                residual_dist=gh,
+                omega=-0.05,
+                alpha=[0.1],
+                gamma=[-0.05],
+                beta=[0.95],
+                residual_params=shape,
+            ),
+            7,
+            None,
+        ),
+        "TGARCH": (
+            lambda: TGARCH(
+                p=1,
+                q=1,
+                residual_dist=gh,
+                omega=0.05,
+                alpha_pos=[0.05],
+                alpha_neg=[0.1],
+                beta=[0.85],
+                residual_params=shape,
+            ),
+            7,
+            None,
+        ),
+        "QGARCH": (
+            lambda: QGARCH(
+                p=1,
+                q=1,
+                residual_dist=gh,
+                omega=0.05,
+                alpha=[0.1],
+                psi=[0.1],
+                beta=[0.85],
+                residual_params=shape,
+            ),
+            7,
+            None,
+        ),
+        "GARCH_M": (
+            lambda: GARCH_M(
+                p=1,
+                q=1,
+                residual_dist=gh,
+                mu=0.1,
+                lambda_m=0.5,
+                omega=0.05,
+                alpha=[0.09],
+                beta=[0.88],
+                residual_params=shape,
+            ),
+            8,
+            None,
+        ),
+        "ARMA": (
+            lambda: ARMA(
+                p=1,
+                q=0,
+                residual_dist=gh,
+                phi=jnp.array([0.4]),
+                theta=jnp.zeros((0,)),
+                mu=jnp.array(0.1),
+                sigma_eps=jnp.array(0.9),
+                residual_params=shape,
+            ),
+            6,
+            0.1 + eps,
+        ),
+        "ArmaGarch": (
+            lambda: ArmaGarch(
+                (1, 0),
+                GARCH,
+                (1, 1),
+                residual_dist=gh,
+                phi=[0.4],
+                theta=[],
+                mu=0.1,
+                var_params={"omega": 0.05, "alpha": [0.1], "beta": [0.85]},
+                residual_params=shape,
+            ),
+            8,
+            0.1 + eps,
+        ),
+    }
+    build, identified, series = models[model]
+    built = build()
+    counted = built.n_params
+    if series is None:
+        assert counted == identified, (
+            f"{model}(1, 1) with GH innovations: n_params {counted}, where the model "
+            f"has {identified} identified parameters (three of the GH shape)"
+        )
+        return
+    x = jnp.asarray(series)
+    loglik = float(built.loglikelihood(x))
+    _require_finite(loglik, f"the log-likelihood of the {model} model")
+    k_aic = (float(built.aic(x)) + 2.0 * loglik) / 2.0
+    k_bic = (float(built.bic(x)) + 2.0 * loglik) / float(np.log(series.size))
+    assert (
+        counted == identified
+        and abs(k_aic - identified) <= 1e-6
+        and abs(k_bic - identified) <= 1e-6
+    ), (
+        f"the {model} model with GH innovations: n_params {counted}, k {k_aic!r} from "
+        f"aic and {k_bic!r} from bic, where the model has {identified} identified "
+        "parameters (three of the GH shape)"
     )
 
 
