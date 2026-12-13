@@ -100,6 +100,7 @@ from copulax.timeseries import (
     TGARCH,
     ArmaGarch,
     adf,
+    arch_lm,
     kpss,
     ljung_box,
     plot_acf,
@@ -818,6 +819,14 @@ KNOWN_DEFECTS: dict[str, str] = {
         "h = 20 where it is 1.751; D-4b-6a and D-4b-6b are the same convention in "
         "`ARMA` and `ArmaGarch`."
     ),
+    "N-82": (
+        '`arch_lm` and `adf(..., regression="ct")` far from unit scale, and '
+        '`kpss(..., regression="ct")`, `adf(..., regression="c")` and `arch_lm` in '
+        "float32 at ordinary sizes: The statistic and its p-value are NaN, because the "
+        "solve refuses a Gram matrix of the raw columns whose condition number exceeds "
+        "0.1/eps, where the statistic does not depend on the scale of the series; "
+        "`arch_lm` of 500 standard normals times 1e-4 is NaN where it is 7.5291245."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -913,7 +922,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 168
+REGISTER_ROWS = 169
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -8378,14 +8387,14 @@ def test_n_19_stdtr_zero_df():
     )
 
 
-def _adf_trend_statistic(y: np.ndarray, lags: int) -> float:
-    """Return the ADF statistic with a constant and a trend.
+def _adf_design(
+    y: np.ndarray, lags: int, trend: bool = True
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return the design and the regressand of the ADF regression.
 
-    Written without the library. The regression is
-    Δy_t = a + b·t + γ y_{t−1} + Σ_{i ≤ lags} δ_i Δy_{t−i} + e_t
-    over the n − 1 − lags usable values, by least squares in float64, and the
-    statistic is γ̂ over its standard error with the residual variance divided by the
-    degrees of freedom.
+    Written without the library: the regressand Δy_t over the n − 1 − lags usable
+    values, and the columns 1, the trend t = 1, …, n − 1 − lags (with ``trend``),
+    y_{t−1} and Δy_{t−1}, …, Δy_{t−lags}, in that order.
 
     Parameters
     ----------
@@ -8393,24 +8402,55 @@ def _adf_trend_statistic(y: np.ndarray, lags: int) -> float:
         The series.
     lags : int
         The number of lagged differences, at least 1.
+    trend : bool
+        Whether the regression has a trend beside its constant.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        The design and the regressand.
+    """
+    y = np.asarray(y, dtype=float)
+    dy = np.diff(y)
+    n = dy.size - lags
+    deterministic = [np.ones(n), np.arange(1.0, n + 1.0)] if trend else [np.ones(n)]
+    design = np.column_stack(
+        deterministic + [y[lags:-1]] + [dy[lags - i : -i] for i in range(1, lags + 1)]
+    )
+    return design, dy[lags:]
+
+
+def _adf_trend_statistic(y: np.ndarray, lags: int, trend: bool = True) -> float:
+    """Return the ADF statistic with a constant and a trend, or a constant only.
+
+    Written without the library. The regression is
+    Δy_t = a + b·t + γ y_{t−1} + Σ_{i ≤ lags} δ_i Δy_{t−i} + e_t
+    over the n − 1 − lags usable values (without the term b·t when ``trend`` is
+    false), by least squares in float64, and the statistic is γ̂ over its standard
+    error with the residual variance divided by the degrees of freedom.
+
+    Parameters
+    ----------
+    y : numpy.ndarray
+        The series.
+    lags : int
+        The number of lagged differences, at least 1.
+    trend : bool
+        Whether the regression has a trend beside its constant; the default, a
+        trend, is the regression ``"ct"`` and ``False`` is ``"c"``.
 
     Returns
     -------
     float
         The statistic.
     """
-    dy = np.diff(np.asarray(y, dtype=float))
-    n = dy.size - lags
-    design = np.column_stack(
-        [np.ones(n), np.arange(1.0, n + 1.0), y[lags:-1]]
-        + [dy[lags - i : -i] for i in range(1, lags + 1)]
-    )
-    target = dy[lags:]
+    design, target = _adf_design(y, lags, trend)
     coef, *_ = np.linalg.lstsq(design, target, rcond=None)
     resid = target - design @ coef
-    variance = resid @ resid / (n - design.shape[1])
+    variance = resid @ resid / (target.size - design.shape[1])
     covariance = variance * np.linalg.inv(design.T @ design)
-    return float(coef[2] / np.sqrt(covariance[2, 2]))
+    column = 2 if trend else 1
+    return float(coef[column] / np.sqrt(covariance[column, column]))
 
 
 @known_defect("N-20")
@@ -12664,4 +12704,314 @@ def test_n_81_garch_m_forecast_variance():
         f'GARCH_M forecast "variance": analytical {reference[19]:.6f} and simulation '
         f"{observed[19]:.6f} at h = 20, four standard errors {tolerance[19]:.5f}; "
         f"outside them at h = {outside}"
+    )
+
+
+def _arch_lm_design(eps: np.ndarray, lags: int) -> tuple[np.ndarray, np.ndarray]:
+    """Return the design and the regressand of the ARCH-LM regression.
+
+    Written without the library: the regressand is the squared series less its mean,
+    from index ``lags`` on, and the columns are 1, ε²_{t−1}, …, ε²_{t−lags}.
+
+    Parameters
+    ----------
+    eps : numpy.ndarray
+        The series.
+    lags : int
+        The number of lags.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        The design and the regressand.
+    """
+    squares = np.asarray(eps, dtype=float) ** 2
+    n = squares.size
+    design = np.column_stack(
+        [np.ones(n - lags)] + [squares[lags - k : n - k] for k in range(1, lags + 1)]
+    )
+    return design, (squares - squares.mean())[lags:]
+
+
+def _arch_lm_statistic(eps: np.ndarray, lags: int) -> float:
+    """Return the ARCH-LM statistic, written without the library.
+
+    It is (n − lags)·R² of the regression of :func:`_arch_lm_design`, by least
+    squares in float64.
+
+    Parameters
+    ----------
+    eps : numpy.ndarray
+        The series.
+    lags : int
+        The number of lags.
+
+    Returns
+    -------
+    float
+        The statistic.
+    """
+    design, target = _arch_lm_design(eps, lags)
+    coef, *_ = np.linalg.lstsq(design, target, rcond=None)
+    resid = target - design @ coef
+    total = target - target.mean()
+    return float(target.size * (1.0 - (resid @ resid) / (total @ total)))
+
+
+def _kpss_design(n: int, trend: bool) -> np.ndarray:
+    """Return the design of the KPSS regression.
+
+    Parameters
+    ----------
+    n : int
+        The length of the series.
+    trend : bool
+        Whether the regression has the trend t = 1, …, n beside its constant.
+
+    Returns
+    -------
+    numpy.ndarray
+        The columns 1 and, with ``trend``, t.
+    """
+    columns = [np.ones(n), np.arange(1.0, n + 1.0)]
+    return np.column_stack(columns if trend else columns[:1])
+
+
+def _kpss_statistic(y: np.ndarray, lags: int, trend: bool) -> float:
+    """Return the KPSS statistic, written without the library.
+
+    The residuals e_t of y on :func:`_kpss_design` by least squares in float64, their
+    partial sums S_t, the Bartlett long-run variance
+    s² = γ̂_0 + 2 Σ_{j ≤ lags} (1 − j/(lags + 1)) γ̂_j with γ̂_j = Σ_t e_t e_{t+j}/n,
+    and the statistic Σ S_t²/(n² s²).
+
+    Parameters
+    ----------
+    y : numpy.ndarray
+        The series.
+    lags : int
+        The bandwidth of the Bartlett kernel.
+    trend : bool
+        Whether the regression has a trend beside its constant.
+
+    Returns
+    -------
+    float
+        The statistic.
+    """
+    y = np.asarray(y, dtype=float)
+    n = y.size
+    design = _kpss_design(n, trend)
+    coef, *_ = np.linalg.lstsq(design, y, rcond=None)
+    resid = y - design @ coef
+    variance = (resid @ resid) / n
+    for j in range(1, lags + 1):
+        variance += 2.0 * (1.0 - j / (lags + 1.0)) * (resid[:-j] @ resid[j:]) / n
+    return float(np.sum(np.cumsum(resid) ** 2) / (n * n * variance))
+
+
+def _diagnostic_scale_case(
+    function: str, size: float
+) -> tuple[
+    Callable[..., dict],
+    np.ndarray,
+    np.ndarray,
+    Callable[[np.ndarray, int], float],
+    Callable[[np.ndarray, int], np.ndarray],
+]:
+    """Return the pieces of a case of N-82.
+
+    The series come from the 2,000 standard normals of NumPy's generator seeded 0:
+    for ``arch_lm`` the first 500, times ``size``; for ``kpss`` with a trend the first
+    ``size`` of them; for ``adf`` the AR(1) recursion from 0, with coefficient 0.5
+    over all 2,000 (``"adf-ct"``) or 0.2 over the first 500 (``"adf-c"``), times
+    ``size``.
+
+    Parameters
+    ----------
+    function : str
+        ``"arch_lm"``, ``"kpss-ct"``, ``"adf-ct"`` or ``"adf-c"``.
+    size : float
+        The scale of the series, or its length for ``"kpss-ct"``.
+
+    Returns
+    -------
+    tuple
+        The library call; the control series, the same call's series without the
+        cause (at unit scale, or 500 values for ``"kpss-ct"``); the series of the
+        case; the statistic computed without the library, given a series at unit
+        scale and the lag count; and the design of the regression, given the series
+        of the case and the lag count.
+    """
+    draws = np.random.default_rng(0).standard_normal(2000)
+    if function == "arch_lm":
+        return (
+            partial(arch_lm, lags=5),
+            draws[:500],
+            size * draws[:500],
+            _arch_lm_statistic,
+            lambda x, lags: _arch_lm_design(x, lags)[0],
+        )
+    if function == "kpss-ct":
+        return (
+            partial(kpss, regression="ct"),
+            draws[:500],
+            draws[: int(size)],
+            partial(_kpss_statistic, trend=True),
+            lambda x, lags: _kpss_design(x.size, True),
+        )
+    trend = function == "adf-ct"
+    n, coefficient = (2000, 0.5) if trend else (500, 0.2)
+    series = np.empty(n)
+    level = 0.0
+    for t, draw in enumerate(draws[:n]):
+        level = coefficient * level + draw
+        series[t] = level
+    return (
+        partial(adf, regression="ct" if trend else "c"),
+        series,
+        size * series,
+        partial(_adf_trend_statistic, trend=trend),
+        lambda x, lags: _adf_design(x, lags, trend)[0],
+    )
+
+
+@known_defect("N-82")
+@pytest.mark.parametrize(
+    ("function", "size", "precision"),
+    [
+        pytest.param("arch_lm", 1e-4, "float64", id="float64-arch-lm-c-1e-4"),
+        pytest.param("arch_lm", 1e4, "float64", id="float64-arch-lm-c-1e4"),
+        pytest.param("arch_lm", 1e-10, "float64", id="float64-arch-lm-c-1e-10"),
+        pytest.param("adf-ct", 1e-4, "float64", id="float64-adf-ct-c-1e-4"),
+        pytest.param(
+            "kpss-ct",
+            2000,
+            "float32",
+            id="float32-kpss-ct-n-2000",
+            marks=pytest.mark.float32,
+        ),
+        pytest.param(
+            "adf-c",
+            1e-3,
+            "float32",
+            id="float32-adf-c-s-1e-3",
+            marks=pytest.mark.float32,
+        ),
+        pytest.param(
+            "arch_lm",
+            1e-2,
+            "float32",
+            id="float32-arch-lm-c-1e-2",
+            marks=pytest.mark.float32,
+        ),
+    ],
+)
+def test_n_82_regression_diagnostics_scale(function, size, precision):
+    """The statistics of ``arch_lm``, ``adf`` and ``kpss`` on badly scaled columns.
+
+    N-82: ``ols_fit`` forms the Gram matrix of the raw columns, X′X
+    (``_ols.py:111``), and inverts it through ``safe_solve`` (``:123``), which
+    returns NaN when the condition number exceeds 0.1/eps (``_se.py:88``,
+    ``:129-130``): 4.5e14 in float64 and 838,861 in float32. ``arch_lm``
+    (``_diagnostics.py:325``), ``adf`` (``_unit_root.py:280``) and ``kpss``
+    (``:414``) solve their regressions through it, so a series whose columns differ
+    in scale by enough gets a NaN statistic and a NaN p-value. None of the three
+    statistics depends on the scale of the series. ARCH-LM: under ε → cε the
+    regressand and every lag column are multiplied by c² and the intercept is
+    unchanged, so the fitted values and the residuals are multiplied by c², and
+    R² = 1 − RSS/TSS is unchanged. ADF: under y → cy the regressand and the columns
+    y_{t−1} and Δy_{t−i} are multiplied by c and the constant and the trend are
+    unchanged, so the coefficient on y_{t−1} is unchanged and its standard error,
+    the residual standard deviation (times c) times the root of a diagonal entry of
+    (X′X)⁻¹ (times 1/c), is too. KPSS: the residuals of y on (1, t) and their
+    partial sums scale with c, and the statistic is their ratio. Correct: at every
+    scale and length the statistic of the same series at unit scale, here from
+    NumPy.
+
+    Cases, with the condition number of the Gram matrix over the threshold (each
+    computed here in NumPy and required to be at least 4 times it, so that the
+    cause is present on any machine). In float64, on the 500 standard normals of
+    NumPy's generator seeded 0, ``arch_lm(c·z, lags=5)`` at c = 1e-4 (10.0 times),
+    c = 1e4 (571 times) and c = 1e-10 (1e25 times), where the statistic is
+    7.5291245412 at unit scale; it is finite and within 2.2e-14 of that at c = 2e-4
+    and 1e3, where the number is 0.63 and 0.057 times the threshold. The third case
+    is the one that still fails when the solve alone is repaired: at c = 1e-10 the
+    total sum of squares of the regressand is 1.3e-37, below the floor of 1e-30 in
+    R² = 1 − RSS/max(TSS, 1e-30) (``_ols.py:132-133``), and least squares on the
+    scaled columns with that floor kept gives 494.99994 of a possible 495, a
+    rejection for white noise. ``adf(c·y, regression="ct")`` at c = 1e-4 (23.9
+    times), y the AR(1) recursion with coefficient 0.5 over 2,000 standard normals
+    of the same generator: the statistic is −8.0294452 at unit scale with the 26
+    lags the call chooses, and NaN at c = 2e-4 (6.0 times) as well. In float32:
+    ``kpss(y, regression="ct")`` on the 2,000 normals at unit scale (6.37 times;
+    finite at n = 500 and 700 and NaN from 800 on); ``adf(r, regression="c")`` on
+    500 returns of size 1e-3, the AR(1) recursion with coefficient 0.2 times 1e-3
+    (133 times; at size 1e-2, the size of daily returns, it is NaN as well, at 1.33
+    times, too close to the threshold for a case); ``arch_lm(c·z, lags=5)`` at
+    c = 1e-2 (54 times).
+
+    Expected value: the statistic from NumPy by least squares on the series at unit
+    scale, :func:`_arch_lm_statistic`, :func:`_kpss_statistic` and
+    :func:`_adf_trend_statistic` (with the lag count the call returns as
+    ``used_lag``), which inverts the Gram matrix and is sound on the unscaled series
+    (a QR form of the same t-ratio, which forms no Gram matrix, differs from it by
+    9.3e-15 relative on the ADF series, and by 7.3e-15 for ARCH-LM). The control
+    before each case: the same call on the series without its cause (at unit scale;
+    for ``kpss`` the first 500 values) agrees with the same reference, to 1e-10 in
+    float64 (2.2e-14 for ``arch_lm`` and 3.1e-15 for ``adf``) and to 1e-4 in float32
+    (6.6e-7 for ``kpss``, 1.46e-5 for ``adf``, 1.43e-6 for ``arch_lm``). Tolerance:
+    1e-8 relative in float64, five orders above the rounding of a computation that
+    does not depend on the scale (today's finite values at other scales are within
+    2.2e-14 of the unit-scale one); 1e-4 in float32, as for N-20, 6.8 times the
+    largest float32 rounding measured beside these cases (1.46e-5 for ``adf`` at
+    unit scale; at most 9.3e-6 for ``arch_lm`` at c from 0.03 to 10; 6.6e-7 and
+    2.8e-7 for ``kpss`` at n = 500 and 700). The p-value, a function of the
+    statistic (``chi2.sf``, MacKinnon's surface, the table of KPSS), is not
+    asserted. Row N-20 holds one float32 case of this solve, ``adf`` with a trend at
+    unit scale; this row stands apart because N-20's test runs in the float32
+    session only, and a repair for float32 that leaves the float64 solve as it is
+    turns N-20 green and not this. One row for both precisions: one solve, one
+    repair. No test of the suite pins the NaN or a value at these scales;
+    ``test_ols_near_singular_no_silent_finite_se``
+    (``test_timeseries_standard_errors.py:565``) requires NaN for a design with two
+    nearly collinear columns, which no rescaling of the columns makes well
+    conditioned.
+    """
+    dtype = jnp.float64 if precision == "float64" else jnp.float32
+    threshold = 0.1 / float(jnp.finfo(dtype).eps)
+    tolerance = 1e-8 if precision == "float64" else 1e-4
+    call, control, series, reference, design = _diagnostic_scale_case(function, size)
+    checked = call(jnp.asarray(control, dtype=dtype))
+    observed_control = float(checked["statistic"])
+    expected_control = reference(control, int(checked["used_lag"]))
+    _require(
+        bool(
+            np.isclose(
+                observed_control,
+                expected_control,
+                rtol=1e-10 if precision == "float64" else 1e-4,
+                atol=0.0,
+            )
+        ),
+        f"{function} on the control series is {observed_control!r} against "
+        f"{expected_control!r} from NumPy",
+    )
+    output = call(jnp.asarray(series, dtype=dtype))
+    lags = int(output["used_lag"])
+    columns = design(series, lags)
+    condition = float(np.linalg.cond(columns.T @ columns))
+    _require(
+        condition >= 4.0 * threshold,
+        f"the Gram matrix of the case has condition number {condition:.3e}, under "
+        f"4 times the threshold {threshold:.4e}",
+    )
+    expected = reference(series if function == "kpss-ct" else control, lags)
+    _require_finite(expected, "the statistic from NumPy")
+    np.testing.assert_allclose(
+        float(output["statistic"]),
+        expected,
+        rtol=tolerance,
+        atol=0.0,
+        err_msg=f"{function} statistic, {precision}, case {size:g}",
     )
