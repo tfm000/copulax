@@ -12580,7 +12580,12 @@ def test_n_80_gh_information_criteria_count(case):
     k: 1e-6, far above the rounding of that arithmetic and far below today's excess
     of 1. The guard is the invariance at the test's own parameters, since it is what
     makes the count wrong: the log-density at five points agrees at c = 4 and 0.25
-    to 3.4e-16 (the guard requires 1e-10). Parameters: (λ, χ, ψ, μ, γ, σ) =
+    to 3.4e-16 (the guard requires 1e-10). The test is written in today's six
+    parameters, with the keys ``chi`` and ``psi`` and a guard that moves along
+    (χ, ψ, γ, σ); under N-75's candidate with five public parameters,
+    (λ, ᾱ, μ, σ or Σ, γ), that direction does not exist and the count is 5 by
+    construction (2 + 2d + d(d + 1)/2 for ``mvt_gh``), and the test is then
+    rewritten with the same expected counts. Parameters: (λ, χ, ψ, μ, γ, σ) =
     (1.5, 0.8, 2.5, 0.2, 0.3, 1.2) for ``gh``; for ``mvt_gh`` the same λ, χ and ψ,
     μ = (0.2, −0.1, 0.05) and γ = (0.3, −0.2, 0.1) cut to d entries, and Σ with 1.44
     on the diagonal and 0.72 off it. Data: 200 draws of 0.2 + 1.2·N(0, 1), and 200
