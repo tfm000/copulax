@@ -504,9 +504,9 @@ KNOWN_DEFECTS: dict[str, str] = {
         "instead of 0 and −∞."
     ),
     "N-18": (
-        "`copulax.special.igammainv` and `igammacinv` with p outside [0, 1] or a shape "
-        "a ≤ 0: Return 0 or +∞ at p = −0.1 and 1.1, and 3.0e307 at a = −1 and 2.2e-308 "
-        "at a = 0 for p = 0.5, instead of NaN."
+        "`copulax.special.igammainv` and `igammacinv` with p outside [0, 1] or a "
+        "negative shape: Return 0 or +∞ at p = −0.1 and 1.1, and 3.0e307 at a = −1 for "
+        "p = 0.5, instead of NaN."
     ),
     "N-19": (
         "`copulax.special.stdtr` with df=0: Returns 0 or 1, and NaN at t=0, instead of "
@@ -8349,7 +8349,6 @@ def test_n_17_bessel_k_at_infinity(function, order):
         pytest.param(2.0, -0.1, id="a-2-p-minus-0.1"),
         pytest.param(2.0, 1.1, id="a-2-p-1.1"),
         pytest.param(-1.0, 0.5, id="a-minus-1-p-0.5"),
-        pytest.param(0.0, 0.5, id="a-0-p-0.5"),
     ],
 )
 def test_n_18_inverse_gamma_outside_domain(function, a, p):
@@ -8357,21 +8356,31 @@ def test_n_18_inverse_gamma_outside_domain(function, a, p):
 
     N-18: ``copulax.special.igammainv(2, p)`` returns 0 at p = −0.1 and +∞ at
     p = 1.1, and ``igammacinv`` the reverse; no x has a regularised incomplete gamma
-    value outside [0, 1]. At a shape a ≤ 0, outside the documented "positive shape
-    parameter", both return 3.0234e307 at a = −1 and 2.2e-308, the smallest normal
-    number, at a = 0 for p = 0.5 (in float32 +∞ and 1.2e-38); P(−1, x) is not
-    defined, and P(0, x) is 1 for every x > 0, so no x solves either equation. Both
-    functions run their iteration on any a and p and end by mapping p ≤ 0 to 0 and
-    p ≥ 1 to +∞ (``_igammainv_impl``, ``special.py:822-935``), with no check of
-    either argument, so one check of the arguments, a > 0 and p in [0, 1], repairs
-    every case. Correctly all return NaN, as ``scipy.special.gammaincinv`` and
-    ``gammainccinv`` do (at a = 0 SciPy gives NaN for p in (0, 1), and 0 and +∞ at
-    p = 0 and 1, which are not cases here). At a ≤ 0 a refusal of the call is also
-    correct and the test accepts it, the form of the answer not being decided; at
-    p outside [0, 1] the test asks NaN, SciPy's answer and the library's quantiles'.
-    A guard requires SciPy's NaN at each case, and a control the function's value at
-    a = 2, p = 0.5 against SciPy (relative 1e-12), so that neither a repair that
-    returns NaN everywhere nor a call that fails for another reason passes.
+    value outside [0, 1]. At a negative shape, outside the documented "positive
+    shape parameter", both return 3.0234e307 at a = −1 for p = 0.5, where P(−1, x)
+    is not defined, so no x solves either equation. Both functions run their
+    iteration on any a and p and end by mapping p ≤ 0 to 0 and p ≥ 1 to +∞
+    (``_igammainv_impl``, ``special.py:822-935``), with no check of either argument,
+    so one check of the arguments, of the sign of a and of p against [0, 1],
+    repairs every case. Correctly all return NaN, as ``scipy.special.gammaincinv``
+    and ``gammainccinv`` do. At a < 0 a refusal of the call is also correct and the
+    test accepts it, the form of the answer not being decided; at p outside [0, 1]
+    the test asks NaN, SciPy's answer and the library's quantiles'. A guard requires
+    SciPy's NaN at each case, and a control the function's value at a = 2, p = 0.5
+    against SciPy (relative 1e-12), so that neither a repair that returns NaN
+    everywhere nor a call that fails for another reason passes. The test runs in
+    float64; in float32 the value at a = −1 is +∞ (measured, not asserted).
+
+    The shape a = 0 is not a case. There both functions return 2.2e-308 for p = 0.5
+    (1.2e-38 in float32), the smallest normal number, below which the iteration does
+    not let its value fall: 0, as far as the iteration represents it. Two answers
+    are defensible there. SciPy returns NaN for p in (0, 1), and 0 and +∞ at p = 0
+    and 1: P(0, x) is 1 for every x > 0, so no x solves P(0, x) = p. Against that, 0
+    is the limit of the quantile as a → 0 and the generalised inverse
+    inf{x : P(0, x) ≥ p}, and R returns it: ``qgamma(0.5, shape = 0)`` is 0, where
+    ``qgamma(0.5, shape = -1)`` is NaN and ``qgamma(0.5, shape = 1e-3)`` is 5.2e-302
+    (R 4.6.0). Which of the two the library should return is not decided, so
+    neither is asserted.
     """
     reference = (
         scipy.special.gammaincinv
@@ -8391,7 +8400,7 @@ def test_n_18_inverse_gamma_outside_domain(function, a, p):
     def library_call() -> None:
         returned["value"] = jax.block_until_ready(call(a, jnp.asarray([p])))
 
-    if a <= 0.0:
+    if a < 0.0:
         if raised(library_call, Exception):
             return
     else:
