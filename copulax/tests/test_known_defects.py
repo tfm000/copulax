@@ -500,8 +500,9 @@ KNOWN_DEFECTS: dict[str, str] = {
         "instead of 0 and −∞."
     ),
     "N-18": (
-        "`copulax.special.igammainv` and `igammacinv` with p outside [0, 1]: Return 0 "
-        "or +∞ instead of NaN."
+        "`copulax.special.igammainv` and `igammacinv` with p outside [0, 1] or a shape "
+        "a ≤ 0: Return 0 or +∞ at p = −0.1 and 1.1, and 3.0e307 at a = −1 and 2.2e-308 "
+        "at a = 0 for p = 0.5, instead of NaN."
     ),
     "N-19": (
         "`copulax.special.stdtr` with df=0: Returns 0 or 1, and NaN at t=0, instead of "
@@ -8283,24 +8284,61 @@ def test_n_17_bessel_k_at_infinity(function, order):
 
 @known_defect("N-18")
 @pytest.mark.parametrize("function", ["igammainv", "igammacinv"])
-@pytest.mark.parametrize("p", [-0.1, 1.1])
-def test_n_18_inverse_gamma_outside_unit(function, p):
-    """The inverse regularised incomplete gamma functions at p outside [0, 1].
+@pytest.mark.parametrize(
+    ("a", "p"),
+    [
+        pytest.param(2.0, -0.1, id="a-2-p-minus-0.1"),
+        pytest.param(2.0, 1.1, id="a-2-p-1.1"),
+        pytest.param(-1.0, 0.5, id="a-minus-1-p-0.5"),
+        pytest.param(0.0, 0.5, id="a-0-p-0.5"),
+    ],
+)
+def test_n_18_inverse_gamma_outside_domain(function, a, p):
+    """The inverse regularised incomplete gamma functions outside their domain.
 
     N-18: ``copulax.special.igammainv(2, p)`` returns 0 at p = −0.1 and +∞ at
     p = 1.1, and ``igammacinv`` the reverse; no x has a regularised incomplete gamma
-    value outside [0, 1], so correctly both return NaN, as
-    ``scipy.special.gammaincinv`` and ``gammainccinv`` do.
+    value outside [0, 1]. At a shape a ≤ 0, outside the documented "positive shape
+    parameter", both return 3.0234e307 at a = −1 and 2.2e-308, the smallest normal
+    number, at a = 0 for p = 0.5 (in float32 +∞ and 1.2e-38); P(−1, x) is not
+    defined, and P(0, x) is 1 for every x > 0, so no x solves either equation. Both
+    functions run their iteration on any a and p and end by mapping p ≤ 0 to 0 and
+    p ≥ 1 to +∞ (``_igammainv_impl``, ``special.py:822-935``), with no check of
+    either argument, so one check of the arguments, a > 0 and p in [0, 1], repairs
+    every case. Correctly all return NaN, as ``scipy.special.gammaincinv`` and
+    ``gammainccinv`` do (at a = 0 SciPy gives NaN for p in (0, 1), and 0 and +∞ at
+    p = 0 and 1, which are not cases here). At a ≤ 0 a refusal of the call is also
+    correct and the test accepts it, the form of the answer not being decided; at
+    p outside [0, 1] the test asks NaN, SciPy's answer and the library's quantiles'.
+    A guard requires SciPy's NaN at each case, and a control the function's value at
+    a = 2, p = 0.5 against SciPy (relative 1e-12), so that neither a repair that
+    returns NaN everywhere nor a call that fails for another reason passes.
     """
     reference = (
         scipy.special.gammaincinv
         if function == "igammainv"
         else scipy.special.gammainccinv
     )
-    _require(bool(np.isnan(reference(2.0, p))), f"SciPy's {function} at p = {p}")
+    _require(bool(np.isnan(reference(a, p))), f"SciPy's {function} at a = {a}, p = {p}")
     call = igammainv if function == "igammainv" else igammacinv
-    observed = float(jnp.ravel(call(2.0, jnp.asarray([p])))[0])
-    assert np.isnan(observed), f"{function}(2, {p}) = {observed}, correctly NaN"
+    control = float(jnp.ravel(call(2.0, jnp.asarray([0.5])))[0])
+    expected = float(reference(2.0, 0.5))
+    _require(
+        abs(control / expected - 1.0) <= 1e-12,
+        f"{function}(2, 0.5) = {control!r} against SciPy's {expected!r}",
+    )
+    returned = {}
+
+    def library_call() -> None:
+        returned["value"] = jax.block_until_ready(call(a, jnp.asarray([p])))
+
+    if a <= 0.0:
+        if raised(library_call, Exception):
+            return
+    else:
+        library_call()
+    observed = float(jnp.ravel(returned["value"])[0])
+    assert np.isnan(observed), f"{function}({a}, {p}) = {observed}, correctly NaN"
 
 
 @known_defect("N-19")
