@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed (BREAKING — supported Python versions)
+
+- **Python 3.10 is no longer supported; `requires-python` is now `>=3.11`.** Python 3.10 reached end of life in October 2026, and jax has required Python 3.11 since its release 0.7.0, so an install on 3.10 could not move beyond the jax 0.6 line. The 3.10 classifier, the interpreter-specific requirement `jax>=0.4.38,<0.7` and the 3.10 CI legs are gone with it.
+
+  Migration: stay on CopulAX 3.0.0 under Python 3.10, or move to Python 3.11 or newer.
+
 ### Changed (BREAKING — `copulax.timeseries` parametrisation)
 
 Two parametrisations in the time-series subpackage were aligned with the academic literature and rugarch. Any user code holding fitted parameter dicts from the previous convention needs the migration steps below.
@@ -26,9 +32,13 @@ Two parametrisations in the time-series subpackage were aligned with the academi
 
 ### Changed (dev dependency pins)
 
-- **Development pins refreshed for the numpy-2.x / pandas-3 line.** The `dev` extra now requires `arch>=8,<9` (was `>=7.2,<8`); adds an explicit `scipy>=1.14` floor (the oldest scipy covering both Python 3.10–3.13 and numpy 2.x); and **drops the `pandas<3` cap** to `pandas>=2.0` after an empirical gate confirmed the oracle-dependent cross-validation tests produce identical numbers under forced pandas 3 (with `arch` 8 and `statsmodels` 0.14.6). The `statsmodels>=0.14.4,<0.16` range is unchanged (0.14.6 is the latest release). `uv.lock` was regenerated to match. These are test/development-tooling changes only; they do not affect the runtime dependencies of `copulax`.
+- **Development pins refreshed for the numpy-2.x / pandas-3 line.** The `dev` extra now requires `arch>=8,<9` (was `>=7.2,<8`); adds an explicit `scipy>=1.14` floor (the oldest scipy release series covering both Python 3.11–3.13 and numpy 2.x; its Python 3.13 wheels begin with 1.14.1); and **drops the `pandas<3` cap** to `pandas>=2.0` after an empirical gate confirmed the oracle-dependent cross-validation tests produce identical numbers under forced pandas 3 (with `arch` 8 and `statsmodels` 0.14.6). The `statsmodels>=0.14.4,<0.16` range is unchanged (0.14.6 is the latest release). `uv.lock` was regenerated to match. These are test/development-tooling changes only; they do not affect the runtime dependencies of `copulax`.
 - **`flatbuffers` declared as a dev dependency.** `test_export.py` `importorskip`s it — `jax.export.serialize()` round-trips deserialise through `flatbuffers` — so any environment without it silently skipped the entire export-compatibility test module (566 tests). It is now pinned in the `dev` extra (`flatbuffers>=25`) and recorded in `uv.lock`, restoring that coverage in fresh checkouts.
 - **Lock re-resolved conservatively; transitive versions held.** `uv.lock` was regenerated from the previous lock as the resolution baseline (plain `uv lock`, not `--upgrade`), so only the packages the `pyproject.toml` edits actually force changed: `arch` 7.2.0 → 8.0.0 and the new `flatbuffers`. `jax` (0.10.0), `jaxlib`, `numpy` (2.4.4), `scipy` (1.17.1), `pandas` (2.3.3) and `statsmodels` (0.14.6) are held at their existing locked versions; a `jax`/`numpy` upgrade is deferred to the Phase 1 optimiser-convergence hardening (an ARMA cross-validation assertion is sensitive to the XLA numerics of newer `jax`).
+
+### Added
+
+- **Python 3.14 is supported.** It is declared in the package classifiers and tested in CI on Linux, macOS and Windows beside 3.11, 3.12 and 3.13.
 
 ### Fixed
 
