@@ -63,7 +63,7 @@ This library is designed for use cases ranging from machine learning to finance.
 
 ## Installation
 
-CopulAX supports Python 3.11 to 3.13. It is available on PyPI and can be installed by running:
+CopulAX supports Python 3.11 to 3.14. It is available on PyPI and can be installed by running:
 
 ```bash
 pip install copulax
