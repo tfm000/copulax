@@ -12995,20 +12995,23 @@ def test_n_82_regression_diagnostics_scale(function, size, precision):
     9.3e-15 relative on the ADF series, and by 7.3e-15 for ARCH-LM). The control
     before each case: the same call on the series without its cause (at unit scale;
     for ``kpss`` the first 500 values) agrees with the same reference, to 1e-10 in
-    float64 (2.2e-14 for ``arch_lm`` and 3.1e-15 for ``adf``) and to 1e-4 in float32
+    float64 (exactly for ``arch_lm``, 3.1e-15 for ``adf``) and to 1e-4 in float32
     (6.6e-7 for ``kpss``, 1.46e-5 for ``adf``, 1.43e-6 for ``arch_lm``). Tolerance:
-    1e-8 relative in float64, five orders above the rounding of a computation that
-    does not depend on the scale (today's finite values at other scales are within
-    2.2e-14 of the unit-scale one); 1e-4 in float32, as for N-20, 6.8 times the
-    largest float32 rounding measured beside these cases (1.46e-5 for ``adf`` at
-    unit scale; at most 9.3e-6 for ``arch_lm`` at c from 0.03 to 10; 6.6e-7 and
-    2.8e-7 for ``kpss`` at n = 500 and 700). The p-value, a function of the
-    statistic (``chi2.sf``, MacKinnon's surface, the table of KPSS), is not
-    asserted. Row N-20 holds one float32 case of this solve, ``adf`` with a trend at
-    unit scale; this row stands apart because N-20's test runs in the float32
-    session only, and a repair for float32 that leaves the float64 solve as it is
-    turns N-20 green and not this. One row for both precisions: one solve, one
-    repair. No test of the suite pins the NaN or a value at these scales;
+    1e-8 relative in float64 and 1e-4 in float32, as for N-20. What it has to cover
+    is the error of the least accurate repair that passes, measured at the cases'
+    own scale with the library changed in memory: the solve of the raw-column Gram
+    matrix kept and its condition test lifted, and at c = 1e-10 the floor under the
+    total sum of squares lifted as well. That error is at most 4.8e-14 in float64
+    (``adf``; 1.5e-14 at c = 1e-10, and 0 for the other two ``arch_lm`` cases),
+    which the tolerance exceeds 200,000 times, and at most 3.72e-5 in float32
+    (``adf`` at size 1e-3; 1.03e-5 for ``arch_lm``, 1.06e-7 for ``kpss``), which it
+    exceeds 2.6 times. The p-value, a function of the statistic (``chi2.sf``,
+    MacKinnon's surface, the table of KPSS), is not asserted. Row N-20 holds one
+    float32 case of this solve, ``adf`` with a trend at unit scale; this row stands
+    apart because N-20's test runs in the float32 session only, and a repair for
+    float32 that leaves the float64 solve as it is turns N-20 green and not this.
+    One row for both precisions: one solve, one repair. No test of the suite pins
+    the NaN or a value at these scales;
     ``test_ols_near_singular_no_silent_finite_se``
     (``test_timeseries_standard_errors.py:565``) requires NaN for a design with two
     nearly collinear columns, which no rescaling of the columns makes well
