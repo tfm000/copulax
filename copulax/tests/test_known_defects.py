@@ -828,8 +828,9 @@ UNDECIDED: dict[str, str] = {
         "pre-sample state, where `GARCH`, `IGARCH` and `ArmaGarch` keep the backcast "
         "state for every start, so the five return a cached log-likelihood up to 0.045 "
         "away from `loglikelihood(eps)` on the same series. Should `init` of `fit` "
-        "choose only the optimiser's start, as `GARCHBase.fit` documents and the five "
-        "promise, or the pre-sample state as well, as `init` of `loglikelihood` does?"
+        "choose only the optimiser's start, as it does in the three and as a comment "
+        "in `GARCHBase.fit` states, or the pre-sample state as well, as it does in the "
+        "five and as `init` of `loglikelihood` does?"
     ),
     "N-75": (
         "`gh.fit` and `mvt_gh.fit`: The law is unchanged under (χ, ψ, γ, σ) → "
