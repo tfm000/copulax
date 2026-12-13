@@ -13043,7 +13043,7 @@ def test_n_82_regression_diagnostics_scale(function, size, precision):
     is the error of the least accurate repair that passes, measured at the cases'
     own scale with the library changed in memory: the solve of the raw-column Gram
     matrix kept and its condition test lifted, and at c = 1e-10 the floor under the
-    total sum of squares lifted as well. That error is at most 4.8e-14 in float64
+    total sum of squares lifted as well. That error is at most 4.9e-14 in float64
     (``adf``; 1.5e-14 at c = 1e-10, and 0 for the other two ``arch_lm`` cases),
     which the tolerance exceeds 200,000 times, and at most 3.72e-5 in float32
     (``adf`` at size 1e-3; 1.03e-5 for ``arch_lm``, 1.06e-7 for ``kpss``), which it
