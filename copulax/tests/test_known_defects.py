@@ -13175,10 +13175,11 @@ def test_n_83_kpss_variance_floor(case):
         bool(np.all(np.isfinite(control))),
         f"{case}: the call on 500 standard normals gives {control.tolist()}",
     )
+    constant = jnp.full(200, 3.5)
     returned: dict[str, dict] = {}
 
     def library_call() -> None:
-        returned["result"] = jax.block_until_ready(call(jnp.full(200, 3.5)))
+        returned["result"] = jax.block_until_ready(call(constant))
 
     if raised(library_call, Exception):
         return
@@ -13484,10 +13485,11 @@ def test_n_85_acf_variance_floor(case):
         bool(np.all(np.isfinite(control))),
         f"{case}: the call on 500 standard normals gives {control.tolist()}",
     )
+    constant = jnp.full(200, 3.5)
     returned: dict[str, dict | jax.Array] = {}
 
     def library_call() -> None:
-        returned["result"] = jax.block_until_ready(call(jnp.full(200, 3.5)))
+        returned["result"] = jax.block_until_ready(call(constant))
 
     if raised(library_call, Exception):
         return
