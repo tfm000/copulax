@@ -811,6 +811,13 @@ KNOWN_DEFECTS: dict[str, str] = {
         "and 3 + 2d + d(d + 1)/2, so each AIC is 2 too large and each BIC log n too "
         "large."
     ),
+    "N-81": (
+        '`GARCH_M.forecast(method="simulation")` "variance": Is the variance of the '
+        "simulated values y_{T+h}, E[σ²_{T+h}] + λ_m² Var(σ²_{T+h}), where it is "
+        "E[σ²_{T+h}] as in the analytical method, so at λ_m = 0.5 it is 1.923 at "
+        "h = 20 where it is 1.751; D-4b-6a and D-4b-6b are the same convention in "
+        "`ARMA` and `ArmaGarch`."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -906,7 +913,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 167
+REGISTER_ROWS = 168
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -12549,4 +12556,112 @@ def test_n_80_gh_information_criteria_count(case):
     assert abs(k_aic - identified) <= 1e-6 and abs(k_bic - identified) <= 1e-6, (
         f"{case}: aic and bic count k = {k_aic!r} and {k_bic!r}, where the law has "
         f"{identified} free parameters"
+    )
+
+
+@known_defect("N-81")
+def test_n_81_garch_m_forecast_variance():
+    """The ``"variance"`` of the GARCH-M forecast, analytical and simulated.
+
+    N-81: ``GARCH_M.forecast`` reports under ``"variance"`` the closed form
+    E[σ²_{T+h}] with ``method="analytical"``, and with ``method="simulation"`` the
+    variance of the simulated values (``garch_m.py:883``), which are paths of
+    y_{T+h} = μ + λ_m σ²_{T+h} + σ_{T+h} z_{T+h} (``_roll_path``, ``:893-915``). By
+    the law of total variance that is E[σ²_{T+h}] + λ_m² Var(σ²_{T+h}): the cross
+    term vanishes because z is independent of σ and has mean 0. The method's
+    docstring promises E[σ²] (``:838``), and by the project's decision of 11 December
+    2026 the forecast's variance output is the conditional variance of the
+    innovation at each step ahead, in the analytical and in the simulation method,
+    so the simulated value must estimate E[σ²_{T+h} given the data to T] and agree
+    with the analytical one within the Monte Carlo error. Rows D-4b-6a
+    (``ARMA.forecast``) and D-4b-6b (``ArmaGarch.forecast``) are the same convention
+    in the other two classes.
+
+    The model, built from its parameters without a fit: GARCH-M(1, 1) with normal
+    innovations, μ = 0.05, λ_m = 0.5, ω = 0.05, α = 0.09, β = 0.88. Its terminal
+    state comes from ``terminal_state_from`` on 2,000 values simulated from the same
+    model in NumPy (generator seeded 0, σ² = 1 at the start). At λ_m = 0.5 the filter
+    is stable: the state it returns equals the series' own last ε² and σ² to 9e-16
+    relative (the guard requires 1e-10). The control: the analytical value equals
+    the closed form E[σ²_{T+1}] = ω + αε_T² + βσ_T²,
+    E[σ²_{T+k}] = ω + (α + β)·E[σ²_{T+k−1}], at every step to 1e-10 (4.4e-16
+    today), which shows that the closed form is the library's quantity. The
+    simulation runs on 200,000 paths of pre-drawn uniforms (NumPy's generator seeded
+    1, 20 steps), so nothing is random at run time. Today at h = 20 the analytical
+    value is 1.750959 and the simulated one 1.923244, a gap of 0.17228, where
+    λ_m² Var(σ²_{T+20}) over the same paths is 0.16797; the simulated value is
+    outside the tolerance at 18 of the 20 steps, all but h = 1 and 2.
+
+    Tolerance, at each step: four standard errors of the sample variance of the
+    simulated values, from :func:`_simulated_variance_error` on the paths (0.03144
+    at h = 20, 4 × 0.00786). It is wider than four standard errors of either
+    estimator a correct repair may use: the mean of the simulated σ²_{T+20}
+    (standard error 0.00183) and the sample variance of the simulated innovations
+    ε_{T+20} (0.00639, E[σ²]·√((κ − 1)/N) with the measured kurtosis κ = 3.65). It
+    is computed from what the simulation returns today, so it does not tighten when
+    the repair changes the variance output, and on these uniforms both estimators
+    lie within 0.53 of it at every step (measured, not asserted). Today's gap at
+    h = 20 is 5.4 times the tolerance. No test of the suite pins today's simulated
+    value: the snapshot store records it
+    (``timeseries.GARCH_M/forecast/simulation/h=10/variance``, float64 and float32)
+    and the suite's check of the store reruns ``stats.skew`` only;
+    ``TestVariantForecastUniformParity`` (``test_timeseries_variance.py:3869`` and
+    ``:3880``) checks the paths and the shape of the variance and passes after the
+    repair.
+    """
+    mu, lambda_m, omega, alpha, beta = 0.05, 0.5, 0.05, 0.09, 0.88
+    shocks = np.random.default_rng(0).standard_normal(2000)
+    series = np.empty_like(shocks)
+    variance, innovation = 1.0, 0.0
+    for t, shock in enumerate(shocks):
+        if t:
+            variance = omega + alpha * innovation**2 + beta * variance
+        innovation = np.sqrt(variance) * shock
+        series[t] = mu + lambda_m * variance + innovation
+    model = GARCH_M(
+        p=1,
+        q=1,
+        residual_dist=normal,
+        residual_params={},
+        mu=mu,
+        lambda_m=lambda_m,
+        omega=omega,
+        alpha=[alpha],
+        beta=[beta],
+    )
+    state = model.terminal_state_from(jnp.asarray(series))
+    recovered = np.array([float(state.eps_sq_lags[0]), float(state.var_lags[0])])
+    own = np.array([innovation**2, variance])
+    _require(
+        bool(np.allclose(recovered, own, rtol=1e-10, atol=0.0)),
+        f"the terminal state {recovered.tolist()} is not the series' own "
+        f"{own.tolist()}: the filter is not stable here",
+    )
+    closed = np.empty(20)
+    closed[0] = omega + alpha * recovered[0] + beta * recovered[1]
+    for k in range(1, 20):
+        closed[k] = omega + (alpha + beta) * closed[k - 1]
+    analytical = jax.block_until_ready(model.forecast(20, last_state=state))
+    reference = np.asarray(analytical["variance"], dtype=float)
+    _require_finite(reference, "the analytical variance")
+    _require(
+        bool(np.allclose(reference, closed, rtol=1e-10, atol=0.0)),
+        f"the analytical variance {reference.tolist()} is not the closed form "
+        f"{closed.tolist()}",
+    )
+    uniforms = jnp.asarray(np.random.default_rng(1).uniform(size=(200000, 20)))
+    simulated = jax.block_until_ready(
+        model.forecast(20, method="simulation", u=uniforms, last_state=state)
+    )
+    paths = np.asarray(simulated["paths"])
+    observed = np.asarray(simulated["variance"], dtype=float)
+    _require_finite(paths, "the simulated values")
+    tolerance = [4.0 * _simulated_variance_error(paths[:, k]) for k in range(20)]
+    outside = [
+        k + 1 for k in range(20) if not abs(observed[k] - reference[k]) <= tolerance[k]
+    ]
+    assert not outside, (
+        f'GARCH_M forecast "variance": analytical {reference[19]:.6f} and simulation '
+        f"{observed[19]:.6f} at h = 20, four standard errors {tolerance[19]:.5f}; "
+        f"outside them at h = {outside}"
     )
