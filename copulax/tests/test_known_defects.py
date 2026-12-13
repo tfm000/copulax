@@ -10770,22 +10770,43 @@ def test_n_55_gumbel_sampler_upper_corner(theta, q):
     P = 1 − 2(1 − q) + C(1 − q, 1 − q) with
     C(u, v) = exp(−((−log u)^θ + (−log v)^θ)^(1/θ)), evaluated here in NumPy.
 
-    The statistic: the number of 200,000 rows (key 0, two dimensions) with both
-    coordinates above 1 − q, against n·P; the bound is n·P + 4·sqrt(n·P), four
+    The first statistic: the number of 200,000 rows (key 0, two dimensions) with
+    both coordinates above 1 − q, against n·P; the bound is n·P + 4·sqrt(n·P), four
     standard errors of the Poisson count. Each case's q gives an expected count
     above 20, so that four standard errors mean what they say, and leaves today's
     excess beyond the bound: θ = 1.001 in float64 at q = 0.01 (n·P = 22.73, bound
     41.80; today 199) and θ = 1.05 in float32 at q = 0.002 (n·P = 26.70, bound 47.37;
-    today 140). At q = 0.01 the float32 excess would lie inside the bound, 197 for
-    an expected 148. Control, with the same key, q and precision at θ = 2: the count
-    lies within four standard errors on either side (1,134 against 1,177.4 in
-    float64; 210 against 234.5 in float32). What the test cannot tell apart: an
-    excess of less than four standard errors, about 19 and 21 rows here; float64 at
-    θ = 1.01, with 1 to 3 rows at the corner, is not a case for that reason.
+    today 140). The case has an upper bound only; a correct sampler exceeds it with
+    probability 1.87e-4 at θ = 1.001 and 1.30e-4 at θ = 1.05 (exact binomial tails
+    with n = 200,000 and the test's P, ``scipy.stats.binom``), six and four times the
+    normal law's 3.17e-5, since the count is skewed. At q = 0.01 the float32 excess
+    would lie inside the bound, 197 for an expected 148. Control, with the same key,
+    q and precision at θ = 2: the count lies within four standard errors on either
+    side (1,134 against 1,177.4 in float64; 210 against 234.5 in float32), which a
+    correct sampler leaves with probability 4.13e-5 above and 2.26e-5 below in
+    float64 (n·P = 1,177.44), 6.24e-5 above and 1.51e-5 below in float32
+    (n·P = 234.55).
+
+    The second statistic: the number of rows whose every coordinate is at a clip
+    value or beyond (at most 1e-7 or at least 1 − 1e-7, both in the draws'
+    precision), which must be 0. Today it is 173 and 137, all at the upper corner.
+    Under the copula the number expected is 2.8e-5 in float64 (both coordinates
+    within 1e-7 of 0 or of 1, four corners) and 0.0020 in float32, where values from
+    1 − 1.49e-7 up round to the clip 0.99999988 (0.0024 if the float32 exponential
+    rounds one spacing further), so a correct sampler fails it with probability at
+    most 2.8e-5 and 0.0024. It catches a repair that moves the overflowed rows to
+    the lower corner, which the first statistic, counting the upper tail only,
+    accepts. At θ = 2 it is 0 today (0.012 and 0.021 expected); it is not required
+    there, since a correct sampler has such a row at θ = 2 with probability up to
+    2 %. What the test cannot tell apart: an excess in the tail of less than four
+    standard errors, about 19 and 21 rows here (float64 at θ = 1.01, with 1 to 3
+    rows at the corner, is not a case for that reason), and a repair that draws the
+    overflowed rows from another law spread over the square, independent uniforms
+    for one, which near θ = 1 neither statistic tells from the copula.
     """
     n = 200_000
 
-    def tail_count(value: float) -> tuple[int, float]:
+    def tail_count(value: float) -> tuple[int, float, int]:
         t = -np.log1p(-q)
         probability = (
             1.0 - 2.0 * (1.0 - q) + np.exp(-((2.0 * t**value) ** (1.0 / value)))
@@ -10800,21 +10821,29 @@ def test_n_55_gumbel_sampler_upper_corner(theta, q):
                 )
             )
         )
-        return int(np.sum(np.all(draws > 1.0 - q, axis=1))), n * probability
+        low = np.asarray(1e-7, dtype=draws.dtype)
+        high = np.asarray(1.0 - 1e-7, dtype=draws.dtype)
+        at_clip = np.all((draws <= low) | (draws >= high), axis=1)
+        return (
+            int(np.sum(np.all(draws > 1.0 - q, axis=1))),
+            n * probability,
+            int(np.sum(at_clip)),
+        )
 
-    control, control_expected = tail_count(2.0)
+    control, control_expected, _ = tail_count(2.0)
     _require_finite(control_expected, "n·P at θ = 2")
     _require(
         abs(control - control_expected) <= 4.0 * np.sqrt(control_expected),
         f"at θ = 2 the tail holds {control} rows against {control_expected:.1f}",
     )
-    count, expected = tail_count(theta)
+    count, expected, corner = tail_count(theta)
     _require_finite(expected, f"n·P at θ = {theta}")
     bound = expected + 4.0 * np.sqrt(expected)
-    assert count <= bound, (
+    assert count <= bound and corner == 0, (
         f"Gumbel copula draws at θ = {theta}: {count} of {n} rows have both "
         f"coordinates above 1 − {q}, where the copula gives {expected:.2f} (four "
-        f"standard errors: {bound:.2f})"
+        f"standard errors: {bound:.2f}), and {corner} rows have every coordinate at "
+        "a clip value, where the copula gives fewer than 0.003"
     )
 
 
