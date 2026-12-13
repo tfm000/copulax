@@ -31,6 +31,25 @@ files and the command that makes them.  The record of a case that reads a file n
 it (``input``) and gives the SHA-256 of its bytes (``input_sha256``), read at the
 start of the run; the process of the case checks the bytes it reads against it.
 
+The bytecode
+------------
+Before it lists the cases, a run makes current the bytecode of everything a case can
+import, so that no measuring process compiles Python source, whatever state the
+environment was left in: one child process runs the standard library's
+``compileall`` (``python -m compileall -q -j 0 --invalidation-mode timestamp``, whose
+workers, one per CPU, are processes of their own) over the standard library, the
+environment's packages (``purelib`` and ``platlib`` of ``sysconfig``), the folder of
+the ``copulax`` package the cases import (found with ``importlib.util.find_spec``,
+which does not import it) and the folder of this script.  For every source whose
+bytecode is missing or out of date it writes the bytecode file into the
+``__pycache__`` folder beside the source, or under the folder that
+``PYTHONPYCACHEPREFIX`` names where that is set, as an import would, and it leaves
+those files there.  A source that does not compile, or a folder that cannot be
+written, is left as it is, and the exit code of ``compileall`` is not read.  The run
+prints the seconds of the step, and stops before its first case if the step passes
+:data:`BYTECODE_TIME_LIMIT_S` seconds or its process is stopped by the watch or ended
+by a signal.  ``--list`` and ``--add-inputs`` do not run the step.
+
 How a case is measured
 ----------------------
 Every case runs in a fresh Python process, one at a time, with JAX's 64-bit mode
@@ -78,8 +97,11 @@ took more than :data:`SLOW_FIRST_CALL_S` seconds, and none if it took more than
     The last figure of ``peak_rss_after_measurement_mb`` less
     ``peak_rss_after_first_call_mb``, divided by the number of calls made from the
     first call's end to the end of that measurement (a calibrating call included),
-    to four decimal places; null when no measurement ended.  That is the memory a
-    call leaves behind as long as nothing is freed between calls.
+    to four decimal places; null when no measurement ended.  It is the rise of the
+    process's peak per call after the first, and no more: it is not the memory a
+    call needs, and zero does not mean that the calls keep nothing, since calls that
+    stay under the peak of the first call read zero whatever they keep, while a first
+    rise larger than the later ones raises the figure.
 ``peak_rss_mb``
     The peak resident memory of the process over its whole life (the interpreter,
     the imports, the set-up and every call), from ``resource.getrusage``, whose
@@ -135,7 +157,9 @@ start and at the end (``os.getloadavg``), the seconds of the whole run, every ca
 ``not_run`` and ``refused`` (the ids of the sizes refused on their extrapolated
 peak).  The fingerprint is that of the process that lists the cases, with six more
 fields: ``package``, ``"repository"`` if the ``copulax`` that process imported lies
-in the repository of this script and ``"elsewhere"`` if not; ``power_start`` and
+in the ``copulax`` folder of the repository of this script and ``"elsewhere"`` if not
+(a copy installed without ``-e`` is elsewhere, even in an environment inside the
+repository); ``power_start`` and
 ``power_end``, the power state at the start and at the end of the run where the
 system offers it (on macOS the source of ``pmset -g batt`` and the ``powermode`` or
 ``lowpowermode`` line of ``pmset -g``; elsewhere null); and, read once at the start,
@@ -164,11 +188,13 @@ Exit codes
     ``--add-inputs``, every input file exists at the end; ``--list`` printed the
     cases.
 1
-    A case failed or was stopped, or the process that lists the cases failed; with
-    ``--add-inputs``, a file could not be made.
+    A case failed or was stopped, or the step that makes the bytecode current or the
+    process that lists the cases failed; with ``--add-inputs``, a file could not be
+    made.
 2
-    The command line or the inputs: an empty selection, a case id contained in
-    another, or an input file that does not exist.
+    The command line or the inputs: a selection with no case in it (with ``--out``
+    or ``--list``), a case id contained in another, or an input file that does not
+    exist.
 3
     No case failed, and at least one size of a stepped case was refused on its
     extrapolated memory.
@@ -238,6 +264,11 @@ GIT_TIME_LIMIT_S = 60
 #: builds small parameter sets only.
 LISTING_LIMIT_MB = 8 * 1024
 LISTING_TIME_LIMIT_S = 600
+
+#: The limits of the process that makes the bytecode current.  The memory limit
+#: holds for that process; each of its workers compiles one source at a time.
+BYTECODE_LIMIT_MB = 8 * 1024
+BYTECODE_TIME_LIMIT_S = 900
 
 #: The longest error text written for a case, in characters.
 ERROR_CHARACTERS = 1_000
@@ -449,16 +480,34 @@ def _list_child(path: Path) -> int:
     from copulax.tests._snapshots import store
 
     cases, not_run, inputs = case_module.list_cases()
-    package = Path(copulax.__file__).resolve()
     listing = {
         "fingerprint": dataclasses.asdict(store.current_fingerprint()),
-        "package": "repository" if package.is_relative_to(REPOSITORY) else "elsewhere",
+        "package": _package_place(copulax.__file__),
         "cases": cases,
         "not_run": not_run,
         "inputs": inputs,
     }
     path.write_text(json.dumps(listing), encoding="utf-8")
     return 0
+
+
+def _package_place(package_file: str | os.PathLike[str]) -> str:
+    """Say whether a ``copulax`` package is the source folder of this repository.
+
+    Args:
+        package_file: The ``__init__.py`` of the package, as ``copulax.__file__``
+            gives it.
+
+    Returns:
+        ``"repository"`` if the file lies in the ``copulax`` folder of the repository
+        of this script, after symbolic links are resolved on both sides;
+        ``"elsewhere"`` if not.  A copy installed without ``-e`` lies in an
+        environment's ``site-packages``, which is elsewhere even when the
+        environment is inside the repository.
+    """
+    package = Path(package_file).resolve()
+    inside = package.is_relative_to(REPOSITORY / "copulax")
+    return "repository" if inside else "elsewhere"
 
 
 # ---------------------------------------------------------------------------
@@ -647,11 +696,40 @@ def _megabytes(value: float | None) -> float | None:
     return None if value is None else round(value, 1)
 
 
+def _with_last_line(text: str, log_path: Path) -> str:
+    """Append the last line of a child's output to a description of its end.
+
+    Args:
+        text: How the child ended.
+        log_path: The child's output, which is deleted with the run's temporary
+            folder: its last line is often the only word on why a child crashed.
+
+    Returns:
+        ``text``, followed by ``; its last output:`` and that line if there is one.
+    """
+    line = _last_line(log_path)
+    return f"{text}; its last output: {line}" if line else text
+
+
 def _ended_without_report(code: int, log_path: Path) -> str:
     """Describe a child that ended without reporting its end, from its last output."""
-    error = f"the process ended with exit code {code} before reporting its end"
-    line = _last_line(log_path)
-    return f"{error}; its last output: {line}" if line else error
+    return _with_last_line(
+        f"the process ended with exit code {code} before reporting its end", log_path
+    )
+
+
+def _ended_by_signal(code: int) -> str:
+    """Describe a child ended by a signal the runner did not send.
+
+    Args:
+        code: The child's exit code, the negative number of the signal.
+
+    Returns:
+        A sentence that names the signal.
+    """
+    return (
+        f"the process was ended by {_signal_name(-code)}, which the runner did not send"
+    )
 
 
 def _result(
@@ -722,11 +800,9 @@ def _result(
     if stop is not None:
         peak, error = None, stop
     elif code < 0:
-        failure = (
-            f"the process was ended by {_signal_name(-code)}, which the runner did "
-            "not send"
-        )
-        error = failure if error is None else f"{error}; {failure}"
+        failure = _ended_by_signal(code)
+        signalled = _with_last_line(failure, log_path)
+        error = signalled if error is None else f"{error}; {signalled}"
     elif not ended:
         error = _ended_without_report(code, log_path)
     elif error is None and code != 0:
@@ -1226,12 +1302,8 @@ def _make_input(
     if stop is not None:
         return "failed", f": {stop}", None
     if code < 0:
-        return (
-            "failed",
-            f": the process was ended by {_signal_name(-code)}, which the runner did "
-            "not send",
-            None,
-        )
+        signalled = _with_last_line(_ended_by_signal(code), log_path)
+        return "failed", f": {_shorten(signalled)}", None
     if end is None:
         return "failed", f": {_shorten(_ended_without_report(code, log_path))}", None
     if "error" in end:
@@ -1297,6 +1369,80 @@ def _add_inputs() -> int:
 # ---------------------------------------------------------------------------
 # The run
 # ---------------------------------------------------------------------------
+
+
+def _bytecode_folders() -> list[str]:
+    """Return the folders whose bytecode a run makes current, each once.
+
+    The paths are those the children's import system uses, unresolved, so that
+    under ``PYTHONPYCACHEPREFIX`` the bytecode lands where the children look for it.
+
+    Returns:
+        The standard library, the environment's ``purelib`` and ``platlib``, the
+        folder of the ``copulax`` package this interpreter finds, and the folder of
+        this script.
+
+    Raises:
+        SystemExit: If this interpreter cannot find the ``copulax`` package.
+    """
+    import importlib.util
+    import sysconfig
+
+    paths = sysconfig.get_paths()
+    spec = importlib.util.find_spec("copulax")
+    if spec is None or not spec.submodule_search_locations:
+        raise SystemExit("this interpreter cannot find the copulax package")
+    folders = [
+        paths["stdlib"],
+        paths["purelib"],
+        paths["platlib"],
+        *spec.submodule_search_locations,
+        str(SCRIPT.parent),
+    ]
+    return list(dict.fromkeys(folders))
+
+
+def _make_bytecode_current(work: Path) -> float:
+    """Make current the bytecode of everything a case can import, in a child process.
+
+    The module docstring describes the step and what it writes.
+
+    Args:
+        work: A folder for the child's output.
+
+    Returns:
+        The seconds the step took.
+
+    Raises:
+        SystemExit: If the child passes :data:`BYTECODE_TIME_LIMIT_S` seconds or is
+            stopped by the watch in another way, or a signal the runner did not send
+            ends it; no case has run then.
+    """
+    log_path = work / "bytecode.log"
+    command = [
+        sys.executable,
+        "-m",
+        "compileall",
+        "-q",
+        "-j",
+        "0",
+        "--invalidation-mode",
+        "timestamp",
+        *_bytecode_folders(),
+    ]
+    started = time.monotonic()
+    code, stop, _ = _watch(
+        command,
+        limit_mb=BYTECODE_LIMIT_MB,
+        time_limit_s=BYTECODE_TIME_LIMIT_S,
+        log_path=log_path,
+    )
+    if stop is not None or code < 0:
+        why = stop or _with_last_line(_ended_by_signal(code), log_path)
+        raise SystemExit(
+            f"making the bytecode current failed ({_shorten(why)}); no case was run"
+        )
+    return time.monotonic() - started
 
 
 def _listing(work: Path) -> dict[str, Any]:
@@ -1425,6 +1571,20 @@ def _check_ids(listing: dict[str, Any]) -> int | None:
     return 2 if pairs else None
 
 
+def _empty_selection(only: str | None) -> int:
+    """Say that no case is selected, and return the exit code of that, 2.
+
+    Args:
+        only: The substring that selected no case, or None.
+
+    Returns:
+        2.
+    """
+    message = "no case is listed" if only is None else f"no case id contains {only!r}"
+    print(message, file=sys.stderr)
+    return 2
+
+
 def _run(out: Path, only: str | None) -> int:
     """Run the cases one at a time and write the results after every case.
 
@@ -1441,14 +1601,15 @@ def _run(out: Path, only: str | None) -> int:
     load_start = _load_average()
     with tempfile.TemporaryDirectory(prefix="copulax-benchmarks-") as folder:
         work = Path(folder)
+        bytecode_s = _make_bytecode_current(work)
+        print(f"bytecode made current in {bytecode_s:,.1f} s", flush=True)
         listing = _listing(work)
         code = _check_ids(listing)
         if code is not None:
             return code
         selected = _selected(listing["cases"], only)
         if not selected:
-            print(f"no case id contains {only!r}", file=sys.stderr)
-            return 2
+            return _empty_selection(only)
         cases, notes = _with_smaller_sizes(listing["cases"], selected)
         names = _input_names(cases)
         missing = [name for name in names if not (INPUTS / name).exists()]
@@ -1628,9 +1789,10 @@ def main(argv: list[str] | None = None) -> int:
         code = _check_ids(listing)
         if code is not None:
             return code
-        cases, notes = _with_smaller_sizes(
-            listing["cases"], _selected(listing["cases"], args.only)
-        )
+        selected = _selected(listing["cases"], args.only)
+        if not selected:
+            return _empty_selection(args.only)
+        cases, notes = _with_smaller_sizes(listing["cases"], selected)
         for note in notes:
             print(note)
         _print_list(cases, _selected(listing["not_run"], args.only))
