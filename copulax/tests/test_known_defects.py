@@ -10389,7 +10389,7 @@ def test_n_49_garch_scaled_fit_converged():
     ``ConvergenceWarning`` that a fit reporting converged False would emit. Not a
     case: ``ARMA(1, 1)`` on a series times 10,000 reports converged True with σ̂
     0.85 % off the mapped fit, but only 0.041 below the reference. Tolerance 0.1, as
-    in D-4a-22; today's fit ends 8.5 times further below.
+    in D-4a-22; today's fit ends 8.4 times further below.
     """
     scale = 1000.0
     z = np.random.default_rng(1).standard_normal(4500)
@@ -10898,10 +10898,12 @@ def test_n_56_clayton_density_gradient_independence(theta):
     Data: 50 points uniform on [0.01, 0.99]² from NumPy's generator seeded 0. Guard:
     :func:`_clayton_log_density`, the same law written with ``log1p`` and
     ``expm1``, differentiated by ``jax.grad`` at θ = 1e-6, lies within relative 1e-4
-    of the limit (measured: 5.5e-5 below it, so the slope of the derivative is
-    about −55). At θ ≤ 1e-8 the derivative is therefore within 6e-7 of the limit,
-    which is the reference. Tolerance: relative 1e-5 with ``atol=0.0``, fifteen
-    times that distance; today the library gives 2.628545 at θ = 1e-8 and 155,625.9
+    of the limit (measured: 5.53e-5 below it, relative 1.71e-5, and 5.36e-6 below
+    at θ = 1e-7, so the slope of the derivative is about −55). At θ ≤ 1e-8 the
+    derivative is therefore within 5.6e-7 of the limit, which is the reference (the
+    same function evaluated at 1e-8 is 2.2e-6 below the limit, its own rounding).
+    Tolerance: relative 1e-5 with ``atol=0.0``, 3.2e-5 of the limit, 57 times that
+    distance; today the library gives 2.628545 at θ = 1e-8 and 155,625.9
     at θ = 1e-10. The error has the size and the sign of rounding: on the audit's 50
     points, from JAX's generator, it was 17.12 against 5.78 at θ = 1e-8.
 
@@ -11119,7 +11121,7 @@ def test_n_59_ig_fit_far_outlier():
     the gamma law with shape 4 and rate 2 (NumPy's generator seeded 4,
     ``1 / gamma(4, 0.5)``), and the value 1e4. Today the fit ends at α 7.4353 and
     β 3.7541, 178.584 below the maximum −282.175589. With ``maxiter=1000`` it ends
-    0.00036 below, while the fit of the data divided by their standard deviation
+    0.000354 below, while the fit of the data divided by their standard deviation
     returns its start, which mapped back is 14,532 below: the cause is the step budget,
     as in row N-58, and not the scale of row N-9, where more steps do not help (on
     1,000 draws of the same law times 0.01 the fit ends 0.6513 below the maximum with
@@ -11667,7 +11669,7 @@ def test_n_69_gig_variance_large_omega(scale, rtol):
     Bessel ratios of ``scipy.special.kve`` (relative 1e-13). Today: 9.8720217556e-8
     where it is 1.0000002e-7 (float64, ω = 1e7), and 1.04022e-3 where it is 1.002e-3
     (float32, ω = 1e3). Tolerance: relative 1e-8 in float64 and 1e-4 in float32, with
-    ``atol=0.0``; today's errors are 1.3e6 and 380 times as large. Not asserted: the
+    ``atol=0.0``; today's errors are 1.2e6 and 380 times as large. Not asserted: the
     ``gh`` variance, which takes Var(W) from here and follows its repair.
     """
     omega_check = 10.0
@@ -12154,7 +12156,7 @@ def test_n_77_nig_mle_fit_maximum(seed):
     β = 0.6, δ = 2.5, μ = 3, as μ + βW + √W·Z with W from NumPy's ``wald`` (mean
     δ/√(α² − β²), shape δ²), seeds 6 and 7, the 500 values of W first. Tolerance
     0.001: the fit with 1,000 steps is within 1e-6 of both maximums, and today's
-    ends 12 and 765 times further away.
+    ends 11 and 764 times further away.
     """
     alpha, beta, delta, mu = 1.0, 0.6, 2.5, 3.0
     rng = np.random.default_rng(seed)
