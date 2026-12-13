@@ -74,8 +74,9 @@ dev = [
     "arch>=8,<9",
     "statsmodels>=0.14.4,<0.16",
     # arch 8 supports numpy 2.4+ and pandas 3+, so the pandas 2.x cap is dropped.
-    # scipy floor is the oldest release covering {Python 3.11-3.13, numpy 2.x};
-    # Python 3.14 has wheels from scipy 1.16.1 on.
+    # scipy floor is the oldest release series covering {Python 3.11-3.13,
+    # numpy 2.x}: 1.14, whose Python 3.13 wheels begin with 1.14.1. Python 3.14
+    # has wheels from scipy 1.16.1 on.
     "scipy>=1.14",
     "pandas>=2.0",
     # Required by test_export.py: the jax.export serialization round-trips
