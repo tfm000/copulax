@@ -437,7 +437,10 @@ class TestCopulaFitting:
         # maxiter=30 bounds EM iteration budget for GH/SkewedT; Gaussian and
         # StudentT forward kwargs to fit_copula and converge well within 30.
         # Mirrors test_multivariate.py precedent for analogous GH/SkewedT fits.
-        fitted = copula.fit(x=jnp.array(data), maxiter=30)
+        # The fit returns before the optimisation of its shape parameters ends;
+        # the test waits for the whole result, so that the optimisation does not
+        # go on behind the tests that follow.
+        fitted = jax.block_until_ready(copula.fit(x=jnp.array(data), maxiter=30))
         assert fitted is not None, f"{copula.name} fit returned None"
 
         # Check copula params are valid
@@ -708,7 +711,9 @@ class TestCopulaComponentMethods:
         u = jnp.array(
             np.column_stack([rankdata(data_np[:, j]) / (n + 1) for j in range(2)])
         )
-        result = copula.fit_copula(u)
+        # As in test_fit_returns_valid_params: the test waits for the whole
+        # result, not only the correlation it reads.
+        result = jax.block_until_ready(copula.fit_copula(u))
         assert "copula" in result
         sigma = np.array(result["copula"]["sigma"])
         assert no_nans(sigma), f"{copula.name} fit_copula sigma has NaNs"
