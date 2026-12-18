@@ -2126,7 +2126,7 @@ def test_d_4b_10_student_t_default_fit(key, outlier):
 
 @known_defect("B2-1")
 def test_b2_1_default_quantile_tails():
-    """The default quantiles of seven families at standard parameters.
+    """The default quantiles of seven families at standard parameters, and at ν = 0.5.
 
     B2-1: the tails of the default ``ppf`` interpolant are inaccurate even at
     location 0 and scale 1. By the project's decision of 3 December 2026, on the
@@ -2138,9 +2138,24 @@ def test_b2_1_default_quantile_tails():
     law; for the other five, values of the status audit of December 2026, written
     out with their methods, each confirmed by a second method to better than 1e-9
     relative. scipy's upper-tail quantiles of its GH, NIG and GIG distributions are
-    not used: at 1 − 1e-8 they are off by 1.5e-9, 5.5e-7 and 1.8e-5. Today no entry
-    meets the requirement; the errors run from 4.6e-6 (asymmetric generalised
-    normal at 1e-3) to 0.95 (skewed-t at 1 − 1e-8).
+    not used: at 1 − 1e-8 they are off by 1.5e-9, 5.5e-7 and 1.8e-5.
+
+    The Student-t law at ν = 0.5 (μ = 0, σ = 1) is held to the same requirement, at
+    the six probabilities and at u = 1494/1501 = 0.995336, so that a repair that is
+    right at standard parameters only does not pass: 49 entries in all. The default
+    path, the cubic interpolant that serves every call of three probabilities or
+    more, returns 205,232.6 at u where the quantile is 4,728.962, a factor of 43;
+    at that ν it puts the Student-t copula's log-density, summed over 1,500
+    pseudo-observations (ranks over 1,501 of 1,500 draws of the copula at ν = 8,
+    key 2, correlations 0.5, 0.2 and 0.3), at −2545.008 at their own correlation,
+    where SciPy gives −2223.431. References at ν = 0.5: scipy's t quantiles, tied
+    first to the inverse of the regularised incomplete beta function,
+    t = ±√(ν(1/x − 1)) with x = I⁻¹(ν/2, ½; 2·min(q, 1 − q)) (relative 1e-12; they
+    agree to 2.2e-16).
+
+    Today no entry meets the requirement; at standard parameters the errors run
+    from 4.6e-6 (asymmetric generalised normal at 1e-3) to 0.95 (skewed-t at
+    1 − 1e-8), and at ν = 0.5 from 0.9993 (at 1e-5 and 1 − 1e-5) to 42.4 (at u).
     """
     q = np.array([1e-8, 1e-5, 1e-3, 1.0 - 1e-3, 1.0 - 1e-5, 1.0 - 1e-8])
     lower, upper = q[:3], 1.0 - q[3:]  # 1 − q is exact for the upper three
@@ -2259,13 +2274,45 @@ def test_b2_1_default_quantile_tails():
             zeta - alpha * np.expm1(-kappa * z) / kappa,
         ),
     }
+    checks = [
+        (name, dist, params, q, expected)
+        for name, (dist, params, expected) in cases.items()
+    ]
+    small_nu = np.append(q, 1494.0 / 1501.0)
+    small_nu_reference = np.concatenate(
+        [
+            scipy.stats.t.ppf(lower, 0.5),
+            scipy.stats.t.isf(upper, 0.5),
+            scipy.stats.t.ppf(small_nu[-1:], 0.5),
+        ]
+    )
+    tail = np.minimum(small_nu, 1.0 - small_nu)
+    tail[3:6] = upper  # 1 − q is exact for the upper three
+    beta = scipy.special.betaincinv(0.25, 0.5, 2.0 * tail)
+    second = np.sign(small_nu - 0.5) * np.sqrt(0.5 * (1.0 / beta - 1.0))
+    _require(
+        bool(np.all(np.abs(small_nu_reference / second - 1.0) <= 1e-12)),
+        f"scipy's t quantiles at ν = 0.5 {small_nu_reference.tolist()} against the "
+        f"inverse of the incomplete beta function {second.tolist()}",
+    )
+    checks.append(
+        (
+            "student_t at ν = 0.5",
+            student_t,
+            {"nu": 0.5, "mu": 0.0, "sigma": 1.0},
+            small_nu,
+            small_nu_reference,
+        )
+    )
     failures = []
-    for name, (dist, params, expected) in cases.items():
+    for name, dist, params, probabilities, expected in checks:
         _require_finite(expected, f"the {name} references")
-        observed = np.asarray(dist.ppf(jnp.asarray(q), params=params), dtype=float)
+        observed = np.asarray(
+            dist.ppf(jnp.asarray(probabilities), params=params), dtype=float
+        )
         error = np.abs(observed.ravel() / expected - 1.0)
         rows = zip(
-            q.tolist(),
+            probabilities.tolist(),
             observed.ravel().tolist(),
             expected.tolist(),
             error.tolist(),
@@ -2277,8 +2324,9 @@ def test_b2_1_default_quantile_tails():
                     f"{name} at q = {p!r}: observed {obs!r}, expected {exp!r}, "
                     f"relative error {err:.2e}"
                 )
+    entries = sum(len(check[3]) for check in checks)
     assert not failures, (
-        f"{len(failures)} of 42 entries have a relative error above 1e-6:\n"
+        f"{len(failures)} of {entries} entries have a relative error above 1e-6:\n"
         + "\n".join(failures)
     )
 
