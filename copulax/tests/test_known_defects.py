@@ -19,7 +19,9 @@ The convention:
   of "this call must raise" therefore asserts :func:`raised`. A test of "this call must
   not raise" asserts ``not raised(...)``, and every call of :func:`raised` names the
   exception class it is about, so that an exception of another class inside the call
-  stays a real failure.
+  stays a real failure. Only the library call stands inside the function handed to
+  :func:`raised`; its arguments are built before it, so that an exception raised
+  while building them never counts as the library's.
 * A known-defect test fails on every platform, precision and dependency set the suite
   runs on, because its failure follows from the arithmetic of the defect and not from
   how one machine compiled or how far one solver stepped. A marked test that passes
@@ -4866,7 +4868,8 @@ def test_d_4a_17_student_t_mle_method():
     lift the mark.
     """
     x = np.random.RandomState(0).standard_t(6.0, size=(300, 2))
-    reference = jax.block_until_ready(mvt_student_t.fit(jnp.asarray(x))).params
+    data = jnp.asarray(x)
+    reference = jax.block_until_ready(mvt_student_t.fit(data)).params
     loglik_reference = _mvt_student_t_loglik(x, reference)
     maximum = _mvt_student_t_maximum(x)
     _require_finite(np.array([loglik_reference, maximum]), "the ldmle fit and maximum")
@@ -4878,9 +4881,7 @@ def test_d_4a_17_student_t_mle_method():
     fits: dict = {}
 
     def fit_mle() -> None:
-        fits["mle"] = jax.block_until_ready(
-            mvt_student_t.fit(jnp.asarray(x), method="mle")
-        )
+        fits["mle"] = jax.block_until_ready(mvt_student_t.fit(data, method="mle"))
 
     assert not raised(fit_mle, ValueError), (
         "mvt_student_t.fit(method='mle') raises ValueError; the ldmle fit has "
@@ -5197,10 +5198,11 @@ def test_d_4b_14_multivariate_fit_one_dimension(dist, method):
                 f"student_t.fit(method='ldmle') {expected.tolist()}: {tie}, relative "
                 f"difference {relative!r} above {tolerance!r}",
             )
+    one_column = jnp.asarray(x)
     fits: dict = {}
 
     def fit() -> None:
-        fits["result"] = jax.block_until_ready(dist.fit(jnp.asarray(x), **options))
+        fits["result"] = jax.block_until_ready(dist.fit(one_column, **options))
 
     assert not raised(fit, ValueError), (
         f"{call} on data of shape (400, 1) raises ValueError"
@@ -7357,10 +7359,11 @@ def test_d_4b_15_load_named_callable(payload, tmp_path, capsys, monkeypatch):
         tmp_path / "named.cpx",
         {"pre_fns": [{"module": module, "qualname": qualname}, None]},
     )
+    named_path = str(named)
     loaded: dict = {}
 
     def load_named() -> None:
-        loaded["scaler"] = load(str(named))
+        loaded["scaler"] = load(named_path)
 
     capsys.readouterr()
     try:
@@ -8592,10 +8595,11 @@ def test_n_18_inverse_gamma_outside_domain(function, a, p):
         abs(control / expected - 1.0) <= 1e-12,
         f"{function}(2, 0.5) = {control!r} against SciPy's {expected!r}",
     )
+    probability = jnp.asarray([p])
     returned = {}
 
     def library_call() -> None:
-        returned["value"] = jax.block_until_ready(call(a, jnp.asarray([p])))
+        returned["value"] = jax.block_until_ready(call(a, probability))
 
     if a < 0.0:
         if raised(library_call, Exception):
@@ -9093,7 +9097,8 @@ def test_n_25_egarch_zero_start(model):
             },
             residual_params={},
         )
-    control = float(built.loglikelihood(jnp.asarray(y), init="sample"))
+    series = jnp.asarray(y)
+    control = float(built.loglikelihood(series, init="sample"))
     reference = roll(float(np.log(np.var(y))))
     _require(
         np.isfinite(control) and abs(control / reference - 1.0) < 1e-12,
@@ -9105,7 +9110,7 @@ def test_n_25_egarch_zero_start(model):
     returned: dict[str, object] = {}
 
     def library_call() -> None:
-        returned["value"] = built.loglikelihood(jnp.asarray(y), init="zero")
+        returned["value"] = built.loglikelihood(series, init="zero")
 
     if raised(library_call, ValueError):
         return
@@ -9383,8 +9388,9 @@ def test_n_30_copula_fit_kendall(family):
     u = scipy.stats.rankdata(x, axis=0) / 2001.0
     tau = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
     expected = float(np.sin(0.5 * np.pi * tau))
+    pseudo_observations = jnp.asarray(u)
     guard = jax.block_until_ready(
-        copula.fit_copula(jnp.asarray(u), corr_method="pp_kendall")
+        copula.fit_copula(pseudo_observations, corr_method="pp_kendall")
     )
     guard_rho = float(np.asarray(guard["copula"]["sigma"])[0, 1])
     _require(
@@ -9395,7 +9401,9 @@ def test_n_30_copula_fit_kendall(family):
     returned: dict[str, dict] = {}
 
     def library_call() -> None:
-        returned["value"] = copula.fit_copula(jnp.asarray(u), corr_method="kendall")
+        returned["value"] = copula.fit_copula(
+            pseudo_observations, corr_method="kendall"
+        )
 
     if raised(library_call, ValueError):
         return
@@ -10350,7 +10358,8 @@ def test_n_43_standardised_skewed_t_outside_set(nu, skew):
             )
         )
     )
-    control = float(model(6.0, 0.2).loglikelihood(jnp.asarray(y)))
+    series = jnp.asarray(y)
+    control = float(model(6.0, 0.2).loglikelihood(series))
     _require(
         np.isfinite(reference) and abs(control / reference - 1.0) < 1e-10,
         f"the log-likelihood at ν = 6, γ = 0.2 is {control!r} against the closed "
@@ -10359,7 +10368,7 @@ def test_n_43_standardised_skewed_t_outside_set(nu, skew):
     returned: dict[str, object] = {}
 
     def library_call() -> None:
-        returned["value"] = model(nu, skew).loglikelihood(jnp.asarray(y))
+        returned["value"] = model(nu, skew).loglikelihood(series)
 
     if raised(library_call, ValueError):
         return
@@ -10655,7 +10664,8 @@ def test_n_47_cov_kendall_correlation():
         scales = np.sqrt(np.diag(values))
         return values / np.outer(scales, scales)
 
-    guard = correlations(cov(jnp.asarray(x), method="pp_kendall"))
+    data = jnp.asarray(x)
+    guard = correlations(cov(data, method="pp_kendall"))
     _require(
         float(np.abs(guard - expected).max()) <= 1e-12,
         f'cov(x, method="pp_kendall") normalised: {guard.tolist()} against '
@@ -10664,7 +10674,7 @@ def test_n_47_cov_kendall_correlation():
     returned: dict[str, object] = {}
 
     def library_call() -> None:
-        returned["value"] = cov(jnp.asarray(x), method="kendall")
+        returned["value"] = cov(data, method="kendall")
 
     if raised(library_call, ValueError):
         return
@@ -10975,21 +10985,22 @@ def test_n_53_pp_kendall_sigma_indefinite(family):
     """
     data = np.random.default_rng(0).standard_normal((300, 25))
 
-    def fit(x: np.ndarray) -> object:
+    def fit(x: jax.Array) -> object:
         if family == "mvt_normal":
-            return mvt_normal.fit(jnp.asarray(x), sigma_method="pp_kendall")
-        return mvt_student_t.fit(jnp.asarray(x), cov_method="pp_kendall")
+            return mvt_normal.fit(x, sigma_method="pp_kendall")
+        return mvt_student_t.fit(x, cov_method="pp_kendall")
 
-    control = np.asarray(jax.block_until_ready(fit(data)).params["sigma"])
+    control = np.asarray(jax.block_until_ready(fit(jnp.asarray(data))).params["sigma"])
     _require_finite(control, f"Σ of the {family} fit on 300 observations")
     _require(
         float(np.linalg.eigvalsh(control).min()) > 0.0,
         f"Σ of the {family} fit on 300 observations is not positive definite",
     )
+    first_30 = jnp.asarray(data[:30])
     returned: dict[str, object] = {}
 
     def library_call() -> None:
-        returned["fit"] = jax.block_until_ready(fit(data[:30]))
+        returned["fit"] = jax.block_until_ready(fit(first_30))
 
     if raised(library_call, Exception):
         return
@@ -11313,13 +11324,11 @@ def test_n_57_student_t_copula_single_observation():
     _require_finite(np.asarray(control["nu"]), "ν of the control fit")
     _require_finite(np.asarray(control["sigma"]), "Σ of the control fit")
 
-    point = np.random.default_rng(0).uniform(0.1, 0.9, size=(1, 3))
+    point = jnp.asarray(np.random.default_rng(0).uniform(0.1, 0.9, size=(1, 3)))
     returned = {}
 
     def library_call() -> None:
-        returned["fit"] = jax.block_until_ready(
-            student_t_copula.fit_copula(jnp.asarray(point))
-        )
+        returned["fit"] = jax.block_until_ready(student_t_copula.fit_copula(point))
 
     if raised(library_call, Exception):
         return
@@ -13540,11 +13549,12 @@ def test_n_84_fitter_filter_level(gof_test):
         [result["dist"].name for result in kept] == ["Normal"],
         f"{gof_test}: the fitter removes the normal family from 200 standard normals",
     )
+    data = jnp.asarray(sample)
     returned: dict[str, tuple] = {}
 
     def library_call() -> None:
         returned["result"] = univariate_fitter(
-            jnp.asarray(sample),
+            data,
             distributions=[normal],
             gof_test=gof_test,
             significance_level=0.05,
