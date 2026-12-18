@@ -1191,9 +1191,10 @@ def test_expected_failure_marks_live_only_here():
     string, is not seen; since :func:`known_defect` records its carrier when the
     carrier's file is imported, the placement check of
     :func:`test_every_defect_has_exactly_one_test` then refuses such a carrier in any
-    session that collects its file. The files read are those under ``copulax/tests``
-    in the working tree, the files a run of the suite collects from, whether git
-    tracks them or not.
+    session that both collects the carrier's file and runs that check, and a run of
+    the carrier's file alone refuses nothing. The files read are those under
+    ``copulax/tests`` in the working tree, the files a run of the suite collects
+    from, whether git tracks them or not.
     """
     this_module = Path(__file__).resolve()
     tests = this_module.parent
