@@ -21,7 +21,10 @@ before its last ``/``, which :func:`case_of` returns.  Nested results use ``.`` 
 the output name.  No key or input name ends in ``.npy``: NumPy's reader drops that
 suffix from the names in an archive, so such a key would be read back with another
 key's array.  An object name never contains ``/`` either: it is a file name made of
-ASCII letters, digits, ``_``, ``.`` and ``-``.  Two object names that differ only in
+ASCII letters, digits, ``_``, ``.`` and ``-``, and its part before the first ``.`` is
+not a name that Windows reserves for a device (``CON``, ``PRN``, ``AUX``, ``NUL``,
+``COM0`` to ``COM9`` and ``LPT0`` to ``LPT9``, in any letter case), since Windows
+cannot create such a file whatever its extension.  Two object names that differ only in
 letter case, such as ``univariate.Gamma`` and ``univariate.gamma`` (the library exports
 both), cannot share a precision folder, because a file system that ignores case, the
 default on macOS and Windows, would hold their files as one.  A case that raises is
@@ -227,6 +230,19 @@ _HASH_DOMAIN = b"copulax snapshot entry, format 1\n"
 
 _OBJECT_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.\-]*")
 _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
+
+#: The names Windows reserves for devices, in lower case.  Windows cannot create a
+#: file whose name before its first ``.`` is one of them, in any letter case.
+_WINDOWS_DEVICE_NAMES = frozenset(
+    {
+        "con",
+        "prn",
+        "aux",
+        "nul",
+        *(f"com{digit}" for digit in range(10)),
+        *(f"lpt{digit}" for digit in range(10)),
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -683,20 +699,44 @@ def _check_precision(precision: str) -> None:
         )
 
 
+def _is_windows_device_name(obj: str) -> bool:
+    """Return whether Windows reserves an object's file name for a device.
+
+    Parameters
+    ----------
+    obj : str
+        An object name that matches the pattern of object names.
+
+    Returns
+    -------
+    bool
+        Whether its part before the first ``.`` is ``CON``, ``PRN``, ``AUX``,
+        ``NUL``, ``COM0`` to ``COM9`` or ``LPT0`` to ``LPT9``, in any letter case.
+    """
+    return obj.split(".", 1)[0].casefold() in _WINDOWS_DEVICE_NAMES
+
+
 def _check_object(obj: str) -> None:
     """Refuse an object name that is not a portable file name.
 
     Raises
     ------
     ValueError
-        If ``obj`` is not made of ASCII letters, digits, ``_``, ``.`` and ``-``, or
-        starts with ``.`` or ``-``.
+        If ``obj`` is not made of ASCII letters, digits, ``_``, ``.`` and ``-``,
+        starts with ``.`` or ``-``, or its part before the first ``.`` is a name
+        that Windows reserves for a device.
     """
     if not isinstance(obj, str) or _OBJECT_NAME.fullmatch(obj) is None:
         raise ValueError(
             f"object name {obj!r} must be made of ASCII letters, digits, '_', '.' and "
             "'-' and must not start with '.' or '-'; in particular it never contains "
             "'/'"
+        )
+    if _is_windows_device_name(obj):
+        raise ValueError(
+            f"object name {obj!r} starts with a name that Windows reserves for a "
+            "device (CON, PRN, AUX, NUL, COM0 to COM9, LPT0 to LPT9, in any letter "
+            "case), so Windows cannot create its file"
         )
 
 
@@ -917,11 +957,16 @@ def _write_archive(
 
 
 def _read_archive(path: Path, *, output_keys: bool) -> dict[str, np.ndarray]:
-    """Read every array of an archive, without pickle.
+    """Read every array of an archive, without pickle, in canonical form.
 
     Every name is checked before any array is looked up, because NumPy's reader
     answers to some malformed names (one ending in ``.npy``) with another member's
-    array.
+    array.  Any ``.npz`` archive whose names are valid and whose arrays have
+    supported dtypes is read, whoever wrote it: whether its arrays are those
+    recorded is for :func:`verify_store` to say, against the manifest.  Each array
+    is returned in canonical form, which is the form the store writes, so an array
+    of an archive written elsewhere, in another byte order or with another NaN, is
+    returned as the store would have written it.
 
     Parameters
     ----------
@@ -933,7 +978,7 @@ def _read_archive(path: Path, *, output_keys: bool) -> dict[str, np.ndarray]:
     Returns
     -------
     dict of str to numpy.ndarray
-        The arrays as stored, sorted by name.
+        The arrays in canonical form, sorted by name.
 
     Raises
     ------
@@ -955,7 +1000,8 @@ def _read_archive(path: Path, *, output_keys: bool) -> dict[str, np.ndarray]:
         for name in names:
             _check_name(name, output_key=output_keys, where=str(path))
         return {
-            name: _supported_array(archive[name], f"{path}: {name}") for name in names
+            name: _canonical(_supported_array(archive[name], f"{path}: {name}"))
+            for name in names
         }
 
 
@@ -1010,13 +1056,18 @@ def read_outputs(root: Path, precision: str, obj: str) -> dict[str, np.ndarray]:
     -------
     dict of str to numpy.ndarray
         The outputs in canonical form, by key ``"<case_id>/<output>"``, sorted.
+        Any ``.npz`` archive with valid keys and supported dtypes is read, whoever
+        wrote it; :func:`verify_store` says whether its arrays are those recorded.
 
     Raises
     ------
     ValueError
         If ``precision`` is unknown, ``obj`` is malformed or differs only in letter
-        case from an object stored in this precision, or the file is not an archive
-        this store writes.
+        case from an object stored in this precision, or the file is not an ``.npz``
+        archive or holds pickled data, an object array, a key twice or a malformed
+        key.
+    TypeError
+        If a stored array's dtype is not supported.
     FileNotFoundError
         If nothing is stored for ``obj`` in this precision.
     """
@@ -1086,14 +1137,19 @@ def read_inputs(root: Path) -> dict[str, np.ndarray]:
     Returns
     -------
     dict of str to numpy.ndarray
-        The inputs in canonical form, by name, sorted.
+        The inputs in canonical form, by name, sorted.  Any ``.npz`` archive with
+        valid names and supported dtypes is read, whoever wrote it;
+        :func:`verify_store` says whether its arrays are those recorded.
 
     Raises
     ------
     FileNotFoundError
         If no inputs are stored.
     ValueError
-        If ``inputs.npz`` is not an archive this store writes.
+        If ``inputs.npz`` is not an ``.npz`` archive or holds pickled data, an
+        object array, a name twice or a malformed name.
+    TypeError
+        If a stored array's dtype is not supported.
     """
     return _read_archive(Path(root) / _INPUTS_FILE, output_keys=False)
 
@@ -1151,27 +1207,32 @@ def stored_objects(root: Path, precision: str) -> list[str]:
     Raises
     ------
     ValueError
-        If ``precision`` is unknown, or the folder holds an ``.npz`` file whose name
-        is not an object name or differs from another name there only in letter
-        case.
+        If ``precision`` is unknown, or the folder holds an entry ending in ``.npz``
+        whose name is not an object name, differs from another name there only in
+        letter case, or is not a file, such as a folder.
     """
     _check_precision(precision)
     folder = Path(root) / precision
     if not folder.is_dir():
         return []
-    names = sorted(path.name for path in folder.iterdir())
+    paths = sorted(folder.iterdir())
+    names = [path.name for path in paths]
     objects = []
-    for file_name in names:
-        if not file_name.endswith(_ARCHIVE_SUFFIX):
+    for path in paths:
+        if not path.name.endswith(_ARCHIVE_SUFFIX):
             continue
-        obj = file_name[: -len(_ARCHIVE_SUFFIX)]
-        if _OBJECT_NAME.fullmatch(obj) is None:
+        obj = path.name[: -len(_ARCHIVE_SUFFIX)]
+        if _OBJECT_NAME.fullmatch(obj) is None or _is_windows_device_name(obj):
             raise ValueError(
-                f"{folder / file_name} is not a file this store writes: "
-                f"{obj!r} is not an object name"
+                f"{path} is not a file this store writes: {obj!r} is not an object name"
             )
         # Only a file system that respects case, as on Linux, can hold both.
-        _refuse_case_twin(folder, file_name, names)
+        _refuse_case_twin(folder, path.name, names)
+        if not path.is_file():
+            raise ValueError(
+                f"{path} is not a file this store writes: it is a folder or another "
+                "entry that is not a file"
+            )
         objects.append(obj)
     # Sorted by object name: the order of the file names can differ from it,
     # because '-' sorts before the '.' of the suffix.
@@ -1202,18 +1263,19 @@ def _stored_arrays(root: Path) -> Iterator[tuple[str, str | None, np.ndarray]]:
     Raises
     ------
     ValueError
-        If a precision folder holds an ``.npz`` file whose name is not an object
-        name or differs from another name there only in letter case, or a file is
-        not an archive this store writes.
+        If a precision folder holds an entry that :func:`stored_objects` refuses,
+        or a file is not an archive the readers accept.
+    TypeError
+        If a stored array's dtype is not supported.
     """
     if (root / _INPUTS_FILE).exists():
         for name, array in read_inputs(root).items():
-            yield f"inputs/{name}", None, _canonical(array)
+            yield f"inputs/{name}", None, array
     for precision in PRECISIONS:
         for obj in stored_objects(root, precision):
             for key, array in read_outputs(root, precision, obj).items():
                 full_key = f"{precision}/{obj}/{key}"
-                yield full_key, f"{obj}/{case_of(key)}", _canonical(array)
+                yield full_key, f"{obj}/{case_of(key)}", array
 
 
 def _manifest_error(source: str, problem: str) -> ValueError:
@@ -1248,7 +1310,9 @@ def _check_manifest(manifest: object, source: str) -> None:
     ------
     ValueError
         If the manifest is not version 1, its fingerprint does not have exactly the
-        string fields of :class:`Fingerprint`, or an entry has a malformed key, a
+        string fields of :class:`Fingerprint`, it has no entries (a store holds at
+        least one array, and :func:`write_manifest` refuses an empty one), or an
+        entry has a malformed key, a
         missing or unknown field, a hash that is not 64 lowercase hexadecimal digits,
         an unknown dtype name, a shape that is not a list of integers of at least 0,
         or a ``portable`` field that is missing (outputs), present (inputs) or not a
@@ -1280,6 +1344,10 @@ def _check_manifest(manifest: object, source: str) -> None:
     entries = manifest["entries"]
     if not isinstance(entries, dict):
         raise _manifest_error(source, "the entries are not a mapping")
+    if not entries:
+        raise _manifest_error(
+            source, "the manifest has no entries, but a store holds at least one array"
+        )
     prefixes = ("inputs/", *(f"{precision}/" for precision in PRECISIONS))
     for key, entry in entries.items():
         if not isinstance(key, str) or not key.startswith(prefixes):
@@ -1402,9 +1470,15 @@ def write_manifest(
                 continue
             flag = portable[case]
             if not isinstance(flag, bool):
+                # The qualified name, so that NumPy's boolean does not read "bool".
+                kind = type(flag)
+                name = (
+                    kind.__qualname__
+                    if kind.__module__ == "builtins"
+                    else f"{kind.__module__}.{kind.__qualname__}"
+                )
                 raise TypeError(
-                    f"the portable flag of {case!r} must be a bool, "
-                    f"not {type(flag).__name__}"
+                    f"the portable flag of {case!r} must be a bool, not {name}"
                 )
             entry["portable"] = flag
         entries[full_key] = entry

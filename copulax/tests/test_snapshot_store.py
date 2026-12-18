@@ -151,6 +151,33 @@ def test_infinities():
     )
 
 
+def test_close_mode_rules_for_zeros_and_infinities():
+    """In close mode the two zeros are equal, and no tolerance bridges an infinity.
+
+    An infinity against a finite number differs, by an infinite deviation, however
+    large the tolerances: both ways round, with either sign, and against the largest
+    finite float64.
+    """
+    assert compare(np.array([0.0]), np.array([-0.0]), mode="close") is None
+    assert (
+        compare(np.array([-0.0, 0.0]), np.array([0.0, -0.0]), mode="close", rtol=1e-9)
+        is None
+    )
+    huge = np.finfo(np.float64).max
+    for infinity in (np.inf, -np.inf):
+        for finite in (0.0, 1.0, -huge, huge):
+            for stored, produced in ((infinity, finite), (finite, infinity)):
+                difference = compare(
+                    np.array([stored]),
+                    np.array([produced]),
+                    mode="close",
+                    rtol=0.5,
+                    atol=huge,
+                )
+                pair = (stored, produced)
+                assert difference == Difference("", "value", 1, INF, INF), pair
+
+
 def test_dtype_and_shape_are_reported_before_values():
     """A dtype or shape difference is reported as such, before any value."""
     assert (
@@ -203,8 +230,23 @@ def test_hash_depends_on_dtype_and_shape():
     assert entry_hash(np.zeros((2, 3))) != entry_hash(np.zeros((3, 2)))
 
 
+def _little_endian(array: np.ndarray) -> np.ndarray:
+    """Return ``array`` in little-endian byte order, the order the store keeps.
+
+    On a little-endian host this is a copy of ``array``; on a big-endian host, or for
+    an array built big-endian, it is the same values with their bytes swapped.
+    """
+    return array.astype(array.dtype.newbyteorder("<"))
+
+
 def test_round_trip(tmp_path):
-    """Reading back what was written gives the same keys, dtypes and bytes."""
+    """Reading back what was written gives the same keys, values and shapes.
+
+    The store keeps every array little-endian, whatever the byte order of the host
+    or of the array, so each array read back is compared with its little-endian
+    form: dtype, shape and bytes.  One array is built big-endian, so that the swap
+    is taken on every host.
+    """
     outputs = {
         "logpdf/p1/value": A,
         "fit/params.mu": np.array(0.25),
@@ -215,14 +257,17 @@ def test_round_trip(tmp_path):
         "fit_bad/__error__": np.array("ValueError"),
         "empty/value": np.zeros((0, 3)),
         "half/value": np.array([0.5, 65504.0], np.float16),
+        "swapped/value": np.array([1.5, -2.0e-300, np.inf], ">f8"),
     }
     write_outputs(tmp_path, "float64", OBJ, outputs)
     loaded = read_outputs(tmp_path, "float64", OBJ)
     assert list(loaded) == sorted(outputs)
     for key, array in outputs.items():
-        assert loaded[key].dtype == array.dtype, key
-        assert loaded[key].shape == array.shape, key
-        assert loaded[key].tobytes() == array.tobytes(), key
+        expected = _little_endian(array)
+        assert loaded[key].dtype == expected.dtype, key
+        assert loaded[key].shape == expected.shape, key
+        assert loaded[key].tobytes() == expected.tobytes(), key
+    assert loaded["swapped/value"].tolist() == [1.5, -2.0e-300, np.inf]
 
     inputs = {
         f"{OBJ}/x": np.linspace(0.5, 4.0, 8),
@@ -232,9 +277,10 @@ def test_round_trip(tmp_path):
     loaded_inputs = read_inputs(tmp_path)
     assert list(loaded_inputs) == sorted(inputs)
     for name, array in inputs.items():
-        assert loaded_inputs[name].dtype == array.dtype, name
-        assert loaded_inputs[name].shape == array.shape, name
-        assert loaded_inputs[name].tobytes() == array.tobytes(), name
+        expected = _little_endian(array)
+        assert loaded_inputs[name].dtype == expected.dtype, name
+        assert loaded_inputs[name].shape == expected.shape, name
+        assert loaded_inputs[name].tobytes() == expected.tobytes(), name
 
 
 def test_verify_store_finds_one_changed_value(tmp_path):
@@ -544,13 +590,15 @@ def test_write_manifest_requires_a_flag_for_every_stored_case(tmp_path):
     assert f"{OBJ}/cdf" not in message
     assert not (tmp_path / "manifest.json").exists()
 
-    # A flag is a bool.
-    with pytest.raises(TypeError, match="bool"):
-        write_manifest(
-            tmp_path,
-            FINGERPRINT,
-            {f"{OBJ}/logpdf/p1": True, f"{OBJ}/cdf": 1, f"{OBJ}/ppf": True},
-        )
+    # A flag is a bool; the message names the type it has, NumPy's boolean by its
+    # qualified name, so that it does not read "must be a bool, not bool".
+    for flag, name in ((1, "int"), (np.True_, f"numpy.{type(np.True_).__qualname__}")):
+        with pytest.raises(TypeError, match=re.escape(f"must be a bool, not {name}")):
+            write_manifest(
+                tmp_path,
+                FINGERPRINT,
+                {f"{OBJ}/logpdf/p1": True, f"{OBJ}/cdf": flag, f"{OBJ}/ppf": True},
+            )
     assert not (tmp_path / "manifest.json").exists()
 
 
@@ -871,6 +919,36 @@ def test_files_are_read_without_pickle(tmp_path):
         read_inputs(tmp_path)
 
 
+def test_readers_return_the_canonical_form_of_an_archive_written_elsewhere(tmp_path):
+    """An archive the store did not write is read back in canonical form.
+
+    Its arrays are big-endian, one holds a negative NaN with a payload, and a string
+    array is wider than its longest element: each is returned as the store would
+    have written it, so its hash is the hash of what was written.
+    """
+    payload_nan = _nan(0xFFF8_0000_0000_0001)[0]
+    written = {
+        "cdf/value": np.array([1.5, payload_nan, -0.0], ">f8"),
+        "rvs/value": np.array([1, -2], ">i4"),
+        "fit/__error__": np.array(["ValueError"], "<U20"),
+    }
+    folder = tmp_path / "float64"
+    folder.mkdir()
+    np.savez(folder / f"{OBJ}.npz", **written)
+    np.savez(tmp_path / "inputs.npz", x=written["cdf/value"])
+    loaded = read_outputs(tmp_path, "float64", OBJ)
+    canonical_nan = np.array([0x7FF8_0000_0000_0000], "<u8")
+    assert loaded["cdf/value"].dtype == np.dtype("<f8")
+    assert loaded["cdf/value"][1:2].view("<u8").tolist() == canonical_nan.tolist()
+    assert np.signbit(loaded["cdf/value"][2])
+    assert loaded["rvs/value"].dtype == np.dtype("<i4")
+    assert loaded["rvs/value"].tolist() == [1, -2]
+    assert loaded["fit/__error__"].dtype == np.dtype("<U10")
+    assert read_inputs(tmp_path)["x"].tobytes() == loaded["cdf/value"].tobytes()
+    for key, array in written.items():
+        assert entry_hash(loaded[key]) == entry_hash(array), key
+
+
 def test_verify_store_reports_dtype_and_shape_changes(tmp_path):
     """A stored array whose dtype or shape changed is reported as such."""
     write_outputs(
@@ -944,6 +1022,8 @@ def test_read_manifest_refuses_malformed_manifests(tmp_path):
             json.dumps({**manifest, "entries": {f"float16/{OBJ}/cdf/value": entry}}),
             "not the key of a stored array",
         ),
+        # No entry: a manifest of nothing would verify an empty root.
+        (json.dumps({**manifest, "entries": {}}), "has no entries"),
     ]
     for text, reason in malformed:
         path.write_bytes(text.encode("utf-8"))
@@ -952,6 +1032,17 @@ def test_read_manifest_refuses_malformed_manifests(tmp_path):
 
     with pytest.raises(ValueError, match="version 2"):
         diff_manifests(manifest, {**manifest, "version": 2})
+    with pytest.raises(ValueError, match="has no entries"):
+        diff_manifests(manifest, {**manifest, "entries": {}})
+
+    # An empty manifest over an empty root is refused, not an intact store.
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    (empty / "manifest.json").write_text(
+        json.dumps({**manifest, "entries": {}}), encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="has no entries"):
+        verify_store(empty)
 
 
 def test_read_manifest_file_reads_a_manifest_under_any_name(tmp_path):
@@ -1007,10 +1098,20 @@ def test_stored_objects_lists_one_precision(tmp_path):
     assert stored_objects(tmp_path / "nothing here", "float64") == []
     with pytest.raises(ValueError, match="precision"):
         stored_objects(tmp_path, "float16")
-    # An archive that is not an object's file is refused, as everywhere else.
-    (tmp_path / "float64" / "not an object.npz").write_bytes(b"")
-    with pytest.raises(ValueError, match="not an object name"):
+    # An entry named like an object's file that is not a file is refused, not
+    # listed: the store never makes a folder there.
+    folder = tmp_path / "float64" / "univariate.folder.npz"
+    folder.mkdir()
+    with pytest.raises(ValueError, match="it is a folder or another entry"):
         stored_objects(tmp_path, "float64")
+    folder.rmdir()
+    # An archive that is not an object's file is refused, as everywhere else.
+    for name in ("not an object.npz", "nul.gamma.npz"):
+        stray = tmp_path / "float64" / name
+        stray.write_bytes(b"")
+        with pytest.raises(ValueError, match="not an object name"):
+            stored_objects(tmp_path, "float64")
+        stray.unlink()
 
 
 def test_remove_outputs_deletes_one_object(tmp_path):
@@ -1064,22 +1165,43 @@ def test_writers_refuse_names_that_would_not_survive_storage(tmp_path):
     The zip format alters some names, and NumPy's reader others.
     """
     value = np.array([1.0])
-    for key in (
-        "case/out\x00put",  # the zip format cuts a name at a NUL
-        "case\\name/value",  # and turns a backslash into '/' on Windows
-        "case/new\nline",
-        "case//value",
-        "/case/value",
-        "case/\ud800",  # no UTF-8 form
+    # Each name with the reason it is refused for.  The reasons are matched: the
+    # zip module raises a ValueError of its own (UnicodeEncodeError) for a name
+    # without a UTF-8 form, so a bare ValueError would not show that the store
+    # refuses it first.
+    control = "a backslash or a control character"
+    empty = "empty or has an empty part between slashes"
+    for key, reason in (
+        ("case/out\x00put", control),  # the zip format cuts a name at a NUL
+        ("case\\name/value", control),  # and turns a backslash into '/' on Windows
+        ("case/new\nline", control),
+        ("case//value", empty),
+        ("/case/value", empty),
+        ("case/\ud800", "has no UTF-8 form"),
     ):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=re.escape(reason)):
             write_outputs(tmp_path, "float64", OBJ, {key: value})
-    for name in ("x\x00", "a\\b", "", "a//b", "a/"):
-        with pytest.raises(ValueError):
+    for name, reason in (
+        ("x\x00", control),
+        ("a\\b", control),
+        ("", empty),
+        ("a//b", empty),
+        ("a/", empty),
+        ("x/\ud800", "has no UTF-8 form"),
+    ):
+        with pytest.raises(ValueError, match=re.escape(reason)):
             write_inputs(tmp_path, {name: value})
     for obj in ("", ".", "..", ".hidden", "a b", "univariate\\gamma", "gamma:pdf"):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="must be made of ASCII letters"):
             write_outputs(tmp_path, "float64", obj, {"case/value": value})
+    # Windows cannot create a file named after a device, whatever its extension
+    # and letter case; a name that only begins with one is an ordinary name.
+    for obj in ("con", "PRN.x", "Aux.normal", "nul.gamma", "COM0.a", "lpt9.b"):
+        with pytest.raises(ValueError, match="Windows reserves for a device"):
+            write_outputs(tmp_path, "float64", obj, {"case/value": value})
+    for obj in ("con", "LPT1.normal"):
+        with pytest.raises(ValueError, match="Windows reserves for a device"):
+            remove_outputs(tmp_path, "float64", obj)
 
     # NumPy's reader drops '.npy' from the end of a member name, so beside the
     # key "c/x" the key "c/x.npy" would be read back with the array of "c/x".
@@ -1109,11 +1231,15 @@ def test_readers_refuse_an_archive_with_a_name_ending_in_npy(tmp_path):
         read_outputs(tmp_path, "float64", OBJ)
     with pytest.raises(ValueError, match=r"'x\.npy' ends in '\.npy'"):
         read_inputs(tmp_path)
-    # The manifest and the check read the files the same way.
-    with pytest.raises(ValueError, match=r"ends in '\.npy'"):
-        write_manifest(tmp_path, FINGERPRINT, {f"{OBJ}/c": True})
-    with pytest.raises(ValueError, match=r"ends in '\.npy'"):
-        verify_store(tmp_path)
+    # The manifest and the check read the files the same way.  The inputs file is
+    # read first, so it is made whole again before the second pair of checks: they
+    # then reach the outputs file alone.
+    for damaged in (r"'x\.npy' ends in '\.npy'", r"'c/x\.npy' ends in '\.npy'"):
+        with pytest.raises(ValueError, match=damaged):
+            write_manifest(tmp_path, FINGERPRINT, {f"{OBJ}/c": True})
+        with pytest.raises(ValueError, match=damaged):
+            verify_store(tmp_path)
+        write_inputs(tmp_path, {"x": first})
 
 
 def test_object_names_that_differ_only_in_case_are_refused(tmp_path, monkeypatch):
