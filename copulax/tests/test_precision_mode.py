@@ -7,13 +7,14 @@ the run when a test module has changed the flag while it was collected, and
 ``_isolated.py`` runs a snippet in a fresh interpreter at a chosen
 precision.
 
-Two tests start a pytest run in a child process, because what they check is
-the behaviour of a whole run: the exit code, the message and the fact that no
-test was started.  Each child run selects one test of this module that starts
-no child run itself, so a run that failed to stop can never start another
-generation of runs.  The child runs inherit whatever xdist variables the
-worker they are started from has, and both must pass from a serial run and
-from a run under ``-n 2``.
+Some tests start a pytest run in a child process, because what they check
+is the behaviour of a whole run: the exit code, the message, which tests
+were selected and whether any was started.  A child run selects only the
+two tests of this module that read the flag, and neither starts a child run
+itself, so a run that failed to stop can never start another generation of
+runs.  The child runs inherit whatever xdist variables the worker they are
+started from has, and they must pass from a serial run and from a run under
+``-n 2``.
 
 Nothing in this module carries ``slow`` or ``heavy``: each test costs
 seconds, and the module is part of the light tier.
@@ -33,13 +34,18 @@ from copulax.tests._isolated import REPO_ROOT, child_environment, run_isolated
 
 SNIPPET = "import jax.numpy as jnp\nresult = {'dtype': str(jnp.asarray(1.0).dtype)}"
 
-#: The one test a child run selects.  It reads the flag and starts no child
-#: run, so a child run that does not stop at collection ends in a plain pass
-#: instead of starting runs of its own.
+#: The test a child run selects by default.  It reads the flag and starts no
+#: child run, so a child run that does not stop at collection ends in a plain
+#: pass instead of starting runs of its own.
 _CHILD_TARGET = "copulax/tests/test_precision_mode.py::test_float64_mode_has_x64_on"
 
-#: Precision of every child run, and the value of ``jax_enable_x64`` it must
-#: have when its collection ends.
+#: The test a child run in float32 mode keeps.  It too starts no child run.
+_CHILD_TARGET_FLOAT32 = (
+    "copulax/tests/test_precision_mode.py::test_float32_mode_has_x64_off"
+)
+
+#: Precision of the child runs that are to stop at collection, and the value
+#: of ``jax_enable_x64`` it must have when their collection ends.
 _CHILD_PRECISION = "float64"
 _CHILD_X64 = _CHILD_PRECISION == "float64"
 
@@ -52,9 +58,11 @@ _STOP_MESSAGE = "a test module changed jax_enable_x64 during collection"
 
 
 def _run_child_pytest(
-    environment: dict[str, str], arguments: list[str]
+    environment: dict[str, str],
+    arguments: list[str],
+    targets: tuple[str, ...] = (_CHILD_TARGET,),
 ) -> subprocess.CompletedProcess[str]:
-    """Run a pytest session over ``_CHILD_TARGET`` in a child process.
+    """Run a pytest session over ``targets`` in a child process.
 
     The child starts from the repository root, whatever the directory of
     this run is, with ``JAX_ENABLE_X64`` removed from its environment, and
@@ -67,6 +75,9 @@ def _run_child_pytest(
         process's own.
     arguments : list of str
         Command-line arguments appended after ``-m "not slow" -q``.
+    targets : tuple of str, optional
+        Node ids the child run selects: ``_CHILD_TARGET``,
+        ``_CHILD_TARGET_FLOAT32`` or both.  Default is ``_CHILD_TARGET``.
 
     Returns
     -------
@@ -78,7 +89,7 @@ def _run_child_pytest(
             sys.executable,
             "-m",
             "pytest",
-            _CHILD_TARGET,
+            *targets,
             "-m",
             "not slow",
             "-q",
@@ -207,3 +218,64 @@ def test_unknown_precision_is_a_usage_error():
     assert result.returncode == pytest.ExitCode.USAGE_ERROR, result.stdout
     assert "COPULAX_TEST_PRECISION" in result.stdout, result.stdout
     assert "float16" in result.stdout, result.stdout
+
+
+@pytest.mark.parametrize(
+    ("value", "kept", "dropped"),
+    [
+        pytest.param("float32", _CHILD_TARGET_FLOAT32, _CHILD_TARGET, id="float32"),
+        pytest.param("", _CHILD_TARGET, _CHILD_TARGET_FLOAT32, id="empty"),
+    ],
+)
+def test_precision_value_selects_its_tests(value, kept, dropped):
+    """A run keeps the tests of its own precision and deselects the others.
+
+    ``float32`` keeps only the test marked ``float32``; an empty value means
+    the default, float64, and keeps only the unmarked test.  The kept test
+    asserts the flag and the default dtype of its mode, so it passes only if
+    the run's precision is the one its value names.
+    """
+    result = _run_child_pytest(
+        {"COPULAX_TEST_PRECISION": value},
+        ["-rA"],
+        targets=(_CHILD_TARGET, _CHILD_TARGET_FLOAT32),
+    )
+
+    assert result.returncode == pytest.ExitCode.OK, result.stdout
+    assert "1 passed, 1 deselected" in result.stdout, result.stdout
+    assert f"PASSED {kept}" in result.stdout, result.stdout
+    assert dropped not in result.stdout, result.stdout
+
+
+def test_run_isolated_ignores_what_the_snippet_prints():
+    """Output on stdout is never read as the result, and is shown on failure."""
+    noisy = "print({'dtype': 'printed'})\nresult = {'dtype': 'assigned'}"
+    assert run_isolated(noisy, x64=True) == {"dtype": "assigned"}
+
+    with pytest.raises(RuntimeError, match=r"stdout of the snippet:\n.*printed"):
+        run_isolated("print('printed')\n1 / 0", x64=True)
+
+
+def test_run_isolated_reports_a_missing_result():
+    """A snippet that never assigns ``result`` makes ``run_isolated`` raise.
+
+    A snippet that runs to its end without the name fails inside the child
+    interpreter; one that leaves early with exit code 0 ends the child
+    without a result file, which ``run_isolated`` reports itself.
+    """
+    with pytest.raises(RuntimeError, match="the snippet did not assign `result`"):
+        run_isolated("value = 1", x64=True)
+    with pytest.raises(RuntimeError, match="ended without assigning `result`"):
+        run_isolated("raise SystemExit(0)", x64=True)
+
+
+def test_run_isolated_rejects_a_result_that_is_not_a_dict():
+    """A ``result`` that is not a ``dict`` makes ``run_isolated`` raise."""
+    with pytest.raises(RuntimeError, match="must be a dict, not list"):
+        run_isolated("result = [1, 2]", x64=True)
+
+
+def test_run_isolated_times_out():
+    """A snippet still running at the timeout is killed and the timeout raised."""
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_isolated("import time\ntime.sleep(60)", x64=True, timeout=1.0)
