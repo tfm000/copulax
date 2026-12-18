@@ -448,8 +448,9 @@ KNOWN_DEFECTS: dict[str, str] = {
         "written to the file but not read back."
     ),
     "N-3": (
-        '`mvt_normal.fit`: A method the family does not list, such as `method="em"`, '
-        "is accepted and ignored, with no error."
+        "`mvt_normal.fit`, and the `fit` of exponential, lognormal, normal, uniform "
+        'and wald: A method the family does not list, such as `method="em"`, is '
+        "accepted and ignored, with no error."
     ),
     "N-4": (
         "`clayton_copula.fit_copula` (cause as D-4a-9): On negatively dependent data "
@@ -5561,7 +5562,6 @@ def _collinear_columns() -> jax.Array:
 
 
 @known_defect("B1-5")
-@pytest.mark.heavy
 def test_b1_5_normal_fit_collinear_data():
     """The multivariate normal fit on exactly collinear data.
 
@@ -7665,27 +7665,57 @@ def test_n_2_load_drops_critical_values(model, tmp_path):
 
 
 @known_defect("N-3")
-@pytest.mark.heavy
-def test_n_3_mvt_normal_unlisted_method():
-    """``mvt_normal.fit`` with a method the family does not list.
+@pytest.mark.parametrize(
+    "family", ["mvt_normal", "exponential", "lognormal", "normal", "uniform", "wald"]
+)
+def test_n_3_fit_unlisted_method(family):
+    """Six fits with a method the family does not list.
 
-    N-3: ``mvt_normal.fit`` takes ``*args`` and ``**kwargs`` and never checks
-    ``method``, so ``method="em"`` is accepted and ignored, and the fit returns its
-    default estimate. The family lists one method, ``"mle"``; correctly a name it
-    does not list raises ``ValueError``, as the fits of ``mvt_student_t``,
-    ``mvt_gh`` and ``mvt_skewed_t`` do through their check of the method. The data
-    are 200 draws of three independent standard normals of NumPy's generator with
-    seed 0. The control fits with ``method="mle"`` first, which must give a finite
-    Σ.
+    N-3: ``mvt_normal.fit`` and the ``fit`` of the univariate families
+    ``exponential``, ``lognormal``, ``normal``, ``uniform`` and ``wald`` take
+    ``*args`` and ``**kwargs`` and never check ``method``, so ``method="em"`` is
+    accepted and ignored, and the fit returns its default estimate. Each of the six
+    lists one method, ``"mle"``; correctly a name it does not list raises
+    ``ValueError``, as the fits of ``mvt_student_t``, ``mvt_gh`` and
+    ``mvt_skewed_t`` do through their check of the method, and as the univariate
+    families that check it do (``asym_gen_normal``, ``gen_normal``, ``gh``,
+    ``nig``, ``skewed_t`` and ``student_t``, whose message names the methods they
+    list). Measured on 13 December 2026 with ``method="no-such-method"`` on the
+    univariate sample below: the five return a fitted object, the six raise
+    ``ValueError``, and ``gamma``, ``gig`` and ``ig``, whose ``fit`` has no
+    ``method`` argument, raise ``TypeError``.
+
+    Data: for ``mvt_normal`` 200 draws of three independent standard normals of
+    NumPy's generator with seed 0; for the univariate families 200 draws of the
+    gamma law with shape 2 and scale 1 of NumPy's generator with seed 0, positive
+    values inside the support of every family. Each case first fits with
+    ``method="mle"``, the name the family lists, which must give finite parameters.
     """
-    x = jnp.asarray(np.random.default_rng(0).standard_normal((200, 3)))
-    _require_finite(
-        np.asarray(mvt_normal.fit(x, method="mle").params["sigma"], dtype=float),
-        "Σ of the fit with the method the family lists",
-    )
-    assert raised(lambda: mvt_normal.fit(x, method="em"), ValueError), (
-        "mvt_normal.fit(x, method='em') returned Σ "
-        f"{np.round(mvt_normal.fit(x, method='em').params['sigma'], 4).tolist()}"
+    if family == "mvt_normal":
+        dist = mvt_normal
+        x = jnp.asarray(np.random.default_rng(0).standard_normal((200, 3)))
+    else:
+        dist = {
+            "exponential": exponential,
+            "lognormal": lognormal,
+            "normal": normal,
+            "uniform": uniform,
+            "wald": wald,
+        }[family]
+        x = jnp.asarray(np.random.default_rng(0).gamma(2.0, 1.0, 200))
+    for name, value in dist.fit(x, method="mle").params.items():
+        _require_finite(
+            np.asarray(value, dtype=float),
+            f"{name} of the {family} fit with the method the family lists",
+        )
+    assert raised(lambda: dist.fit(x, method="em"), ValueError), (
+        f"{family}.fit(x, method='em') returned the parameters "
+        + str(
+            {
+                name: np.round(np.asarray(value, dtype=float), 4).tolist()
+                for name, value in dist.fit(x, method="em").params.items()
+            }
+        )
     )
 
 
