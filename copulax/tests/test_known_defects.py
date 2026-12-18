@@ -505,7 +505,8 @@ KNOWN_DEFECTS: dict[str, str] = {
     ),
     "N-15": (
         "`gen_normal.stats` skewness, Archimedean `example_params` θ and the empty "
-        "root moduli of AR and MA `stats` in 64-bit mode: Their dtype is float32."
+        "root moduli of AR, MA and ArmaGarch `stats` in 64-bit mode: Their dtype is "
+        "float32."
     ),
     "N-16": "`copulax.special.trigamma` at x=+∞: Returns NaN instead of 0.",
     "N-17": (
@@ -8534,7 +8535,9 @@ def test_n_14_gen_normal_logpdf_alpha_cusp():
 
 
 @known_defect("N-15")
-@pytest.mark.parametrize("output", ["gen_normal", "clayton_copula", "AR", "MA"])
+@pytest.mark.parametrize(
+    "output", ["gen_normal", "clayton_copula", "AR", "MA", "ArmaGarch"]
+)
 def test_n_15_float32_outputs_64_bit(output):
     """Outputs that stay float32 in 64-bit mode.
 
@@ -8542,12 +8545,19 @@ def test_n_15_float32_outputs_64_bit(output):
     the skewness of ``gen_normal.stats`` (the literal ``jnp.float32(0.0)``), the θ of
     an Archimedean copula's ``example_params`` (``jnp.float32``), and the empty root
     moduli in the ``stats`` of an AR(1) model (its MA moduli) and of an MA(1) model
-    (its AR moduli). ``EXPECTED_DTYPES`` in ``copulax/tests/_snapshots/cases.py``
-    lists them as the outputs of the snapshot store outside the working precision,
-    fourteen entries that a repair must delete, since the store refuses a recording
-    in which a listed case has no such output: the skewness at three parameter sets,
+    (its AR moduli), and in those of an ArmaGarch model whose mean has no MA part
+    (its MA moduli, from a copy of the same literal in ``arma_garch.py``; the case
+    has an AR(1) mean and a GARCH(1, 1) variance, built from its parameters), all
+    ``jnp.abs`` of ``jnp.zeros((0,), dtype=jnp.complex64)``. An ARMA model with
+    q = 0 takes the AR case's path, and an ArmaGarch model with p = 0 takes the MA
+    case's (``ar_polynomial_roots`` in ``_stationarity.py``). ``EXPECTED_DTYPES`` in
+    ``copulax/tests/_snapshots/cases.py`` lists those the snapshot store records as
+    its outputs outside the working precision, fourteen entries that a repair must
+    delete, since the store refuses a recording in which a listed case has no such
+    output: the skewness at three parameter sets,
     the θ of AMH (d = 2) and of Clayton, Frank, Gumbel and Joe (d = 2 and 3), and
-    the ``stats`` of AR and MA. The case ``clayton_copula`` stands for every
+    the ``stats`` of AR and MA (the store's ArmaGarch cases have an ARMA(1, 1) mean,
+    so none of their moduli is empty). The case ``clayton_copula`` stands for every
     Archimedean family: the θ comes from the ``example_params`` they share, and in
     this session it is float32 for all five, while the independence copula has no θ.
     Correctly an output has the session's default float dtype,
@@ -8573,7 +8583,7 @@ def test_n_15_float32_outputs_64_bit(output):
             residual_params={},
         )
         value = model.stats()["ma_root_moduli"]
-    else:
+    elif output == "MA":
         model = MA(
             q=1,
             residual_dist=normal,
@@ -8584,6 +8594,19 @@ def test_n_15_float32_outputs_64_bit(output):
             residual_params={},
         )
         value = model.stats()["ar_root_moduli"]
+    else:
+        joint = ArmaGarch(
+            (1, 0),
+            GARCH,
+            (1, 1),
+            residual_dist=normal,
+            phi=[0.5],
+            theta=[],
+            mu=0.0,
+            var_params={"omega": 0.1, "alpha": [0.1], "beta": [0.8]},
+            residual_params={},
+        )
+        value = joint.stats()["ma_root_moduli"]
     observed = jnp.asarray(value).dtype
     assert observed == expected, (
         f"{output}: dtype {observed} in a session whose default float is {expected}"
