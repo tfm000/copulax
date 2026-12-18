@@ -9,10 +9,11 @@ run:
 - the manifest under ``DATA`` is the one pinned here, so that a recording that changes
   what is stored changes the pin in the same commit (``test_recorded_store_is_sound``
   holds every stored file to that manifest);
-- the namespaces listed here are ``copulax`` and each of its public modules; every
-  name they export is a function, a family or a copula, a class, or one of the
-  collections listed here; every public callable of it has a case or an ``EXEMPT``
-  line, and every case and every line of the tables names such a callable;
+- the namespaces listed here are ``copulax`` and each of its public modules, a
+  folder of Python files without ``__init__.py`` among them; every name they export
+  is a function, a family or a copula, a class, or one of the collections listed
+  here; every public callable of it has a case or an ``EXEMPT`` line, and every case
+  and every line of the tables names such a callable;
 - ``check`` reports a stored value moved on a copy of the store, and nothing else,
   and the command refuses a selection of no case;
 - the cheapest object of ``copulax.stats`` is run again and compared with ``DATA`` in
@@ -98,6 +99,10 @@ CHEAP_OBJECT = "stats.skew"
 #: The case of it whose stored value the tampering moves.
 TAMPERED_CASE = "gamma/bias=False"
 
+#: The mode ``check`` is asked for here.  The tamper test decides with the same mode
+#: how far to move the stored value, so both read it from here.
+CHECK_MODE = "auto"
+
 
 def _exported_names(module: ModuleType) -> list[str]:
     """Return the names a namespace exports.
@@ -143,20 +148,35 @@ def _public_callables(value: object) -> list[str]:
     )
 
 
-def _public_modules() -> set[str]:
+def _public_modules(paths: Iterable[str] | None = None) -> set[str]:
     """Return the names of the public modules and subpackages of ``copulax``.
+
+    :func:`pkgutil.iter_modules` lists a folder only when it holds an
+    ``__init__.py``, but a folder of Python files without one still imports, as a
+    namespace package, and the packaging ships it (``namespaces = true`` in
+    ``pyproject.toml``), so such folders are listed too.
+
+    Parameters
+    ----------
+    paths : iterable of str, optional
+        The folders of the package.  Default: ``copulax.__path__``.
 
     Returns
     -------
     set of str
-        The modules and subpackages directly under ``copulax`` whose names do not
-        start with ``_``, except ``tests``.
+        The modules, subpackages and folders holding Python files directly under
+        ``copulax`` whose names are identifiers that do not start with ``_``,
+        except ``tests``.
     """
-    return {
-        module.name
-        for module in pkgutil.iter_modules(copulax.__path__)
-        if not module.name.startswith("_") and module.name != "tests"
+    paths = list(copulax.__path__ if paths is None else paths)
+    names = {module.name for module in pkgutil.iter_modules(paths)}
+    names |= {
+        entry.name
+        for folder in paths
+        for entry in Path(folder).iterdir()
+        if entry.is_dir() and entry.name.isidentifier() and any(entry.rglob("*.py"))
     }
+    return {name for name in names if not name.startswith("_") and name != "tests"}
 
 
 def _exports(
@@ -232,11 +252,12 @@ def _file_stats(root: Path) -> dict[str, tuple[int, int]]:
 def _check(
     capsys: pytest.CaptureFixture[str], precision: str, root: Path, only: str
 ) -> tuple[list[Difference], str]:
-    """Run ``check`` on the eval tier in auto mode; return what it found and printed.
+    """Run ``check`` on the eval tier; return what it found and what it printed.
 
-    A failure message after ``check`` holds what it printed, its mode line and its
-    last line among them: where a run does not show what a test printed, as with
-    ``-s`` under xdist, the message is the only place they appear.
+    The mode is :data:`CHECK_MODE`.  A failure message after ``check`` holds what it
+    printed, its mode line and its last line among them: where a run does not show
+    what a test printed, as with ``-s`` under xdist, the message is the only place
+    they appear.
 
     Parameters
     ----------
@@ -257,7 +278,7 @@ def _check(
         ``"check printed:"`` and the lines it printed, for a failure message.
     """
     differences = check(
-        precision=precision, tier="eval", root=root, mode="auto", only=only, jobs=1
+        precision=precision, tier="eval", root=root, mode=CHECK_MODE, only=only, jobs=1
     )
     return differences, f"check printed:\n{capsys.readouterr().out}"
 
@@ -387,7 +408,7 @@ def test_check_reports_exactly_one_difference_after_tampering(tmp_path, capsys):
     )
 
     recorded = Fingerprint(**read_manifest(root)["fingerprint"])
-    mode, _ = comparison_mode(recorded, current_fingerprint(), "auto")
+    mode, _ = comparison_mode(recorded, current_fingerprint(), CHECK_MODE)
     outputs = read_outputs(root, precision, CHEAP_OBJECT)
     key = f"{TAMPERED_CASE}/value"
     stored = outputs[key]
@@ -417,10 +438,34 @@ def test_check_reports_exactly_one_difference_after_tampering(tmp_path, capsys):
 def test_check_refuses_an_empty_selection(capsys):
     """The command exits with 2 on a selection of no case and compares nothing."""
     arguments = ["--precision", "float64", "--tier", "eval", "--only", "no-such-case"]
-    assert main(["check", *arguments]) == 2
+    code = main(["check", *arguments])
+    # Read before any assertion, so that a failure shows what was printed even
+    # where the run itself does not, as with -s under xdist.
     captured = capsys.readouterr()
-    assert "nothing selected" in captured.err
-    assert captured.out == ""
+    printed = f"standard output:\n{captured.out}\nstandard error:\n{captured.err}"
+    assert code == 2, f"exit code {code}, not 2; {printed}"
+    assert "nothing selected" in captured.err, printed
+    assert captured.out == "", printed
+
+
+def test_public_modules_include_folders_without_an_init_file(tmp_path):
+    """A folder of Python files without ``__init__.py`` counts as a public module.
+
+    It imports as a namespace package and is packaged, so the coverage test must
+    not miss it; private names, ``tests`` and folders without Python files do not
+    count.
+    """
+    for name in ("package", "_private", "tests"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "__init__.py").write_text("")
+    (tmp_path / "namespace" / "inner").mkdir(parents=True)
+    (tmp_path / "namespace" / "inner" / "module.py").write_text("")
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "table.csv").write_text("")
+    (tmp_path / "module.py").write_text("")
+    (tmp_path / "_hidden.py").write_text("")
+    assert _public_modules([str(tmp_path)]) == {"module", "namespace", "package"}
+    assert _public_modules() == {name for name in NAMESPACES if name}
 
 
 def test_check_of_one_object_finds_no_difference(capsys):
