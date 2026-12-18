@@ -45,9 +45,9 @@ carries is requested by name somewhere in
 ``copulax/tests/test_timeseries_*.py`` — either as a literal passed to
 ``_timeseries_helpers.series`` or as one of the four
 ``matrix_*_n2000`` names ``test_timeseries_arma_garch.py`` computes from
-``_HANDROLLED_LABELS``. A series no test consumes is not generated, not
-merged and not committed: it would cost review surface and committed
-megabytes without backing a single assertion.
+``_timeseries_helpers.HANDROLLED_LABELS``. A series no test consumes is
+not generated, not merged and not committed: it would cost review
+surface and committed megabytes without backing a single assertion.
 
 The seed variants that used to live here were retired when call sites
 differing only in seed were collapsed onto a single draw — the consuming
@@ -148,15 +148,18 @@ _VALUES_PER_LINE = 6
 
 
 def _enable_x64() -> None:
-    """Put jax in double precision, exactly as the test suite does.
+    """Put jax in double precision, as the test suite's float64 session does.
 
-    ``copulax/tests/conftest.py`` sets ``jax_enable_x64 = True`` at
-    module level, so every runtime recursion this file ports ran in
-    float64 inside the suite: the PRNG draws, the scan arithmetic and
-    the resulting series were all doubles. Generating without x64 draws
-    a float32 sample from the same key — a DIFFERENT realization of the
-    same DGP, not a rounding difference — and the frozen values would
-    then fail to reproduce the runtime path they replace.
+    ``copulax/tests/conftest.py`` sets ``jax_enable_x64`` at module level
+    to the session's precision, which is float64 unless
+    ``COPULAX_TEST_PRECISION=float32`` selects the float32 session. The
+    frozen series were made for the float64 session, in which every
+    runtime recursion this file ports ran in double precision: the PRNG
+    draws, the scan arithmetic and the resulting series. Generating
+    without x64 draws a float32 sample from the same key — a DIFFERENT
+    realization of the same DGP, not a rounding difference — and the
+    frozen values would then fail to reproduce the runtime path they
+    replace.
 
     Must be called before the first jax array is created — including
     any module-scope array a copulax import creates, whose dtype is
