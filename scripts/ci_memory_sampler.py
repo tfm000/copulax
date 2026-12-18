@@ -24,7 +24,9 @@ INTERVAL_SECONDS = 15
 def mem() -> str:
     """Return one line describing memory and free disk on this runner.
 
-    Returns:
+    Returns
+    -------
+    str
         A short description whose fields depend on the operating system. Any
         failure is returned as text instead of raised, because the sampler
         must never be the reason a test leg dies.
