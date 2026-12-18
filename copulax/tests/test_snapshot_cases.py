@@ -747,8 +747,8 @@ def test_regression_values_are_the_keys_of_the_critical_value_tables():
             passed.setdefault(key, set()).add(str(kwargs["regression"]))
     assert passed
 
-    def test_name(obj: str, method: str) -> str:
-        """Return ``"adf"`` or ``"kpss"``, the test whose table the method uses."""
+    def table_key(obj: str, method: str) -> str:
+        """Return ``"adf"`` or ``"kpss"``, the key of the table the method uses."""
         name = obj.rpartition(".")[2] if method == "__call__" else method
         assert name in ("adf", "kpss", "adf_residuals", "kpss_residuals"), (obj, method)
         return name.partition("_")[0]
@@ -770,7 +770,7 @@ for obj, method in {sorted(passed)!r}:
     assert len(result["defaults"]) == len(passed)
     for obj, method, default in result["defaults"]:
         values = passed[(obj, method)] | {default}
-        assert sorted(values) == result[test_name(obj, method)], (obj, method)
+        assert sorted(values) == result[table_key(obj, method)], (obj, method)
 
 
 def test_fit_inputs_are_drawn_once_from_their_samplers():
