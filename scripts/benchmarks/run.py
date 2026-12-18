@@ -34,11 +34,13 @@ start of the run; the process of the case checks the bytes it reads against it.
 The bytecode
 ------------
 Before it lists the cases, a run makes current the bytecode of everything a case can
-import, so that no measuring process compiles Python source, whatever state the
-environment was left in: one child process runs the standard library's
-``compileall`` (``python -m compileall -q -j 1 --invalidation-mode timestamp``, which
-compiles in that one process and starts no workers, so that the watch reads the
-memory of all of the step and its stop ends all of it) over the standard library, the
+import, so that no measuring process compiles a module it imports, whatever state the
+environment was left in.  (The script itself is compiled from source at every start of
+a child, as any script run as ``__main__`` is, the same amount in every run.)  The step
+is one child process that runs the standard library's ``compileall``
+(``python -m compileall -q -j 1 --invalidation-mode timestamp``, which compiles in that
+one process and starts no workers, so that the watch reads the memory of all of the
+step and its stop ends all of it) over the standard library, the
 environment's packages (``purelib`` and ``platlib`` of ``sysconfig``), the folder of
 the ``copulax`` package the cases import (found with ``importlib.util.find_spec``,
 which does not import it) and the folder of this script.  For every source whose
@@ -46,7 +48,8 @@ bytecode is missing or out of date it writes the bytecode file into the
 ``__pycache__`` folder beside the source, or under the folder that
 ``PYTHONPYCACHEPREFIX`` names where that is set, as an import would, and it leaves
 those files there.  A source that does not compile, or a folder that cannot be
-written, is left as it is, and the exit code of ``compileall`` is not read.  The run
+written, is left as it is (an import from a folder that cannot be written compiles
+its sources every time), and the exit code of ``compileall`` is not read.  The run
 prints the seconds of the step, and stops before its first case if the step passes
 :data:`BYTECODE_TIME_LIMIT_S` seconds or its process is stopped by the watch or ended
 by a signal.  ``--list`` and ``--add-inputs`` do not run the step.
@@ -749,7 +752,10 @@ def _result(
     A child that ended by itself with a peak above its limit has passed the limit
     between two readings of the watch: it fails on memory as a stopped child does,
     whatever the moment of the readings.  A child ended by a signal this process
-    did not send fails with that signal named.
+    did not send fails with that signal named, and its error text ends with the last
+    line of the child's output where there is one, after any error the child
+    reported before the signal; so does the error text of a child that ended
+    without reporting its end.
 
     Args:
         case: The case.
@@ -758,8 +764,9 @@ def _result(
         stop: Why the child was stopped, or None.
         rss_at_stop: The resident memory in MB of the reading at which the child
             was stopped, or None.
-        log_path: The child's output, whose last line describes a child that
-            ended without reporting its end.
+        log_path: The child's output, whose last line is added to the error text of
+            a child that ended without reporting its end and of one ended by a
+            signal this process did not send.
 
     Returns:
         The record of the case, with the fields the module docstring lists:
