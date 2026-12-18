@@ -12,10 +12,22 @@ and 218 distinct fits over the whole suite against 135 serially.
 
 :func:`fit_scope` changes the grouping rule for that one module: all tests
 whose bracket id is a matrix label form a single unit, ``matrix::<label>``,
-whatever class they sit in, so the label's fit is paid once, on one worker.
+whatever class they sit in, so those tests fit their label on one worker.
 Every other test keeps xdist's own rule.  :class:`FitScopeScheduling` plugs
 the rule into xdist, and the ``pytest_xdist_make_scheduler`` hook in
 ``conftest.py`` installs it when ``--dist loadscope`` is requested.
+
+The rule does not make every fit happen once.  A test of that module
+whose bracket id is not exactly a label, or that has none, keeps its class
+unit: the 30 tests with composite ids such as
+``[arma11_garch11_normal-0.05]``, and the 21 methods in 7 classes that take
+the ``arma11_garch11_normal`` fit through the unparametrised ``base_fit``
+fixture, so that label can still be fitted on up to three more workers.
+Fits made outside the matrix module are repeated on whichever workers take
+their classes, so the sum over the workers' ``[fit-registry]`` lines of a
+``-n 4 --dist loadscope`` run of the not-slow suite is not a fixed number:
+it was 209 in one run before this scheduler and 164 and 170 in two runs
+with it (December 2026), against 135 distinct fits in a serial run.
 
 Only the grouping changes: ``--dist loadscope`` stays on the command line,
 and every other ``--dist`` mode, as well as a run without xdist, is left
