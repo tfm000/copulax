@@ -279,3 +279,55 @@ def test_run_isolated_times_out():
     """A snippet still running at the timeout is killed and the timeout raised."""
     with pytest.raises(subprocess.TimeoutExpired):
         run_isolated("import time\ntime.sleep(60)", x64=True, timeout=1.0)
+
+
+def test_a_test_that_restores_the_flag_passes():
+    """Switching the flag inside a test is allowed if the test restores it.
+
+    The per-test check in ``conftest.py`` reads the flag after the test, so
+    only a flag that is still switched then is an error.
+    """
+    jax.config.update("jax_enable_x64", False)
+    try:
+        assert jnp.asarray(1.0).dtype == jnp.float32
+    finally:
+        jax.config.update("jax_enable_x64", True)
+
+
+def test_a_test_that_leaves_the_flag_switched_is_an_error(tmp_path):
+    """A flag left switched after a test is an error of that test.
+
+    A plugin switches the flag after the selected test has run and does not
+    restore it.  The child run must report the test as passed and then as an
+    error at teardown, naming it and both values of the flag.
+    """
+    plugin = "keep_flag_switched_plugin"
+    (tmp_path / f"{plugin}.py").write_text(
+        textwrap.dedent(
+            f"""\
+            import jax
+            import pytest
+
+
+            @pytest.hookimpl(trylast=True)
+            def pytest_runtest_call(item):
+                jax.config.update("jax_enable_x64", {not _CHILD_X64!r})
+            """
+        ),
+        encoding="utf-8",
+    )
+    python_path = os.pathsep.join(
+        part for part in (str(tmp_path), os.environ.get("PYTHONPATH")) if part
+    )
+
+    result = _run_child_pytest(
+        {"COPULAX_TEST_PRECISION": _CHILD_PRECISION, "PYTHONPATH": python_path},
+        ["-p", plugin],
+    )
+
+    assert result.returncode == pytest.ExitCode.TESTS_FAILED, result.stdout
+    assert "1 passed, 1 error" in result.stdout, result.stdout
+    assert (
+        f"{_CHILD_TARGET} left jax_enable_x64={not _CHILD_X64}, but this run's "
+        f"precision ({_CHILD_PRECISION}) needs jax_enable_x64={_CHILD_X64}"
+    ) in result.stdout, result.stdout

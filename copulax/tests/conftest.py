@@ -8,12 +8,13 @@ independently verified against scipy or a mathematical identity.
 import importlib
 import os
 import sys
+from collections.abc import Iterator
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
 import jax
 
-from copulax.tests._precision import X64
+from copulax.tests._precision import TEST_PRECISION, X64
 
 # Set the run's precision BEFORE the test modules are imported or anything is
 # traced: float64 unless COPULAX_TEST_PRECISION says float32 (see
@@ -44,6 +45,46 @@ def _apply_precision():
     """Ensure the run's precision is in force (belt-and-suspenders)."""
     jax.config.update("jax_enable_x64", X64)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _precision_unchanged(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Fail a test after which ``jax_enable_x64`` no longer holds the run's precision.
+
+    :func:`pytest_collection_finish` checks the flag once, when collection
+    ends; this fixture checks it again after every test.  It is autouse and
+    function-scoped, so pytest sets it up before the test's own
+    function-scoped fixtures and tears it down after them: a test or fixture
+    that switches the flag and restores it before it ends passes, and one
+    that leaves it switched, or a fixture of wider scope that switched it,
+    is caught after the test it affected.
+
+    The test is then reported as an error at teardown, with a message that
+    names it and both values, and the flag is set back to the run's
+    precision first, so the tests after it run in the precision the run
+    claims and are not reported as errors of their own.
+
+    Parameters
+    ----------
+    request : pytest.FixtureRequest
+        The request of the test being checked; read for its node id.
+
+    Yields
+    ------
+    None
+        Control returns to the test; the check runs when it is over.
+    """
+    yield
+    x64_after = bool(jax.config.jax_enable_x64)
+    if x64_after != X64:
+        jax.config.update("jax_enable_x64", X64)
+        pytest.fail(
+            f"{request.node.nodeid} left jax_enable_x64={x64_after}, but this "
+            f"run's precision ({TEST_PRECISION}) needs jax_enable_x64={X64}: the "
+            "test or one of its fixtures changed the flag and did not restore "
+            "it.  The flag has been set back for the tests that follow.",
+            pytrace=False,
+        )
 
 
 def pytest_collection_modifyitems(
