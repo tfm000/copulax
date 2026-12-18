@@ -8571,7 +8571,8 @@ def test_n_18_inverse_gamma_outside_domain(function, a, p):
     (1.2e-38 in float32), the smallest normal number, below which the iteration does
     not let its value fall: 0, as far as the iteration represents it. Two answers
     are defensible there. SciPy returns NaN for p in (0, 1), and 0 and +∞ at p = 0
-    and 1: P(0, x) is 1 for every x > 0, so no x solves P(0, x) = p. Against that, 0
+    and 1 (the reverse for the complementary inverse): P(0, x) is 1 for every x > 0,
+    so no x solves P(0, x) = p. Against that, 0
     is the limit of the quantile as a → 0 and the generalised inverse
     inf{x : P(0, x) ≥ p}, and R returns it: ``qgamma(0.5, shape = 0)`` is 0, where
     ``qgamma(0.5, shape = -1)`` is NaN and ``qgamma(0.5, shape = 1e-3)`` is 5.2e-302
@@ -13228,10 +13229,10 @@ def test_n_82_regression_diagnostics_scale(function, size, precision):
     float64 (exactly for ``arch_lm``, 3.1e-15 for ``adf``) and to 1e-4 in float32
     (6.6e-7 for ``kpss``, 1.46e-5 for ``adf``, 1.43e-6 for ``arch_lm``). Tolerance:
     1e-8 relative in float64 and 1e-4 in float32, as for N-20. What it has to cover
-    is the error of the least accurate repair that passes, measured at the cases'
-    own scale with the library changed in memory: the solve of the raw-column Gram
-    matrix kept and its condition test lifted, and at c = 1e-10 the floor under the
-    total sum of squares lifted as well. That error is at most 4.9e-14 in float64
+    is measured for one repair, at the cases' own scale with the library changed in
+    memory: the solve of the raw-column Gram matrix kept and its condition test
+    lifted, and at c = 1e-10 the floor under the total sum of squares lifted as
+    well. That repair's error is at most 4.9e-14 in float64
     (``adf``; 1.5e-14 at c = 1e-10, and 0 for the other two ``arch_lm`` cases),
     which the tolerance exceeds 200,000 times, and at most 3.72e-5 in float32
     (``adf`` at size 1e-3; 1.03e-5 for ``arch_lm``, 1.06e-7 for ``kpss``), which it
