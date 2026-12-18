@@ -43,6 +43,7 @@ import json
 import math
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -52,6 +53,7 @@ import numpy as np
 import pytest
 
 import copulax.tests._snapshots as snapshots_package
+import copulax.tests._snapshots.__main__ as command
 from copulax.tests._isolated import REPO_ROOT, run_isolated
 from copulax.tests._snapshots import DATA, cases
 from copulax.tests._snapshots.__main__ import (
@@ -59,6 +61,7 @@ from copulax.tests._snapshots.__main__ import (
     SnapshotError,
     check,
     comparison_mode,
+    format_difference,
     input_replacement_refusal,
     last_line,
     main,
@@ -1124,7 +1127,8 @@ def test_modules_that_must_not_compute_import_no_numerics():
 
 
 def test_data_folder_and_its_line_endings():
-    """``DATA`` is the package's ``data`` folder, whose files no checkout rewrites.
+    """``DATA`` is the package's ``data`` folder, whose archives and manifest no
+    checkout rewrites.
 
     The lines of ``data/.gitattributes`` are compared, not its bytes: the file
     matches neither of its own two rules, so a checkout may give it other line
@@ -1337,6 +1341,60 @@ def test_last_line_forms():
             last_line(mode=mode, n_cases=3, n_outputs=7, n_skipped=2, n_differences=4)
             == "checked 3 cases: 4 outputs differ"
         )
+
+
+def test_format_difference_forms():
+    """Each kind of difference has one line, without a count or deviation it lacks."""
+    inf = math.inf
+    key = "float64/stats.skew/gamma/bias=False/value"
+    assert format_difference(Difference(key, "value", 2, 1.5e-16, 3e-17)) == (
+        f"{key}: value, 2 differing, largest absolute deviation 1.5e-16, largest "
+        "relative deviation 3e-17"
+    )
+    assert format_difference(Difference(key, "value", 1, inf, inf)) == (
+        f"{key}: value, 1 differing, largest absolute deviation inf, largest "
+        "relative deviation inf"
+    )
+    # Found by verify_store, from the hashes alone: no count and no deviation.
+    assert format_difference(Difference(key, "value", -1, inf, inf)) == (
+        f"{key}: value, its hash differs from the manifest's"
+    )
+    for kind in ("missing", "unexpected", "dtype", "shape"):
+        assert format_difference(Difference(key, kind, 0, inf, inf)) == f"{key}: {kind}"
+
+
+def test_a_child_out_of_time_is_reported_with_what_it_printed(monkeypatch):
+    """The failure of a child that ran out of time holds the limit and its output.
+
+    ``subprocess.TimeoutExpired`` carries the output read until then as bytes,
+    whatever the text mode of the run, or ``None`` when there was none.
+    """
+
+    def out_of_time(stdout, stderr):
+        def run(code, *, x64, timeout):
+            raise subprocess.TimeoutExpired(
+                ["python"], timeout, output=stdout, stderr=stderr
+            )
+
+        return run
+
+    limit = (
+        f"the child of stats.skew ran out of time after {command.CHILD_TIMEOUT:.0f} s"
+    )
+    monkeypatch.setattr(command, "run_isolated", out_of_time(None, b"a warning\n"))
+    outcome = command._run_child("stats.skew", {"task": "run"}, True)
+    assert outcome.summary is None
+    assert outcome.failure == f"{limit}, having printed:\nstderr:\na warning"
+    monkeypatch.setattr(
+        command, "run_isolated", out_of_time(b"partial \xff", b"late warning")
+    )
+    outcome = command._run_child("stats.skew", {"task": "run"}, True)
+    assert outcome.failure == (
+        f"{limit}, having printed:\nstdout:\npartial \ufffd\nstderr:\nlate warning"
+    )
+    monkeypatch.setattr(command, "run_isolated", out_of_time(None, b" \n"))
+    outcome = command._run_child("stats.skew", {"task": "run"}, True)
+    assert outcome.failure == f"{limit}; it printed nothing"
 
 
 def test_select_cases():
@@ -1743,6 +1801,154 @@ def test_recording_prunes_a_case_that_is_gone(recorded, tmp_path, monkeypatch, c
     entries = read_manifest(root)["entries"]
     assert "float64/stats.skew/gamma/bias=False/value" not in entries
     assert "float64/stats.skew/gamma/bias=True/value" in entries
+
+
+def test_record_refuses_a_stored_input_built_again(recorded, tmp_path, monkeypatch):
+    """A built input with the name of a stored one refuses the recording.
+
+    No case of the case list makes a child build an input that is stored, so the
+    parent is made to ask for the inputs of ``stats.skew`` and a stand-in child
+    builds its stored inputs again.  The recording is refused before any case runs,
+    and no file changes.
+    """
+    root = _copy(recorded, tmp_path)
+    before = _files(root)
+    stored = read_inputs(root)
+    names = sorted(name for name in stored if name.startswith("stats.skew/"))
+    tasks = []
+
+    def build_stored_inputs(obj, request, x64):
+        """Build the stored inputs of ``stats.skew`` again, as a child would."""
+        tasks.append(request["task"])
+        built = {name: stored[name] for name in names}
+        write_inputs(Path(request["output_root"]), built)
+        summary = {"built": names, "peak_bytes": -1, "warnings": []}
+        return command._ChildOutcome(obj, 0.0, summary, None)
+
+    monkeypatch.setattr(command, "_missing_groups", lambda *_: ["stand-in"])
+    monkeypatch.setattr(command, "_run_child", build_stored_inputs)
+    with pytest.raises(SnapshotError) as refused:
+        record(precision="float64", tier="eval", root=root, only=SKEW, jobs=1)
+    assert len(names) == 2
+    assert str(refused.value) == (
+        "the recording was refused: 2 inputs that are stored were built again: "
+        + ", ".join(names)
+        + "; a stored input is replaced only by --regenerate-inputs; nothing under "
+        f"{root.resolve()} changed"
+    )
+    assert tasks == ["inputs"]
+    assert _files(root) == before
+
+
+def test_diff_lists_what_changed_between_two_manifests(recorded, tmp_path, capsys):
+    """``diff`` reads roots or manifest files and exits with 1 when something changed.
+
+    A moved value, a changed flag and a changed NumPy version each give their line;
+    two equal manifests give none and exit with 0; a manifest that cannot be read
+    exits with 2 and is named on standard error.
+    """
+    old = _copy(recorded, tmp_path)
+    new = tmp_path / "new"
+    shutil.copytree(old, new)
+    capsys.readouterr()
+    assert main(["diff", str(old), str(new)]) == 0
+    assert capsys.readouterr().out == ""
+
+    outputs = read_outputs(new, "float64", "stats.skew")
+    moved = "gamma/bias=False/value"
+    outputs[moved] = np.nextafter(outputs[moved], np.inf)
+    write_outputs(new, "float64", "stats.skew", outputs)
+    flags = _flags()
+    flags["stats.skew/normal/bias=True"] = not flags["stats.skew/normal/bias=True"]
+    recorded_fingerprint = Fingerprint(**read_manifest(old)["fingerprint"])
+    write_manifest(new, dataclasses.replace(recorded_fingerprint, numpy="0.0.0"), flags)
+    elsewhere = tmp_path / "recorded elsewhere.json"
+    shutil.copyfile(new / "manifest.json", elsewhere)
+    for target in (new, elsewhere):
+        assert main(["diff", str(old / "manifest.json"), str(target)]) == 1
+        assert capsys.readouterr().out.splitlines() == [
+            f"fingerprint numpy: {recorded_fingerprint.numpy} -> 0.0.0",
+            f"changed float64/stats.skew/{moved}",
+            "portable float64/stats.skew/normal/bias=True/value",
+        ]
+
+    missing = tmp_path / "missing.json"
+    assert main(["diff", str(old), str(missing)]) == 2
+    captured = capsys.readouterr()
+    assert captured.err.startswith(f"cannot read the manifest {missing}: ")
+    assert captured.out == ""
+
+
+def test_auto_exact_check_names_a_python_or_numpy_change(recorded, tmp_path, capsys):
+    """A difference found in exact mode chosen by auto names the versions that differ.
+
+    The Python and NumPy versions do not decide the mode, so a store recorded on
+    this machine under other versions of them is checked in exact mode; a stored
+    value moved by one ulp then makes ``check`` name both versions.
+    """
+    root = _copy(recorded, tmp_path)
+    outputs = read_outputs(root, "float64", "stats.skew")
+    moved = "gamma/bias=False/value"
+    outputs[moved] = np.nextafter(outputs[moved], np.inf)
+    write_outputs(root, "float64", "stats.skew", outputs)
+    current = current_fingerprint()
+    other_versions = dataclasses.replace(current, python="3.0.0", numpy="1.0.0")
+    write_manifest(root, other_versions, _flags())
+    capsys.readouterr()
+    base = ["--precision", "float64", "--tier", "eval", "--root", str(root)]
+    assert main(["check", *base, "--only", SKEW]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[-5].startswith(f"float64/stats.skew/{moved}: value, 1 differing, ")
+    assert lines[-4:] == [
+        f"the environment differs from the recording: python 3.0.0 -> {current.python}",
+        f"the environment differs from the recording: numpy 1.0.0 -> {current.numpy}",
+        "mode: exact (auto: same environment as the recording)",
+        "checked 4 cases: 1 outputs differ",
+    ]
+
+
+def test_child_refuses_a_wrong_flag_and_a_module_loaded_too_early():
+    """A child stops before its first case when its precision was not set as asked.
+
+    Started with ``jax_enable_x64`` off, it refuses a float64 request; after a
+    precision-sensitive module is imported, it refuses a float32 request too.  No
+    module of that list is loaded by importing the driver.
+    """
+    code = """
+import importlib
+import sys
+
+from copulax.tests._snapshots.driver import PRECISION_SENSITIVE_MODULES, child_main
+
+request = {
+    "task": "run",
+    "obj": "stats.skew",
+    "tier": "eval",
+    "case_ids": ["normal/bias=True"],
+    "inputs_root": None,
+    "output_root": "unused",
+}
+result = {}
+result["loaded"] = [name for name in PRECISION_SENSITIVE_MODULES if name in sys.modules]
+try:
+    child_main({**request, "precision": "float64"})
+except RuntimeError as error:
+    result["flag"] = str(error)
+result["imported"] = PRECISION_SENSITIVE_MODULES[0]
+importlib.import_module(result["imported"])
+try:
+    child_main({**request, "precision": "float32"})
+except RuntimeError as error:
+    result["fresh"] = str(error)
+"""
+    result = run_isolated(code, x64=False, timeout=600.0)
+    assert result["loaded"] == []
+    assert result["flag"] == (
+        "before the first case: jax_enable_x64 is False, but the precision is float64"
+    )
+    prefix = "these modules were loaded before the child set its precision: "
+    assert result["fresh"].startswith(prefix)
+    assert result["imported"] in result["fresh"][len(prefix) :].split(", ")
 
 
 def test_snapshot_error_is_a_runtime_error():

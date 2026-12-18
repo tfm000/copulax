@@ -25,7 +25,8 @@ runs :func:`copulax.tests._snapshots.driver.child_main`.  The inputs are built b
 children in float64.  Nothing here depends on this process's own ``jax_enable_x64``,
 so :func:`check` can be called from inside a test run.
 
-A recording completes or changes nothing.  Every child writes into a temporary root;
+A recording completes or, unless it is interrupted while it merges, changes nothing.
+Every child writes into a temporary root;
 only when every child has ended and nothing is refused does :func:`record` merge the
 outputs into the root, remove what the case list no longer has, and write the inputs
 and the manifest.  A recording is refused when a case raises or keeps an exception
@@ -33,8 +34,13 @@ other than :data:`~copulax.tests._snapshots.cases.EXPECTED_ERRORS` says, when a 
 floating outputs leave the working precision other than
 :data:`~copulax.tests._snapshots.cases.EXPECTED_DTYPES` says, when a child builds an
 input that is stored already, or when it would mix two environments in one store.
-The root and the timings file are resolved first: the children start in the
-repository root, whatever the working folder of this process.
+The merge itself replaces the root's files one at a time, each in one step: a
+recording interrupted while it merges leaves files that no longer match the manifest,
+and every later ``record`` or ``check`` refuses that root as not sound.  Restore the
+root from version control (``git checkout -- copulax/tests/_snapshots/data`` for the
+default root) and record again.  The root and the timings file are resolved first:
+the children start in the repository root, whatever the working folder of this
+process, and the messages name the resolved paths.
 
 Exit codes: 0 no difference, 1 differences, 2 nothing selected, a check that compares
 no case (every selected case is non-portable and the mode is close), a store that is
@@ -53,6 +59,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from copulax.tests._isolated import run_isolated
 from copulax.tests._snapshots import DATA, cases as snapshot_cases
@@ -356,7 +363,7 @@ def summary_refusals(
     precision: str,
     obj: str,
     case_ids: Collection[str],
-    summary: Mapping[str, object],
+    summary: Mapping[str, Any],
     expected_errors: Mapping[tuple[str, str, str], str],
     expected_dtypes: Mapping[tuple[str, str, str], str],
 ) -> list[str]:
@@ -387,8 +394,8 @@ def summary_refusals(
         listed case without such outputs, a case whose outputs have another dtype
         than the listed one.  Empty when everything matches.
     """
-    errors: Mapping[str, Mapping[str, str]] = summary["errors"]  # type: ignore[assignment]
-    off: Mapping[str, Mapping[str, str]] = summary["off_precision"]  # type: ignore[assignment]
+    errors: Mapping[str, Mapping[str, str]] = summary["errors"]
+    off: Mapping[str, Mapping[str, str]] = summary["off_precision"]
     refusals: list[str] = []
     for case_id in sorted(case_ids):
         key = (precision, obj, case_id)
@@ -511,9 +518,30 @@ def last_line(
 
 
 def format_difference(difference: Difference) -> str:
-    """Return the line of one difference: key, kind, count and largest deviations."""
+    """Return the line of one difference.
+
+    Parameters
+    ----------
+    difference : Difference
+        A difference found by :func:`~copulax.tests._snapshots.store.compare`,
+        :func:`~copulax.tests._snapshots.store.verify_store` or :func:`check`.
+
+    Returns
+    -------
+    str
+        For a ``"value"`` difference between two arrays, ``"<key>: value, <n>
+        differing, largest absolute deviation <a>, largest relative deviation
+        <r>"``.  For a ``"value"`` difference found from the hashes alone (its
+        ``n_differing`` is -1, and it has no deviations), ``"<key>: value, its hash
+        differs from the manifest's"``.  For every other kind, which has neither a
+        count nor deviations, ``"<key>: <kind>"``.
+    """
+    if difference.kind != "value":
+        return f"{difference.key}: {difference.kind}"
+    if difference.n_differing < 0:
+        return f"{difference.key}: value, its hash differs from the manifest's"
     return (
-        f"{difference.key}: {difference.kind}, {difference.n_differing} differing, "
+        f"{difference.key}: value, {difference.n_differing} differing, "
         f"largest absolute deviation {difference.max_abs:.6g}, largest relative "
         f"deviation {difference.max_rel:.6g}"
     )
@@ -545,18 +573,44 @@ class _ChildOutcome:
     failure: str | None
 
 
+def _printed_before_the_timeout(error: subprocess.TimeoutExpired) -> str:
+    """Return what a child printed before it ran out of time, for its failure.
+
+    :class:`subprocess.TimeoutExpired` holds the output read so far as bytes, or
+    ``None`` when there was none, whatever the text mode of the run.  A child prints
+    its summary only at its end, so this is mostly warnings on standard error.
+    """
+    parts = []
+    for stream, captured in (("stdout", error.stdout), ("stderr", error.stderr)):
+        text = (
+            captured.decode("utf-8", errors="replace")
+            if isinstance(captured, bytes)
+            else (captured or "")
+        )
+        if text.strip():
+            parts.append(f"{stream}:\n{text.rstrip()}")
+    if not parts:
+        return "; it printed nothing"
+    return ", having printed:\n" + "\n".join(parts)
+
+
 def _run_child(obj: str, request: Mapping[str, object], x64: bool) -> _ChildOutcome:
-    """Run one child and return its summary, or the reason it failed."""
+    """Run one child and return its summary, or the reason it failed.
+
+    A child that fails is reported with what it printed; one that runs out of time
+    with the limit and what it printed until then.
+    """
     code = _CHILD_CODE.format(request=json.dumps(dict(request)))
     start = time.perf_counter()
     try:
         summary = run_isolated(code, x64=x64, timeout=CHILD_TIMEOUT)
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as error:
         return _ChildOutcome(
             obj,
             time.perf_counter() - start,
             None,
-            f"the child of {obj} ran out of time after {CHILD_TIMEOUT:.0f} s",
+            f"the child of {obj} ran out of time after {CHILD_TIMEOUT:.0f} s"
+            + _printed_before_the_timeout(error),
         )
     except RuntimeError as error:
         message = str(error)
@@ -611,18 +665,19 @@ def _megabytes(peak: int) -> str:
     return "unknown" if peak < 0 else f"{peak / 2**20:.0f} MB"
 
 
-def _warning_lines(per_case: Mapping[str, Sequence[Sequence[object]]]) -> list[str]:
+def _warning_lines(per_case: Mapping[str, Sequence[Sequence[Any]]]) -> list[str]:
     """Return one line per distinct warning of an object, with where it occurred."""
-    seen: dict[tuple[str, str], list[object]] = {}
+    counts: dict[tuple[str, str], int] = {}
+    places: dict[tuple[str, str], list[str]] = {}
     for case_id, entries in per_case.items():
         for category, message, count in entries:
-            entry = seen.setdefault((str(category), str(message)), [0, []])
-            entry[0] += int(count)  # type: ignore[operator]
-            entry[1].append(case_id)  # type: ignore[attr-defined]
+            warning = (str(category), str(message))
+            counts[warning] = counts.get(warning, 0) + int(count)
+            places.setdefault(warning, []).append(case_id)
     return [
-        f"    warning {category}: {_one_line(message)} ({count} times in "
-        f"{len(where)} cases, first {where[0]})"  # type: ignore[arg-type,index]
-        for (category, message), (count, where) in seen.items()
+        f"    warning {category}: {_one_line(message)} ({counts[(category, message)]} "
+        f"times in {len(where)} cases, first {where[0]})"
+        for (category, message), where in places.items()
     ]
 
 
@@ -669,11 +724,12 @@ def _run_lines(outcome: _ChildOutcome) -> list[str]:
 
 def _failures(outcomes: Mapping[str, _ChildOutcome]) -> list[str]:
     """Return the failures of the children, in object order."""
-    return [
-        outcomes[obj].failure  # type: ignore[misc]
-        for obj in sorted(outcomes)
-        if outcomes[obj].failure is not None
-    ]
+    failures = []
+    for obj in sorted(outcomes):
+        failure = outcomes[obj].failure
+        if failure is not None:
+            failures.append(failure)
+    return failures
 
 
 def _resolved_paths(root: Path, timings: Path | None) -> tuple[Path, Path | None]:
@@ -723,7 +779,7 @@ def _write_timings(
     def describe(outcome: _ChildOutcome, cases_too: bool) -> dict:
         """Return the measurements of one child, with its case seconds if asked."""
         summary = outcome.summary or {}
-        entry = {
+        entry: dict[str, object] = {
             "child_seconds": outcome.seconds,
             "peak_bytes": int(summary.get("peak_bytes", -1)),
             "failed": outcome.failure is not None,
@@ -905,6 +961,157 @@ def _prune(root: Path, known: Collection[str]) -> None:
         )
 
 
+def _input_requests(
+    objects: Iterable[str],
+    every_case: Sequence[Case],
+    stored_inputs: Collection[str],
+    *,
+    root: Path,
+    build_root: Path,
+    regenerate: bool,
+) -> list[tuple[str, dict[str, object]]]:
+    """Return the request of each input-building child a recording needs.
+
+    An object needs one when a case of it, in any tier, reads an input whose recipe
+    has no input among ``stored_inputs``.  Its child builds the inputs of every case
+    of the object that are missing from ``root``, or all of them when ``regenerate``
+    is given, into ``build_root / obj``.
+
+    Parameters
+    ----------
+    objects : iterable of str
+        The selected objects.
+    every_case : sequence of Case
+        The case list, every tier.
+    stored_inputs : collection of str
+        The names of the stored inputs the recording keeps.
+    root : pathlib.Path
+        The resolved root of the store, whose inputs the child reads.
+    build_root : pathlib.Path
+        The folder under which each child writes its inputs, one folder per object.
+    regenerate : bool
+        Whether the children build every input again, reading none of ``root``.
+
+    Returns
+    -------
+    list of (str, dict)
+        The object and the request of each child, in the order of ``objects``.
+    """
+    requests: list[tuple[str, dict[str, object]]] = []
+    for obj in objects:
+        object_cases = [case for case in every_case if case.obj == obj]
+        if _missing_groups(object_cases, stored_inputs):
+            requests.append(
+                (
+                    obj,
+                    {
+                        "task": "inputs",
+                        "obj": obj,
+                        "case_ids": [case.case_id for case in object_cases],
+                        "inputs_root": None if regenerate else str(root),
+                        "ignore_existing": regenerate,
+                        "output_root": str(build_root / obj),
+                    },
+                )
+            )
+    return requests
+
+
+def _run_requests(
+    by_object: Mapping[str, Sequence[str]],
+    *,
+    precision: str,
+    tier: str,
+    inputs_root: Path | None,
+    output_root: Path,
+) -> list[tuple[str, dict[str, object]]]:
+    """Return the request of each child that runs cases, for ``record`` and ``check``.
+
+    Parameters
+    ----------
+    by_object : Mapping of str to sequence of str
+        The ids of the cases to run, by object.
+    precision : {"float64", "float32"}
+        The precision the children run in.
+    tier : {"eval", "fit", "all"}
+        The tier of the cases.
+    inputs_root : pathlib.Path or None
+        The root whose ``inputs.npz`` the children read, or ``None`` when there are
+        no inputs.
+    output_root : pathlib.Path
+        The temporary root the children write their outputs to.
+
+    Returns
+    -------
+    list of (str, dict)
+        The object and the request of each child, in the order of ``by_object``.
+    """
+    return [
+        (
+            obj,
+            {
+                "task": "run",
+                "obj": obj,
+                "precision": precision,
+                "tier": tier,
+                "case_ids": list(case_ids),
+                "inputs_root": None if inputs_root is None else str(inputs_root),
+                "output_root": str(output_root),
+            },
+        )
+        for obj, case_ids in by_object.items()
+    ]
+
+
+def _merge_outputs(
+    root: Path,
+    produced_root: Path,
+    precision: str,
+    by_object: Mapping[str, Collection[str]],
+    stored: Collection[tuple[str, str]],
+) -> int:
+    """Merge the outputs recorded now into the root; return how many there are.
+
+    The file of each recorded object is replaced by its stored outputs of the cases
+    not recorded now together with every output produced now.
+
+    Parameters
+    ----------
+    root : pathlib.Path
+        The root of the store.
+    produced_root : pathlib.Path
+        The temporary root the children wrote their outputs to.
+    precision : {"float64", "float32"}
+        The precision of the recording.
+    by_object : Mapping of str to collection of str
+        The ids of the cases recorded now, by object.
+    stored : collection of (str, str)
+        The ``(precision, obj)`` that had a file under ``root`` before the
+        recording.
+
+    Returns
+    -------
+    int
+        The number of outputs produced now.
+    """
+    n_outputs = 0
+    for obj, case_ids in by_object.items():
+        produced = read_outputs(produced_root, precision, obj)
+        n_outputs += len(produced)
+        recorded_now = set(case_ids)
+        kept = (
+            {
+                key: array
+                for key, array in read_outputs(root, precision, obj).items()
+                if case_of(key) not in recorded_now
+            }
+            if (precision, obj) in stored
+            else {}
+        )
+        write_outputs(root, precision, obj, {**kept, **produced})
+    return n_outputs
+
+
 # ---------------------------------------------------------------------------
 # record, check and diff
 # ---------------------------------------------------------------------------
@@ -957,13 +1164,19 @@ def record(
     ------
     SnapshotError
         If nothing is selected, ``regenerate_inputs`` comes with ``only``, the store
-        is not sound, the recording would mix two environments, a child failed or
+        is not sound, the recording would mix two environments (see
+        :func:`partial_recording_refusal`), a child that builds inputs failed or
         ran out of time, a built input has the name of a stored one (see
-        :func:`input_replacement_refusal`), or a child's exceptions or dtypes do not
-        match :data:`~copulax.tests._snapshots.cases.EXPECTED_ERRORS` and
-        :data:`~copulax.tests._snapshots.cases.EXPECTED_DTYPES`.  The message holds
-        every reason, each starting a line with ``refused:``: a child that failed
-        is named with its output, a child that ran out of time with its limit.
+        :func:`input_replacement_refusal`), or, once every run child has ended, a
+        run child failed or ran out of time, its exceptions or dtypes do not match
+        :data:`~copulax.tests._snapshots.cases.EXPECTED_ERRORS` and
+        :data:`~copulax.tests._snapshots.cases.EXPECTED_DTYPES`, or no case reads
+        any input any more.  The message says which.  The reasons found once the
+        run children have ended are all given, each on a line of its own that
+        starts with ``refused:``, and so is the refusal of a recording that would
+        mix two environments; the failures of input-building children follow the
+        message's first line.  A child that failed is named with what it printed,
+        one that ran out of time with the limit and what it printed until then.
     """
     _check_arguments(precision, tier, jobs)
     root, timings = _resolved_paths(root, timings)
@@ -1016,23 +1229,15 @@ def record(
 
     with tempfile.TemporaryDirectory(prefix="copulax-snapshots-") as scratch_name:
         scratch = Path(scratch_name)
-        inputs_requests = []
-        for obj in by_object:
-            object_cases = [case for case in every_case if case.obj == obj]
-            if _missing_groups(object_cases, existing_inputs):
-                inputs_requests.append(
-                    (
-                        obj,
-                        {
-                            "task": "inputs",
-                            "obj": obj,
-                            "case_ids": [case.case_id for case in object_cases],
-                            "inputs_root": None if regenerate_inputs else str(root),
-                            "ignore_existing": regenerate_inputs,
-                            "output_root": str(scratch / "inputs-build" / obj),
-                        },
-                    )
-                )
+        build_root = scratch / "inputs-build"
+        inputs_requests = _input_requests(
+            by_object,
+            every_case,
+            existing_inputs,
+            root=root,
+            build_root=build_root,
+            regenerate=regenerate_inputs,
+        )
         built: dict = {}
         input_outcomes: dict[str, _ChildOutcome] = {}
         if inputs_requests:
@@ -1054,7 +1259,7 @@ def record(
                 )
             for obj, outcome in input_outcomes.items():
                 if outcome.summary and outcome.summary["built"]:
-                    built.update(read_inputs(scratch / "inputs-build" / obj))
+                    built.update(read_inputs(build_root / obj))
         replacement = input_replacement_refusal(existing_inputs, built)
         if replacement is not None:
             _write_timings(timings, "record", precision, jobs, start, input_outcomes)
@@ -1071,21 +1276,13 @@ def record(
             f"{precision}",
             flush=True,
         )
-        run_requests = [
-            (
-                obj,
-                {
-                    "task": "run",
-                    "obj": obj,
-                    "precision": precision,
-                    "tier": tier,
-                    "case_ids": case_ids,
-                    "inputs_root": str(scratch) if inputs else None,
-                    "output_root": str(scratch),
-                },
-            )
-            for obj, case_ids in by_object.items()
-        ]
+        run_requests = _run_requests(
+            by_object,
+            precision=precision,
+            tier=tier,
+            inputs_root=scratch if inputs else None,
+            output_root=scratch,
+        )
         outcomes = _run_children(
             run_requests, x64=precision == "float64", jobs=jobs, lines=_run_lines
         )
@@ -1117,21 +1314,7 @@ def record(
                 + "\n".join(f"refused: {line}" for line in refusals)
             )
 
-        n_outputs = 0
-        for obj, case_ids in by_object.items():
-            produced = read_outputs(scratch, precision, obj)
-            n_outputs += len(produced)
-            recorded_now = set(case_ids)
-            kept = (
-                {
-                    key: array
-                    for key, array in read_outputs(root, precision, obj).items()
-                    if case_of(key) not in recorded_now
-                }
-                if (precision, obj) in stored
-                else {}
-            )
-            write_outputs(root, precision, obj, {**kept, **produced})
+        n_outputs = _merge_outputs(root, scratch, precision, by_object, stored)
     _prune(root, known)
     for name in unread_inputs:
         print(f"removed input {name}: no case reads it", flush=True)
@@ -1212,8 +1395,10 @@ def check(
     produced output that is not stored ``"unexpected"``.  A selected case whose
     inputs are not stored has never been recorded and cannot run; it is one
     ``"unexpected"`` difference under the key ``"<precision>/<obj>/<case_id>/*"``.
-    Prints one line per object, one line per difference, the line of the mode and,
-    last, the summary line of :func:`last_line`.
+    Prints one line per object, one line per difference (:func:`format_difference`),
+    when something differs in exact mode one line per field of the fingerprint that
+    differs from the recording's, the line of the mode and, last, the summary line of
+    :func:`last_line`.
 
     Parameters
     ----------
@@ -1313,21 +1498,13 @@ def check(
     n_outputs = 0
     with tempfile.TemporaryDirectory(prefix="copulax-snapshots-") as scratch_name:
         scratch = Path(scratch_name)
-        requests = [
-            (
-                obj,
-                {
-                    "task": "run",
-                    "obj": obj,
-                    "precision": precision,
-                    "tier": tier,
-                    "case_ids": case_ids,
-                    "inputs_root": str(root),
-                    "output_root": str(scratch),
-                },
-            )
-            for obj, case_ids in by_object.items()
-        ]
+        requests = _run_requests(
+            by_object,
+            precision=precision,
+            tier=tier,
+            inputs_root=root,
+            output_root=scratch,
+        )
         outcomes = _run_children(
             requests, x64=precision == "float64", jobs=jobs, lines=_run_lines
         )
@@ -1362,7 +1539,10 @@ def check(
     differences.sort(key=lambda difference: difference.key)
     for difference in differences:
         print(format_difference(difference), flush=True)
-    if differences and mode == "exact":
+    # In exact mode, whether asked for or chosen by auto, every field that differs is
+    # named: auto chooses exact when the deciding fields are equal, so a difference
+    # found then may come from the Python or NumPy version.
+    if differences and chosen == "exact":
         for change in fingerprint_changes(
             recorded, current, fields=tuple(Fingerprint.__dataclass_fields__)
         ):
