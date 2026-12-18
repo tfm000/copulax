@@ -1693,8 +1693,10 @@ def test_format_difference_forms():
 def test_a_child_out_of_time_is_reported_with_what_it_printed(monkeypatch):
     """The failure of a child that ran out of time holds the limit and its output.
 
-    ``subprocess.TimeoutExpired`` carries the output read until then as bytes,
-    whatever the text mode of the run, or ``None`` when there was none.
+    ``subprocess.TimeoutExpired`` carries the output read until then, or ``None``
+    when there was none: as bytes on POSIX, whatever the text mode of the run, and as
+    text on Windows, where ``subprocess.run`` collects it after it has killed the
+    child, in the text mode of the run.  Both are read.
     """
 
     def out_of_time(stdout, stderr):
