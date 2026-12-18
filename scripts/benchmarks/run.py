@@ -14,7 +14,11 @@ cases (and the configurations not run) whose id contains ``SUBSTRING``, and the
 smaller sizes that a later size of a stepped case needs (see below).  The cases are
 described in ``cases.py`` beside this script.  Both first check that no case id,
 run or not run, is contained in another, so that a whole id given to ``--only``
-selects exactly its own case; if one is, the runner names the pair and stops.
+selects exactly its own case; if one is, the runner names the pair and stops.  Where
+``--only`` keeps no case but some configurations not run, ``--list`` prints those
+with their reasons and exits 0, and a run stops with exit code 2 before it measures
+anything, saying how many configurations are not run; where it keeps nothing at all,
+both stop with exit code 2.
 
 The inputs
 ----------
@@ -190,14 +194,15 @@ Exit codes
 0
     Every selected case ran, none failed, and no size was refused; with
     ``--add-inputs``, every input file exists at the end; ``--list`` printed the
-    cases.
+    cases and the configurations not run that its selection keeps.
 1
     A case failed or was stopped, or the step that makes the bytecode current or the
     process that lists the cases failed; with ``--add-inputs``, a file could not be
     made.
 2
-    The command line or the inputs: a selection with no case in it (with ``--out``
-    or ``--list``), a case id contained in another, or an input file that does not
+    The command line or the inputs: a selection with no case to run (with
+    ``--out``), a selection with no case and no configuration not run (with
+    ``--list``), a case id contained in another, or an input file that does not
     exist.
 3
     No case failed, and at least one size of a stepped case was refused on its
@@ -1582,16 +1587,35 @@ def _check_ids(listing: dict[str, Any]) -> int | None:
     return 2 if pairs else None
 
 
-def _empty_selection(only: str | None) -> int:
-    """Say that no case is selected, and return the exit code of that, 2.
+def _empty_selection(only: str | None, not_run: int) -> int:
+    """Say that nothing is selected to run or to list, and return its exit code, 2.
+
+    A run is told that no case is selected and, where some configurations that are
+    not run contain the substring, how many; a listing is stopped only where nothing
+    at all contains it, so ``not_run`` is 0 in its message.
 
     Args:
         only: The substring that selected no case, or None.
+        not_run: The number of configurations not run whose id contains ``only``,
+            which a run says are not run; 0 where nothing, run or not run, matches.
 
     Returns:
         2.
     """
-    message = "no case is listed" if only is None else f"no case id contains {only!r}"
+    if only is None:
+        message = "no case is listed"
+    elif not_run == 0:
+        message = f"no case id and no id of a configuration not run contains {only!r}"
+    else:
+        which = (
+            "1 configuration that contains it is"
+            if not_run == 1
+            else f"{not_run:,} configurations that contain it are"
+        )
+        message = (
+            f"no case to run has an id containing {only!r}; {which} not run "
+            f"(--list --only {only} prints the reasons)"
+        )
     print(message, file=sys.stderr)
     return 2
 
@@ -1620,7 +1644,7 @@ def _run(out: Path, only: str | None) -> int:
             return code
         selected = _selected(listing["cases"], only)
         if not selected:
-            return _empty_selection(only)
+            return _empty_selection(only, len(_selected(listing["not_run"], only)))
         cases, notes = _with_smaller_sizes(listing["cases"], selected)
         names = _input_names(cases)
         missing = [name for name in names if not (INPUTS / name).exists()]
@@ -1759,7 +1783,8 @@ def main(argv: list[str] | None = None) -> int:
         metavar="SUBSTRING",
         help=(
             "run or list only the cases whose id contains SUBSTRING, and the "
-            "smaller sizes that a later size of a stepped case needs"
+            "smaller sizes that a later size of a stepped case needs; --list also "
+            "prints the configurations not run whose id contains it"
         ),
     )
     parser.add_argument("--child", help=argparse.SUPPRESS)
@@ -1801,12 +1826,13 @@ def main(argv: list[str] | None = None) -> int:
         if code is not None:
             return code
         selected = _selected(listing["cases"], args.only)
-        if not selected:
-            return _empty_selection(args.only)
+        not_run = _selected(listing["not_run"], args.only)
+        if not selected and not not_run:
+            return _empty_selection(args.only, 0)
         cases, notes = _with_smaller_sizes(listing["cases"], selected)
         for note in notes:
             print(note)
-        _print_list(cases, _selected(listing["not_run"], args.only))
+        _print_list(cases, not_run)
         return 0
     if args.out is None:
         parser.error("--out is required unless --list or --add-inputs is given")
