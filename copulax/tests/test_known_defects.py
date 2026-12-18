@@ -54,6 +54,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
+import quadax
 import scipy.optimize
 import scipy.signal
 import scipy.special
@@ -1692,6 +1693,16 @@ def test_d_4a_13_gig_cdf_gradients_float32():
     1e-4: in float32 the ψ-derivative of the same cdf is within 6e-8 of its
     reference today, and the margin allows an order derivative of the Bessel
     function that is less accurate in single precision.
+
+    SciPy integrates the density numerically for this cdf, at the default tolerance
+    of its quadrature, 1.5e-8, and is far more accurate here than that promises. An
+    error of that size would move a difference at step 1e-4 by up to 1.5e-4, beyond
+    the tolerance, so the test requires the differences at steps 1e-3 and 1e-4 to
+    agree to 1e-6. An error of about 1e-8 that changes from one parameter value to
+    the next, as that of an adaptive quadrature does, makes them disagree by about
+    1e-4 (an error that changes smoothly moves the derivatives by far less than the
+    tolerance), and an oracle that has lost its accuracy then fails the test as an
+    error.
     """
     lamb, chi, psi, step = 1.0, 2.0, 3.0, 1e-4
     points = np.array([1.0, 1.5, 2.5])
@@ -1701,15 +1712,26 @@ def test_d_4a_13_gig_cdf_gradients_float32():
             points, lamb_, np.sqrt(chi_ * psi), scale=np.sqrt(chi_ / psi)
         )
 
-    expected = np.stack(
-        [
-            (reference_cdf(lamb + step, chi) - reference_cdf(lamb - step, chi))
-            / (2.0 * step),
-            (reference_cdf(lamb, chi + step) - reference_cdf(lamb, chi - step))
-            / (2.0 * step),
-        ]
-    )
+    def central_differences(step_: float) -> np.ndarray:
+        return np.stack(
+            [
+                (reference_cdf(lamb + step_, chi) - reference_cdf(lamb - step_, chi))
+                / (2.0 * step_),
+                (reference_cdf(lamb, chi + step_) - reference_cdf(lamb, chi - step_))
+                / (2.0 * step_),
+            ]
+        )
+
+    expected = central_differences(step)
     _require_finite(expected, "scipy's finite differences")
+    coarse = central_differences(1e-3)
+    _require_finite(coarse, "scipy's finite differences at step 1e-3")
+    disagreement = float(np.max(np.abs(expected - coarse)))
+    _require(
+        disagreement <= 1e-6,
+        f"scipy's finite differences at steps 1e-4 and 1e-3 disagree by "
+        f"{disagreement!r}, above 1e-6",
+    )
 
     def cdf(lamb_, chi_):
         params = {"lamb": lamb_, "chi": chi_, "psi": jnp.asarray(psi)}
@@ -2557,6 +2579,13 @@ def test_b3_3_gig_cdf_import_order():
     GIG(λ = 1, χ = 2, ψ = 3) on 30 points from 0.2 to 6 the library is within
     7.2e-14 of it when 64-bit mode is enabled first, and 8.9e-9 away when it is
     enabled after the import. Absolute tolerance 1e-11.
+
+    SciPy integrates the density numerically for this cdf, at the default tolerance
+    of its quadrature, 1.5e-8, far looser than the test's. The test therefore ties
+    scipy's values to a second integral of the closed-form density,
+    ``quadax.quadgk`` from 0 to each point at tolerances 1e-15, in the test's own
+    process: they agree to 7.2e-14 and must agree to 1e-12, so that an oracle that
+    has lost its accuracy fails the test as an error.
     """
     code = _snippet(
         "import copulax\nfrom copulax.univariate import gig\nFUNCTION = 'cdf'\n",
@@ -2566,9 +2595,34 @@ def test_b3_3_gig_cdf_import_order():
     result = run_isolated(code, x64=False)
     _require(result["dtype"] == "float64", f"gig.cdf gave {result['dtype']}")
     x = np.asarray(result["x"])
-    law = scipy.stats.geninvgauss(1.0, np.sqrt(2.0 * 3.0), scale=np.sqrt(2.0 / 3.0))
+    lamb, chi, psi = 1.0, 2.0, 3.0
+    law = scipy.stats.geninvgauss(lamb, np.sqrt(chi * psi), scale=np.sqrt(chi / psi))
     expected = law.cdf(x)
     _require_finite(expected, "scipy's cdf")
+    constant = (psi / chi) ** (0.5 * lamb) / (
+        2.0 * scipy.special.kv(lamb, np.sqrt(chi * psi))
+    )
+
+    def density(t: jax.Array) -> jax.Array:
+        return constant * t ** (lamb - 1.0) * jnp.exp(-0.5 * (chi / t + psi * t))
+
+    integral = np.array(
+        [
+            float(
+                quadax.quadgk(
+                    density, jnp.asarray([0.0, point]), epsabs=1e-15, epsrel=1e-15
+                )[0]
+            )
+            for point in x
+        ]
+    )
+    _require_finite(integral, "the integral of the density")
+    oracle_error = float(np.max(np.abs(expected - integral)))
+    _require(
+        oracle_error <= 1e-12,
+        f"scipy's cdf is {oracle_error!r} from the integral of the density, above "
+        "1e-12",
+    )
     error = np.max(np.abs(np.asarray(result["values"]) - expected))
     assert error <= 1e-11, (
         f"gig.cdf with 64-bit mode enabled after import is {error:.3e} from scipy's cdf"
