@@ -46,7 +46,7 @@ import textwrap
 import uuid
 import warnings
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from functools import cache, partial
 from itertools import combinations
 from pathlib import Path
@@ -8156,7 +8156,27 @@ def test_n_9_fit_small_scale_start(family):
     )
 
 
+@pytest.fixture
+def agg_figures_closed() -> Iterator[None]:
+    """Draw with matplotlib's Agg backend, and close every figure after the test.
+
+    Yields
+    ------
+    None
+        Once the backend is set; the figures are closed when the test ends, however
+        it ends.
+    """
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    yield
+    plt.close("all")
+
+
 @known_defect("N-10")
+@pytest.mark.usefixtures("agg_figures_closed")
 @pytest.mark.parametrize("plot", ["plot_acf", "plot_pacf"])
 def test_n_10_correlogram_band_column(plot):
     """The confidence band of the ACF and PACF plots for a series of shape (n, 1).
@@ -8172,13 +8192,10 @@ def test_n_10_correlogram_band_column(plot):
     dimensions); the test accepts either, and any other exception fails it. The band
     is read as the largest ordinate of the region the plot fills, and the control
     first reads it for the series of shape (n,). Relative tolerance 1e-9: the band is
-    z(0.975)/√n computed in floating point.
+    z(0.975)/√n computed in floating point. The fixture ``agg_figures_closed`` draws
+    with the Agg backend and closes the figures after the test.
     """
-    import matplotlib
-
-    matplotlib.use("Agg")
     import matplotlib.collections
-    import matplotlib.pyplot as plt
     from matplotlib.axes import Axes
 
     def band(ax: Axes) -> float:
@@ -8193,18 +8210,15 @@ def test_n_10_correlogram_band_column(plot):
     function = {"plot_acf": plot_acf, "plot_pacf": plot_pacf}[plot]
     y = np.random.default_rng(0).standard_normal(400)
     expected = scipy.stats.norm.ppf(0.975) / np.sqrt(400.0)
-    try:
-        control = band(function(jnp.asarray(y), lags=5))
-        _require(
-            abs(control - expected) <= 1e-9 * expected,
-            f"the band {control} of the series of shape (400,)",
-        )
-        column = jnp.asarray(y[:, None])
-        if raised(lambda: function(column, lags=5), ValueError):
-            return
-        observed = band(function(column, lags=5))
-    finally:
-        plt.close("all")
+    control = band(function(jnp.asarray(y), lags=5))
+    _require(
+        abs(control - expected) <= 1e-9 * expected,
+        f"the band {control} of the series of shape (400,)",
+    )
+    column = jnp.asarray(y[:, None])
+    if raised(lambda: function(column, lags=5), ValueError):
+        return
+    observed = band(function(column, lags=5))
     np.testing.assert_allclose(
         observed,
         expected,
