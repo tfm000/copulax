@@ -16,6 +16,14 @@ To install with documentation build dependencies:
 
    pip install copulax[docs]
 
+To reproduce the development environment of the maintainers, clone the repository and
+install the exact versions recorded in the committed ``uv.lock`` with
+`uv <https://docs.astral.sh/uv/>`_:
+
+.. code-block:: bash
+
+   uv sync --frozen --extra dev
+
 Documentation
 -------------
 
@@ -25,7 +33,7 @@ Documentation
 Requirements
 ------------
 
-- Python >= 3.11
+- Python >= 3.11 (3.11 to 3.14 are supported)
 - JAX >= 0.4.38
 - equinox >= 0.13.0
 - optax >= 0.2.4
