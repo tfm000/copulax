@@ -5569,9 +5569,24 @@ def test_b1_5_normal_fit_collinear_data():
     the log-density raises, and otherwise asserts that the fitted Σ does not both
     have an eigenvalue below 1e-10 and give a finite log-density; a Σ that is not
     finite counts as NaN.
+
+    Before that, the same two calls on the first two columns, which are not
+    collinear, must give a finite Σ and a finite log-density. Without this control
+    a call the library no longer accepts, such as one with a changed signature,
+    would raise inside the test's call and pass for a corrected fit; with it, such
+    a call fails the test as an error.
     """
     x = _collinear_columns()
     first = x[:1]
+    control = jax.block_until_ready(mvt_normal.fit(x[:, :2]))
+    _require_finite(
+        np.asarray(control.params["sigma"], dtype=float),
+        "Σ of the fit on the first two columns",
+    )
+    _require_finite(
+        np.asarray(jax.block_until_ready(control.logpdf(first[:, :2])), dtype=float),
+        "the log-density of the first observation under the fit on two columns",
+    )
     results: dict = {}
 
     def fit_and_evaluate() -> None:
