@@ -10633,9 +10633,13 @@ def test_n_47_cov_kendall_correlation():
     τ̂ for each pair from ``scipy.stats.kendalltau`` (the sample has no ties). The
     test compares correlations, the matrix ``cov`` returns divided by the square roots
     of its own diagonal, so that the divisor of the standard deviations cannot
-    matter. Neither ``"kendall"`` nor ``"pp_kendall"`` repairs a matrix that is not
-    positive definite, and no repair would act here: the eigenvalues of τ̂ are 0.496,
-    1.096 and 1.409, those of sin(πτ̂/2) 0.245, 1.155 and 1.600. Guard:
+    matter. Before that, the diagonal of each matrix ``cov`` returns must be the
+    sample variances, with divisor n or n − 1, to relative 1e-12 (within 1.5e-15 of
+    those with n − 1 today), so that a correlation matrix returned under the name of
+    a covariance fails the test as an error and does not pass for a repair. Neither
+    ``"kendall"`` nor ``"pp_kendall"`` repairs a matrix that is not positive
+    definite, and no repair would act here: the eigenvalues of τ̂ are 0.496, 1.096
+    and 1.409, those of sin(πτ̂/2) 0.245, 1.155 and 1.600. Guard:
     ``cov(x, method="pp_kendall")``, normalised the same way, equals sin(πτ̂/2) to
     1e-12 (1.1e-16 today), which also shows that ``cov`` works with another name.
     Tolerance: a largest absolute difference of 1e-10. Not asserted here:
@@ -10660,8 +10664,27 @@ def test_n_47_cov_kendall_correlation():
         scales = np.sqrt(np.diag(values))
         return values / np.outer(scales, scales)
 
+    variances = {
+        divisor: np.var(x, axis=0, ddof=ddof)
+        for divisor, ddof in (("n", 0), ("n − 1", 1))
+    }
+
+    def require_variances(matrix: object, call: str) -> None:
+        diagonal = np.diag(np.asarray(matrix, dtype=float))
+        _require(
+            any(
+                bool(np.all(np.abs(diagonal / variance - 1.0) <= 1e-12))
+                for variance in variances.values()
+            ),
+            f"the diagonal of {call} is {diagonal.tolist()}, neither the sample "
+            f"variances with divisor n, {variances['n'].tolist()}, nor those with "
+            f"divisor n − 1, {variances['n − 1'].tolist()}",
+        )
+
     data = jnp.asarray(x)
-    guard = correlations(cov(data, method="pp_kendall"))
+    guard_matrix = cov(data, method="pp_kendall")
+    require_variances(guard_matrix, 'cov(x, method="pp_kendall")')
+    guard = correlations(guard_matrix)
     _require(
         float(np.abs(guard - expected).max()) <= 1e-12,
         f'cov(x, method="pp_kendall") normalised: {guard.tolist()} against '
@@ -10674,6 +10697,7 @@ def test_n_47_cov_kendall_correlation():
 
     if raised(library_call, ValueError):
         return
+    require_variances(returned["value"], 'cov(x, method="kendall")')
     observed = correlations(returned["value"])
     difference = float(np.abs(observed - expected).max())
     upper = np.triu_indices(3, 1)
