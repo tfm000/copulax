@@ -331,3 +331,31 @@ def test_a_test_that_leaves_the_flag_switched_is_an_error(tmp_path):
         f"{_CHILD_TARGET} left jax_enable_x64={not _CHILD_X64}, but this run's "
         f"precision ({_CHILD_PRECISION}) needs jax_enable_x64={_CHILD_X64}"
     ) in result.stdout, result.stdout
+
+
+def test_a_copulax_module_imported_before_the_flag_stops_the_run(tmp_path):
+    """A library module loaded before ``conftest.py`` sets the flag stops the run.
+
+    A plugin imports ``copulax._src.special``, which builds arrays at import,
+    before the conftest is loaded.  The conftest must refuse to load, naming
+    the module, and the run must end with the usage-error code before any
+    test is collected.
+    """
+    plugin = "early_copulax_import_plugin"
+    (tmp_path / f"{plugin}.py").write_text(
+        "import copulax._src.special\n", encoding="utf-8"
+    )
+    python_path = os.pathsep.join(
+        part for part in (str(tmp_path), os.environ.get("PYTHONPATH")) if part
+    )
+
+    result = _run_child_pytest(
+        {"COPULAX_TEST_PRECISION": _CHILD_PRECISION, "PYTHONPATH": python_path},
+        ["-p", plugin],
+    )
+
+    assert result.returncode == pytest.ExitCode.USAGE_ERROR, result.stdout
+    assert "imported before conftest.py set jax_enable_x64" in result.stdout, (
+        result.stdout
+    )
+    assert "copulax._src.special" in result.stdout, result.stdout

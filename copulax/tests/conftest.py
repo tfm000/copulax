@@ -16,6 +16,47 @@ import jax
 
 from copulax.tests._precision import TEST_PRECISION, X64
 
+#: The copulax modules that are in ``sys.modules`` when the flag is set below,
+#: and may be.  pytest imports the packages ``copulax`` and ``copulax.tests``
+#: to import this file; ``copulax/__init__.py`` imports ``load`` from
+#: ``copulax._src._serialization`` and ``get_random_key`` from
+#: ``copulax._src._utils``, neither of which builds an array at import; and
+#: this file has just imported ``_precision``, which imports neither ``jax``
+#: nor any other copulax module.
+_LOADED_BEFORE_THE_FLAG = frozenset(
+    {
+        "copulax",
+        "copulax._src",
+        "copulax._src._serialization",
+        "copulax._src._utils",
+        "copulax.tests",
+        "copulax.tests._precision",
+        __name__,
+    }
+)
+
+# Several library modules build arrays when they are imported, in the
+# precision JAX has at that moment (in December 2026: ``special``,
+# ``univariate._cdf``, ``timeseries._mackinnon``, ``timeseries._unit_root``,
+# ``timeseries._residuals._standardise`` and ``timeseries._se`` under
+# ``copulax._src``).  Imported before the flag is set, they would keep
+# float32 constants in a float64 run, and nothing would say so.  Stop the
+# run instead, naming the modules.
+_imported_too_early = sorted(
+    name
+    for name in sys.modules
+    if (name == "copulax" or name.startswith("copulax."))
+    and name not in _LOADED_BEFORE_THE_FLAG
+)
+if _imported_too_early:
+    raise RuntimeError(
+        "copulax modules were imported before conftest.py set jax_enable_x64, "
+        "so any array they built at import has the wrong precision: "
+        f"{', '.join(_imported_too_early)}.  Import nothing from copulax ahead "
+        "of this conftest (in a plugin given with -p, a sitecustomize or a "
+        "conftest.py above copulax/tests/)."
+    )
+
 # Set the run's precision BEFORE the test modules are imported or anything is
 # traced: float64 unless COPULAX_TEST_PRECISION says float32 (see
 # _precision.py).  Must be at module level, not in a fixture, to ensure all
