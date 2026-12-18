@@ -10325,8 +10325,8 @@ def test_n_42_negative_theta_three_dimensions(family, theta, function):
     weak dependence: the exchangeable Gaussian copula with the same Kendall's τ
     (−0.0554 for Frank at θ = −0.5 and −0.0424 for AMH at θ = −0.2, its correlation
     sin(πτ/2)) lies within 0.84 standard errors of C at the three corners, and in
-    three dimensions |τ| is at most 0.077 anywhere in the valid range (Frank at its
-    bound; 0.056 for AMH). They do tell it from independence, which lies 8.7 (Frank)
+    three dimensions |τ| is at most 0.077 anywhere between the bound and 0 (Frank at
+    its bound; 0.056 for AMH). They do tell it from independence, which lies 8.7 (Frank)
     and 6.5 (AMH) standard errors from C at the first corner.
     Whoever repairs D-4a-4b and D-4b-1 for every dimension leaves this row with
     passing and failing cases under one mark: the two cases inside the range then
