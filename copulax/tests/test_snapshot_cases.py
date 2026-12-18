@@ -13,11 +13,13 @@
   configuration has its one case, the values of ``_supported_methods`` they record
   and those exempted are the library's, every value of an option of
   ``univariate_fitter`` has a case, an option a fit hands on to an estimator is
-  recorded at one value beside its default, and the data sets of the fits are drawn
+  recorded at one value beside its default, the recorded values of an option are
+  the library's own set where it holds one, and the data sets of the fits are drawn
   once with the public samplers;
 - the driver in a child: what a case returns, raises or warns is recorded as it is,
-  a mistake of the driver itself is raised instead, and a fit is made once for
-  every case that needs it;
+  a mistake of the driver itself is raised instead, a fit is made once for every
+  case that needs it, every form the tables use runs, and a mistake in the tables
+  fails the child;
 - the rules of the command, written as small functions of plain data and tested
   without a child: the mode of a comparison, the refusal of a partial recording, the
   refusal of a stored input built again, the refusals that follow from a child's
@@ -25,8 +27,8 @@
   and the last line of ``check``;
 - the command end to end on the two cheap objects of ``copulax.stats``, recorded
   once into a temporary root by a module-scoped fixture, each test working on a copy;
-- the store recorded under ``DATA``: sound, every case of the tiers recorded in each
-  precision recorded once with its portable flag, the inputs those the cases read,
+- the store recorded under ``DATA``: sound, every case of both tiers recorded once in
+  each precision with its portable flag, the inputs those the cases read,
   the grids and the second parameter sets as they were built, and the exceptions and
   dtypes those of the two tables.  These read the files and run nothing; ``python -m
   copulax.tests._snapshots check`` runs the cases again.  No test makes a fit of the
@@ -141,13 +143,9 @@ FINGERPRINT = Fingerprint(
 )
 
 
-def _flags(tiers: tuple[str, ...] = cases.TIERS) -> dict[str, bool]:
-    """Return the portable flag of each case of ``tiers``, as the manifest takes it."""
-    return {
-        f"{case.obj}/{case.case_id}": case.portable
-        for case in cases.all_cases()
-        if case.tier in tiers
-    }
+def _flags() -> dict[str, bool]:
+    """Return the portable flag of every case, as the manifest takes it."""
+    return {f"{case.obj}/{case.case_id}": case.portable for case in cases.all_cases()}
 
 
 def _files(root: Path) -> dict[str, tuple[bytes, int]]:
@@ -686,6 +684,49 @@ result = {{"parameters": parameters}}
     assert passing == expected
 
 
+def test_option_values_are_the_library_sets_where_it_holds_one():
+    """The recorded values of an option are the library's own set where it has one.
+
+    Read in a child: the values of ``gof_test`` in ``FITTER_OPTIONS`` other than
+    ``None`` are the keys of the library's table of goodness-of-fit tests, in its
+    order; and the values of ``cov_type`` that cases pass to ``cov_matrix``, with
+    the default of ``ArmaGarch.cov_matrix``, which its cases without the option
+    record, are the library's set of accepted covariance types.  The other options
+    with a fixed set of values (``metric``, ``distributions``, ``regression``,
+    ``lags_choice``, ``on`` and the modes of ``init`` of a fitted model's methods)
+    are checked by tuples and branches inside the library's functions, which leave
+    no set for a test to read.
+    """
+    code = """
+import inspect
+
+from copulax._src.timeseries._se import _VALID_COV_TYPES
+from copulax._src.univariate.univariate_fitter import _GOF_FUNCS
+from copulax.tests._snapshots.driver import resolve
+
+method = resolve("timeseries.ArmaGarch").cov_matrix
+result = {
+    "gof_test": list(_GOF_FUNCS),
+    "cov_type": sorted(_VALID_COV_TYPES),
+    "default": inspect.signature(method).parameters["cov_type"].default,
+}
+"""
+    result = run_isolated(code, x64=True, timeout=600.0)
+    gof_test = [
+        value for value in cases.FITTER_OPTIONS["gof_test"] if value is not None
+    ]
+    assert gof_test == result["gof_test"]
+    passed = {
+        str(dict(case.args)["kwargs"]["cov_type"])
+        for case in cases.all_cases()
+        if case.method == "cov_matrix"
+        and "cov_type" in dict(case.args).get("kwargs", {})
+    }
+    assert passed
+    assert result["default"] not in passed
+    assert sorted(passed | {result["default"]}) == result["cov_type"]
+
+
 def test_fit_inputs_are_drawn_once_from_their_samplers():
     """Every data set of a fit has a recipe of its own, of ``FIT_SAMPLE_SIZE``
     observations.
@@ -940,6 +981,289 @@ except KeyError as error:
     }
     assert result["warm"]["configurations"] == ["fit.analytical", "fit.warm"]
     assert result["unknown"] == "KeyError"
+
+
+def test_driver_runs_the_other_forms_of_the_tables_and_refuses_its_mistakes():
+    """In a child: the forms of the tables that the stand-in model above leaves out.
+
+    No library fit runs; the stand-ins sit in a module registered in the child as
+    ``copulax.standin``, with a case list, a configuration table and input recipes of
+    their own.  As the two-stage functions are recorded: a configuration constructs
+    another public object (``"model": {"object": ...}``) and fits it, a second fits
+    the entry of the mapping that a method of the first fitted object returns
+    (``$method``, ``$call``, ``$output``), and a case of a function is called with
+    both fitted objects.  As the copulas are recorded: the fit case of ``fit_copula``
+    records the returned parameters and the sum of ``copula_logpdf`` under them
+    (``"copula_logpdf"``), and that of ``fit_marginals`` the returned margins and each
+    margin's log-likelihood on its column (``"marginals"``).  A mistake of the
+    tables fails the child instead of being recorded: a ``$fitted`` item with an
+    unknown field, with an attribute and a method, or with ``$call`` but no method;
+    a gradient through a fitted object, or through an argument that holds one; an
+    input sample with a draw that is not finite or not float64; and input columns of
+    different lengths or not one-dimensional.
+    """
+    code = """
+import sys
+import types
+
+import jax.numpy as jnp
+import numpy as np
+
+from copulax.tests._snapshots import cases, driver
+
+
+class Fitted:
+    def __init__(self, scale):
+        self.params = {"scale": jnp.asarray(scale)}
+
+    def residuals(self, y):
+        return {"residuals": y / self.params["scale"], "fitted": y}
+
+
+class Mean:
+    def __init__(self, shift):
+        self.shift = shift
+
+    def fit(self, y):
+        return Fitted(float(jnp.sum(y)) + self.shift)
+
+
+def combine(first, second):
+    return {"ratio": second.params["scale"] / first.params["scale"]}
+
+
+class Margin:
+    def __repr__(self):
+        return "margin"
+
+    def loglikelihood(self, x, params):
+        return -jnp.sum(x) / params["s"]
+
+
+class Copula:
+    def fit_copula(self, u):
+        return {"rho": jnp.mean(u)}
+
+    def copula_logpdf(self, u, params):
+        return params["rho"] * jnp.sum(u, axis=1)
+
+    def fit_marginals(self, x):
+        margin = Margin()
+        return {
+            "marginals": (
+                (margin, {"s": jnp.asarray(2.0)}),
+                (margin, {"s": jnp.asarray(4.0)}),
+            )
+        }
+
+
+class Sampler:
+    def rvs(self, size, params, key):
+        draws = np.full(size, float(params["a"]))
+        draws[1] = np.nan
+        return draws
+
+    def rvs32(self, size, params, key):
+        return np.full(size, float(params["a"]), dtype=np.float32)
+
+
+standin = types.ModuleType("copulax.standin")
+standin.Mean = Mean
+standin.combine = combine
+standin.copula = Copula()
+standin.sampler = Sampler()
+sys.modules["copulax.standin"] = standin
+
+two_stage = "standin.combine"
+copula = "standin.copula"
+y = {"$input": "y"}
+table = {
+    (two_stage, "mean"): {
+        "model": {"object": "standin.Mean", "kwargs": {"shift": 1.0}},
+        "method": "fit",
+        "call": [y],
+        "kwargs": {},
+    },
+    (two_stage, "scale"): {
+        "model": {"object": "standin.Mean", "kwargs": {"shift": 0.0}},
+        "method": "fit",
+        "call": [
+            {"$fitted": "mean", "$method": "residuals", "$call": [y],
+             "$output": "residuals"}
+        ],
+        "kwargs": {},
+    },
+    (copula, "fit_copula"): {
+        "method": "fit_copula",
+        "call": [{"$input": "u"}],
+        "kwargs": {},
+        "loglikelihood": "copula_logpdf",
+    },
+    (copula, "fit_marginals"): {
+        "method": "fit_marginals",
+        "call": [{"$input": "x"}],
+        "kwargs": {},
+        "loglikelihood": "marginals",
+    },
+}
+
+
+def case(obj, case_id, method, **args):
+    return cases.Case(obj, case_id, method, "fit", False, args)
+
+
+both = [{"$fitted": "mean"}, {"$fitted": "scale"}]
+recorded = (
+    case(two_stage, "default", "__call__", call=both),
+    case(copula, "fit_copula", "fit_copula", fit="fit_copula"),
+    case(copula, "fit_marginals", "fit_marginals", fit="fit_marginals"),
+)
+mistakes = {
+    "unknown field": case(
+        two_stage, "unknown", "__call__", call=[{"$fitted": "mean", "$bogus": 1}]
+    ),
+    "attribute and method": case(
+        two_stage,
+        "attribute-and-method",
+        "__call__",
+        call=[{"$fitted": "mean", "$attribute": "params", "$method": "residuals"}],
+    ),
+    "call without method": case(
+        two_stage, "call-only", "__call__", call=[{"$fitted": "mean", "$call": [y]}]
+    ),
+    "gradient through a fitted object": case(
+        copula,
+        "grad/fitted",
+        "copula_logpdf",
+        fitted="fit_copula",
+        call=[{"$input": "u"}],
+        grad={"wrt": 0, "name": "u"},
+    ),
+    "gradient through a fitted argument": case(
+        two_stage, "grad/deferred", "__call__", call=both, grad={"wrt": 0, "name": "a"}
+    ),
+}
+cases.fit_configurations = lambda: dict(table)
+cases.all_cases = lambda include_dropped=False: recorded + tuple(mistakes.values())
+inputs = {
+    "standin.combine/y": np.array([1.0, 2.0, 3.0]),
+    "standin.copula/u": np.array([[0.2, 0.4], [0.6, 0.8]]),
+    "standin.copula/x": np.array([[1.0, 2.0], [3.0, 4.0]]),
+}
+
+result = {"outputs": {}, "errors": {}, "refused": {}}
+for obj in (two_stage, copula):
+    report = driver.run_cases(
+        obj, "fit", inputs, case_ids=[c.case_id for c in recorded if c.obj == obj]
+    )
+    for key, value in report.outputs.items():
+        value = np.asarray(value)
+        result["outputs"][f"{obj}/{key}"] = (
+            value.item() if value.dtype.kind in "fU" else value.tolist()
+        )
+    result["errors"].update(report.errors)
+for label, mistake in mistakes.items():
+    try:
+        driver.run_cases(mistake.obj, "fit", inputs, case_ids=[mistake.case_id])
+    except Exception as error:
+        result["refused"][label] = [type(error).__name__, str(error)]
+
+sampler = "standin.sampler"
+recipes = {
+    f"{sampler}/params": {"build": "literal", "value": {"a": 1.5}},
+    f"{sampler}/nan": {
+        "build": "sample", "obj": sampler, "method": "rvs",
+        "params": f"{sampler}/params", "size": 4, "seed": 0,
+    },
+    f"{sampler}/float32": {
+        "build": "sample", "obj": sampler, "method": "rvs32",
+        "params": f"{sampler}/params", "size": 4, "seed": 0,
+    },
+    f"{sampler}/a": {"build": "literal", "value": [1.0, 2.0, 3.0]},
+    f"{sampler}/b": {"build": "literal", "value": [1.0, 2.0]},
+    f"{sampler}/m": {"build": "literal", "value": [[1.0, 2.0], [3.0, 4.0]]},
+    f"{sampler}/uneven": {"build": "columns", "of": [f"{sampler}/a", f"{sampler}/b"]},
+    f"{sampler}/matrix": {"build": "columns", "of": [f"{sampler}/m", f"{sampler}/m"]},
+}
+cases.input_recipes = lambda: dict(recipes)
+for name in ("nan", "float32", "uneven", "matrix"):
+    args = {"call": [{"$input": name}]}
+    reader = cases.Case(sampler, name, "rvs", "eval", True, args)
+    try:
+        driver.make_inputs([reader])
+    except Exception as error:
+        result["refused"][name] = [type(error).__name__, str(error)]
+"""
+    result = run_isolated(code, x64=True, timeout=600.0)
+    outputs = result["outputs"]
+    assert sorted(outputs) == [
+        "standin.combine/default/ratio",
+        "standin.copula/fit_copula/loglikelihood",
+        "standin.copula/fit_copula/params.rho",
+        "standin.copula/fit_marginals/loglikelihood.0",
+        "standin.copula/fit_marginals/loglikelihood.1",
+        "standin.copula/fit_marginals/params.marginals.0.0",
+        "standin.copula/fit_marginals/params.marginals.0.1.s",
+        "standin.copula/fit_marginals/params.marginals.1.0",
+        "standin.copula/fit_marginals/params.marginals.1.1.s",
+    ]
+    # "mean" fits y, sum 6, shifted by 1: scale 7.  "scale" fits the residuals y / 7
+    # of "mean", sum 6 / 7, unshifted.  The function divides the second by the first.
+    assert outputs["standin.combine/default/ratio"] == pytest.approx(6.0 / 49.0)
+    # rho is the mean of u, 0.5; the log-density sums rho times each row's sum.
+    assert outputs["standin.copula/fit_copula/params.rho"] == pytest.approx(0.5)
+    assert outputs["standin.copula/fit_copula/loglikelihood"] == pytest.approx(1.0)
+    for index, (scale, column_sum) in enumerate(((2.0, 4.0), (4.0, 6.0))):
+        stem = "standin.copula/fit_marginals"
+        assert outputs[f"{stem}/params.marginals.{index}.0"] == "margin"
+        assert outputs[f"{stem}/params.marginals.{index}.1.s"] == scale
+        assert outputs[f"{stem}/loglikelihood.{index}"] == -column_sum / scale
+    assert result["errors"] == {}
+    item = "{'$fitted': 'mean', "
+    gradient = "a gradient is not taken through a fitted object"
+    assert result["refused"] == {
+        "unknown field": [
+            "ValueError",
+            f"unknown fields ['$bogus'] in {item}'$bogus': 1}}",
+        ],
+        "attribute and method": [
+            "ValueError",
+            f"{item}'$attribute': 'params', '$method': 'residuals'}}: an attribute "
+            "or a method, not both",
+        ],
+        "call without method": [
+            "ValueError",
+            f"{item}'$call': [{{'$input': 'y'}}]}}: '$call' and '$output' need "
+            "'$method'",
+        ],
+        "gradient through a fitted object": [
+            "ValueError",
+            f"standin.copula/grad/fitted: {gradient}",
+        ],
+        "gradient through a fitted argument": [
+            "ValueError",
+            f"standin.combine/grad/deferred: {gradient}",
+        ],
+        "nan": [
+            "ValueError",
+            "standin.sampler/nan: 1 of the 4 draws of standin.sampler.rvs are not "
+            "finite",
+        ],
+        "float32": [
+            "TypeError",
+            "standin.sampler/float32: the draws have dtype float32, not float64",
+        ],
+        "uneven": [
+            "ValueError",
+            "standin.sampler/uneven: the columns must be one-dimensional and of one "
+            "length, not [(3,), (2,)]",
+        ],
+        "matrix": [
+            "ValueError",
+            "standin.sampler/matrix: the columns must be one-dimensional and of one "
+            "length, not [(2, 2), (2, 2)]",
+        ],
+    }
 
 
 def test_driver_records_library_behaviour_but_not_its_own_mistakes():
@@ -1274,8 +1598,11 @@ def test_nothing_compared_refusal():
         "non-portable cases are compared with --mode exact in the environment that "
         "recorded them"
     )
-    assert nothing_compared_refusal(1, 0, line).startswith(
+    assert nothing_compared_refusal(1, 0, line) == (
         "the check compares nothing: the one selected case is non-portable, and "
+        "close mode does not compare it (mode: close (auto: jax 0.10.2 -> 0.11.0)); "
+        "non-portable cases are compared with --mode exact in the environment that "
+        "recorded them"
     )
 
 
@@ -1962,15 +2289,6 @@ def test_snapshot_error_is_a_runtime_error():
 # The recorded store under DATA
 # ---------------------------------------------------------------------------
 
-#: The precisions recorded under ``DATA``: both.
-RECORDED_PRECISIONS: tuple[str, ...] = PRECISIONS
-
-#: The tiers recorded under ``DATA`` in each precision.
-RECORDED_TIERS: dict[str, tuple[str, ...]] = {
-    "float64": ("eval", "fit"),
-    "float32": ("eval", "fit"),
-}
-
 
 def _recorded_outputs(precision: str) -> dict[str, dict[str, np.ndarray]]:
     """Return the outputs recorded under ``DATA`` in one precision, by object."""
@@ -1980,25 +2298,11 @@ def _recorded_outputs(precision: str) -> dict[str, dict[str, np.ndarray]]:
     }
 
 
-def _recorded_entries(
+def _entries(
     table: dict[tuple[str, str, str], str], precision: str
 ) -> dict[tuple[str, str, str], str]:
-    """Return the entries of a table for the cases of the tiers recorded in a
-    precision."""
-    tier_of = {(case.obj, case.case_id): case.tier for case in cases.all_cases()}
-    return {
-        key: value
-        for key, value in table.items()
-        if key[0] == precision
-        and tier_of.get((key[1], key[2])) in RECORDED_TIERS[precision]
-    }
-
-
-def test_recorded_tiers_are_tiers_of_the_recorded_precisions():
-    """Every precision recorded has its tiers, each a tier of the case list."""
-    assert set(RECORDED_TIERS) == set(RECORDED_PRECISIONS)
-    for tiers in RECORDED_TIERS.values():
-        assert tiers and set(tiers) <= set(cases.TIERS)
+    """Return the entries of a table for one precision."""
+    return {key: value for key, value in table.items() if key[0] == precision}
 
 
 def test_recorded_store_is_sound():
@@ -2007,12 +2311,12 @@ def test_recorded_store_is_sound():
     assert verify_store(DATA) == []
 
 
-@pytest.mark.parametrize("precision", RECORDED_PRECISIONS)
+@pytest.mark.parametrize("precision", PRECISIONS)
 def test_recorded_store_holds_every_case_once(precision):
-    """Every case of the recorded tiers has outputs in the precision, no other case
-    has, flags agree."""
+    """Every case of both tiers has outputs in the precision, no other case has,
+    flags agree."""
     entries = read_manifest(DATA)["entries"]
-    flags = _flags(RECORDED_TIERS[precision])
+    flags = _flags()
     stored = set()
     for obj, outputs in _recorded_outputs(precision).items():
         for key in outputs:
@@ -2024,14 +2328,11 @@ def test_recorded_store_holds_every_case_once(precision):
 
 
 def test_recorded_inputs_are_those_the_cases_read():
-    """The inputs are float64 or names of distributions, each read by some case of a
-    recorded tier, and every input those cases read is stored."""
+    """The inputs are float64 or names of distributions, each read by some case, and
+    every input the cases read is stored."""
     inputs = read_inputs(DATA)
     recipes = cases.input_recipes()
-    tiers = {tier for recorded in RECORDED_TIERS.values() for tier in recorded}
-    needed = cases.required_inputs(
-        [case for case in cases.all_cases() if case.tier in tiers]
-    )
+    needed = cases.required_inputs(cases.all_cases())
     for name, array in inputs.items():
         assert cases.input_group(name, recipes) in needed, name
         if name.endswith("/dist"):
@@ -2073,7 +2374,7 @@ def test_recorded_second_parameter_sets_are_the_rescaled_first():
         assert stored["p1"] == cases.rescale_params(family, stored["p0"]), family
 
 
-@pytest.mark.parametrize("precision", RECORDED_PRECISIONS)
+@pytest.mark.parametrize("precision", PRECISIONS)
 def test_recorded_errors_and_dtypes_are_those_listed(precision):
     """The stored exceptions and off-precision outputs are exactly the tables'."""
     working = np.dtype(precision)
@@ -2088,8 +2389,7 @@ def test_recorded_errors_and_dtypes_are_those_listed(precision):
                 dtypes.setdefault((precision, obj, case_id), set()).add(
                     array.dtype.name
                 )
-    assert errors == _recorded_entries(cases.EXPECTED_ERRORS, precision)
+    assert errors == _entries(cases.EXPECTED_ERRORS, precision)
     assert dtypes == {
-        key: {name}
-        for key, name in _recorded_entries(cases.EXPECTED_DTYPES, precision).items()
+        key: {name} for key, name in _entries(cases.EXPECTED_DTYPES, precision).items()
     }
