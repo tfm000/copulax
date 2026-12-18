@@ -101,7 +101,8 @@ Which values of an option of a fit, or of ``univariate_fitter`` and
   The estimator's own cases pin what each of its names computes; the fit's case pins
   that the option reaches the estimator, or that it does not: under ``method="em"``
   the fits of ``mvt_gh`` and ``mvt_skewed_t`` ignore ``cov_method`` and start from
-  Pearson's covariance (defect N-29), so their two records there are equal.
+  Pearson's covariance (N-29, an open question of ``UNDECIDED`` in
+  ``test_known_defects.py``), so their two records there are equal.
 - ``batch_univariate_fitter`` takes the three options of ``univariate_fitter`` and
   builds on the same code, where each value is recorded on its own: beside its
   default case it has one in which all three take a value other than the default
@@ -1709,8 +1710,9 @@ BATCH_FITTER_OPTIONS: dict[str, str] = {
 #: The fits that hand an option on unchanged to multivariate.cov or multivariate.corr,
 #: by object: the fitting method, the option, and the estimator it reaches.  Under
 #: method="em" the fits of mvt_gh and mvt_skewed_t do not hand cov_method on: they
-#: start from Pearson's covariance whatever is passed (defect N-29), so their record
-#: with the option equals the one without it.
+#: start from Pearson's covariance whatever is passed (N-29, an open question of
+#: UNDECIDED in test_known_defects.py), so their record with the option equals the
+#: one without it.
 ESTIMATOR_OPTIONS: dict[str, tuple[str, str, str]] = {
     "multivariate.mvt_gh": ("fit", "cov_method", "multivariate.cov"),
     "multivariate.mvt_normal": ("fit", "sigma_method", "multivariate.cov"),
