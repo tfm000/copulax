@@ -9,9 +9,9 @@ on:
 # Every job below runs against the dependency versions recorded in uv.lock, so
 # two runs of the same commit install the same thing and an unrelated upstream
 # release cannot turn a pull request red. The lockfile, not pyproject.toml,
-# decides which versions are installed, with three exceptions that no job takes
+# decides which versions are installed, except for three packages no job takes
 # from it: pip itself, which the package-install job upgrades to its newest
-# release, and the build backend (setuptools and wheel), which every build of
+# release, and setuptools and wheel, the build backend, which every build of
 # the package installs within the ranges of pyproject.toml's [build-system].
 # What these jobs leave out runs on a timer from scheduled.yml: the heavy tier
 # on macOS and Windows every night, at Python 3.13, and every week the slow
@@ -56,12 +56,12 @@ jobs:
       - name: Export the locked versions as pip constraints
         run: |
           uv export --frozen --extra dev --no-emit-project --no-hashes -o constraints.txt
-          # A check that the export carries the lock's pins. quadax is the one
-          # dependency whose newest release (0.3.1) breaks the library's
-          # import, so if the export ever stopped pinning it, the installs
-          # below would take that release and fail in a way that hides the
-          # cause. The version here is uv.lock's: change it in the same commit
-          # as any lockfile change that moves quadax.
+          # A check, on one pin, that the export still pins what uv.lock
+          # records. quadax is the pin chosen because its release 0.3.1 breaks
+          # the library's import, so if the export stopped pinning it, the
+          # installs below would take that release and fail in a way that
+          # hides the cause. The version here is uv.lock's: change it in the
+          # same commit as any lockfile change that moves quadax.
           if ! grep -qx 'quadax==0.2.13' constraints.txt; then
             echo "::error::constraints.txt does not pin quadax==0.2.13"
             exit 1
