@@ -33,6 +33,7 @@ import jax.numpy as jnp
 import pytest
 
 from copulax.tests._isolated import REPO_ROOT, child_environment, run_isolated
+from copulax.tests._precision import X64
 
 SNIPPET = "import jax.numpy as jnp\nresult = {'dtype': str(jnp.asarray(1.0).dtype)}"
 
@@ -287,13 +288,15 @@ def test_a_test_that_restores_the_flag_passes():
     """Switching the flag inside a test is allowed if the test restores it.
 
     The per-test check in ``conftest.py`` reads the flag after the test, so
-    only a flag that is still switched then is an error.
+    only a flag that is still switched then is an error. The test switches the
+    flag away from the run's value, :data:`X64`, and restores that value.
     """
-    jax.config.update("jax_enable_x64", False)
+    jax.config.update("jax_enable_x64", not X64)
     try:
-        assert jnp.asarray(1.0).dtype == jnp.float32
+        expected = jnp.float32 if X64 else jnp.float64
+        assert jnp.asarray(1.0).dtype == expected
     finally:
-        jax.config.update("jax_enable_x64", True)
+        jax.config.update("jax_enable_x64", X64)
 
 
 def test_a_test_that_leaves_the_flag_switched_is_an_error(tmp_path):

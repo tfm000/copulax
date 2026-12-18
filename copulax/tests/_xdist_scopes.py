@@ -22,7 +22,8 @@ whose bracket id is not exactly a label, or that has none, keeps its class
 unit: the 30 tests with composite ids such as
 ``[arma11_garch11_normal-0.05]``, and the 21 methods in 7 classes that take
 the ``arma11_garch11_normal`` fit through the unparametrised ``base_fit``
-fixture, so that label can still be fitted on up to three more workers.
+fixture, so that label can still be fitted on up to n − 1 more workers of
+a run with n workers (three more under ``-n 4``).
 Fits made outside the matrix module are repeated on whichever workers take
 their classes, so the sum over the workers' ``[fit-registry]`` lines of a
 ``-n 4 --dist loadscope`` run of the not-slow suite is not a fixed number:

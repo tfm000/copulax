@@ -1,9 +1,10 @@
-"""Print a memory and disk sample every 15 seconds, for the CI test legs.
+"""Print a memory and disk sample every 15 seconds, for CI jobs short of memory.
 
-A workflow step starts this script in the background before pytest and kills
-it afterwards. The samples go to the step's live log, which is the only trace
-that survives when a runner is shut down for running out of memory: post-steps
-never run in that case.
+The pytest legs of ``tests.yml`` and its job that compares the recorded outputs
+start this script in the background, in the step that runs their command and
+before pytest or the recorded-outputs check, and kill it afterwards. The samples
+go to the step's live log, which is the only trace that survives when a runner
+is shut down for running out of memory: post-steps never run in that case.
 
 Usage, from a workflow step on any runner OS::
 

@@ -16,8 +16,12 @@ such as ``float-32`` cannot quietly select the default.
 This module only reads the environment.  It imports neither ``jax`` nor
 ``copulax`` itself, so ``conftest.py`` can read :data:`X64` and set the flag
 before anything that depends on it runs.  ``conftest.py`` also does the rest:
-it sets the flag, deselects the tests of the other mode and stops the run if
-a test module changes the flag while it is collected.
+before it sets the flag it stops the run if a copulax module other than the
+few it lists has been imported already, since such a module may have built
+its arrays in the wrong precision; it sets the flag, deselects the tests of
+the other mode and stops the run if a test module changes the flag while it
+is collected; and after each test it reads the flag again, reports a test
+that leaves the flag changed as an error of that test and sets the flag back.
 """
 
 import os
