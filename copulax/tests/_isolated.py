@@ -15,9 +15,10 @@ import os
 import subprocess
 import sys
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 
-__all__ = ["REPO_ROOT", "run_isolated"]
+__all__ = ["REPO_ROOT", "child_environment", "run_isolated"]
 
 #: Root of the repository, found from this file's location so that it does
 #: not depend on the directory a run was started from.  Child processes start
@@ -51,13 +52,42 @@ with open(result_path, "w", encoding="utf-8") as handle:
 """
 
 
+def child_environment(extra: Mapping[str, str] | None = None) -> dict[str, str]:
+    """Return the environment a child interpreter of the test suite starts with.
+
+    A copy of this process's environment without ``JAX_ENABLE_X64``, so the
+    child's precision is the one it sets itself and not one inherited by
+    accident, and with ``PYTHONIOENCODING`` set to ``utf-8``, so its output
+    decodes the same way on every platform.  ``extra`` is applied last and
+    may override either.
+
+    Parameters
+    ----------
+    extra : mapping of str to str, optional
+        Variables to set over the copy.  Default is none.
+
+    Returns
+    -------
+    dict of str to str
+        A new dictionary; this process's environment is not changed.
+    """
+    environment = {
+        name: value for name, value in os.environ.items() if name != "JAX_ENABLE_X64"
+    }
+    environment["PYTHONIOENCODING"] = "utf-8"
+    if extra is not None:
+        environment.update(extra)
+    return environment
+
+
 def run_isolated(code: str, *, x64: bool, timeout: float = 600.0) -> dict[str, object]:
     """Run ``code`` in a fresh interpreter and return the ``result`` it assigns.
 
-    The interpreter is started from the repository root.  ``JAX_ENABLE_X64``
-    is removed from its environment and ``jax_enable_x64`` is set to ``x64``
-    before the first line of ``code`` runs, so the snippet starts with the
-    precision it was asked for, whatever the environment of this process says.
+    The interpreter is started from the repository root, in the environment
+    :func:`child_environment` builds, so ``JAX_ENABLE_X64`` is not in it, and
+    ``jax_enable_x64`` is set to ``x64`` before the first line of ``code``
+    runs, so the snippet starts with the precision it was asked for,
+    whatever the environment of this process says.
     A check of import order passes ``x64=False`` and enables x64 inside the
     snippet, after ``import copulax``.
 
@@ -100,10 +130,7 @@ def run_isolated(code: str, *, x64: bool, timeout: float = 600.0) -> dict[str, o
     ... )
     {'dtype': 'float32'}
     """
-    environment = {
-        name: value for name, value in os.environ.items() if name != "JAX_ENABLE_X64"
-    }
-    environment["PYTHONIOENCODING"] = "utf-8"
+    environment = child_environment()
 
     with tempfile.TemporaryDirectory() as scratch:
         snippet_path = Path(scratch) / "snippet.py"

@@ -29,7 +29,7 @@ import jax
 import jax.numpy as jnp
 import pytest
 
-from copulax.tests._isolated import REPO_ROOT, run_isolated
+from copulax.tests._isolated import REPO_ROOT, child_environment, run_isolated
 
 SNIPPET = "import jax.numpy as jnp\nresult = {'dtype': str(jnp.asarray(1.0).dtype)}"
 
@@ -73,11 +73,6 @@ def _run_child_pytest(
     subprocess.CompletedProcess
         The finished child run, with its combined output in ``stdout``.
     """
-    child_environment = {
-        name: value for name, value in os.environ.items() if name != "JAX_ENABLE_X64"
-    }
-    child_environment["PYTHONIOENCODING"] = "utf-8"
-    child_environment.update(environment)
     return subprocess.run(
         [
             sys.executable,
@@ -92,7 +87,7 @@ def _run_child_pytest(
             *arguments,
         ],
         cwd=REPO_ROOT,
-        env=child_environment,
+        env=child_environment(environment),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
