@@ -51,7 +51,7 @@ _imported_too_early = sorted(
 if _imported_too_early:
     raise RuntimeError(
         "copulax modules were imported before conftest.py set jax_enable_x64, "
-        "so any array they built at import has the wrong precision: "
+        "so an array they built at import may have the wrong precision: "
         f"{', '.join(_imported_too_early)}.  Import nothing from copulax ahead "
         "of this conftest (in a plugin given with -p, a sitecustomize or a "
         "conftest.py above copulax/tests/)."
