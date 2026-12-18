@@ -2328,12 +2328,14 @@ def test_auto_exact_check_names_a_python_or_numpy_change(recorded, tmp_path, cap
     ]
 
 
-def test_child_refuses_a_wrong_flag_and_a_module_loaded_too_early():
+def test_child_refuses_a_wrong_flag_and_a_module_loaded_too_early(tmp_path):
     """A child stops before its first case when its precision was not set as asked.
 
     Started with ``jax_enable_x64`` off, it refuses a float64 request; after a
     precision-sensitive module is imported, it refuses a float32 request too.  No
-    module of that list is loaded by importing the driver.
+    module of that list is loaded by importing the driver.  Its output root is a
+    folder of the test, so that a refusal that failed to stop the child would write
+    there and not into the repository, and the folder stays empty.
     """
     code = """
 import importlib
@@ -2347,7 +2349,7 @@ request = {
     "tier": "eval",
     "case_ids": ["normal/bias=True"],
     "inputs_root": None,
-    "output_root": "unused",
+    "output_root": OUTPUT_ROOT,
 }
 result = {}
 result["loaded"] = [name for name in PRECISION_SENSITIVE_MODULES if name in sys.modules]
@@ -2362,7 +2364,9 @@ try:
 except RuntimeError as error:
     result["fresh"] = str(error)
 """
-    result = run_isolated(code, x64=False, timeout=600.0)
+    result = run_isolated(
+        f"OUTPUT_ROOT = {str(tmp_path)!r}\n" + code, x64=False, timeout=600.0
+    )
     assert result["loaded"] == []
     assert result["flag"] == (
         "before the first case: jax_enable_x64 is False, but the precision is float64"
@@ -2370,6 +2374,7 @@ except RuntimeError as error:
     prefix = "these modules were loaded before the child set its precision: "
     assert result["fresh"].startswith(prefix)
     assert result["imported"] in result["fresh"][len(prefix) :].split(", ")
+    assert not any(tmp_path.iterdir())
 
 
 def test_snapshot_error_is_a_runtime_error():
