@@ -99,7 +99,9 @@ Which values of an option of a fit, or of ``univariate_fitter`` and
   ``multivariate.corr`` (:data:`ESTIMATOR_OPTIONS`): its default and one other value,
   ``"spearman"``, for each recorded value of ``method``, on the data of dimension 2.
   The estimator's own cases pin what each of its names computes; the fit's case pins
-  that the option reaches the estimator.
+  that the option reaches the estimator, or that it does not: under ``method="em"``
+  the fits of ``mvt_gh`` and ``mvt_skewed_t`` ignore ``cov_method`` and start from
+  Pearson's covariance (defect N-29), so their two records there are equal.
 - ``batch_univariate_fitter`` takes the three options of ``univariate_fitter`` and
   builds on the same code, where each value is recorded on its own: beside its
   default case it has one in which all three take a value other than the default
@@ -155,6 +157,7 @@ __all__ = [
     "case_references",
     "configuration_dependencies",
     "fit_configurations",
+    "in_tier",
     "input_group",
     "input_present",
     "input_recipes",
@@ -199,6 +202,24 @@ class Case:
     tier: str
     portable: bool
     args: Mapping[str, object]
+
+
+def in_tier(case: Case, tier: str) -> bool:
+    """Whether a case is selected by a tier argument.
+
+    Parameters
+    ----------
+    case : Case
+        The case.
+    tier : {"eval", "fit", "all"}
+        A tier of :data:`TIERS`, or ``"all"`` for both.
+
+    Returns
+    -------
+    bool
+        True when ``tier`` is ``"all"`` or the case's own tier.
+    """
+    return tier == "all" or case.tier == tier
 
 
 # ---------------------------------------------------------------------------
@@ -1686,7 +1707,10 @@ BATCH_FITTER_OPTIONS: dict[str, str] = {
 }
 
 #: The fits that hand an option on unchanged to multivariate.cov or multivariate.corr,
-#: by object: the fitting method, the option, and the estimator it reaches.
+#: by object: the fitting method, the option, and the estimator it reaches.  Under
+#: method="em" the fits of mvt_gh and mvt_skewed_t do not hand cov_method on: they
+#: start from Pearson's covariance whatever is passed (defect N-29), so their record
+#: with the option equals the one without it.
 ESTIMATOR_OPTIONS: dict[str, tuple[str, str, str]] = {
     "multivariate.mvt_gh": ("fit", "cov_method", "multivariate.cov"),
     "multivariate.mvt_normal": ("fit", "sigma_method", "multivariate.cov"),
@@ -2371,6 +2395,12 @@ def case_configurations(case: Case) -> tuple[str, ...]:
     return _unique(direct + _fitted_references(rest))
 
 
+def _configuration_arguments(spec: Mapping[str, object]) -> tuple[object, ...]:
+    """Return a configuration's arguments: its constructor's, positional, keyword."""
+    model = dict(spec.get("model", {}))
+    return (model.get("kwargs", {}), spec.get("call", []), spec.get("kwargs", {}))
+
+
 def configuration_dependencies(spec: Mapping[str, object]) -> tuple[str, ...]:
     """Return the configurations whose fitted objects a configuration's arguments name.
 
@@ -2385,9 +2415,11 @@ def configuration_dependencies(spec: Mapping[str, object]) -> tuple[str, ...]:
         The configurations of the ``$fitted`` items of its constructor's arguments,
         its positional and its keyword arguments, without repetition.
     """
-    model = dict(spec.get("model", {}))
-    parts = [model.get("kwargs", {}), spec.get("call", []), spec.get("kwargs", {})]
-    return _unique(name for part in parts for name in _fitted_references(part))
+    return _unique(
+        name
+        for part in _configuration_arguments(spec)
+        for name in _fitted_references(part)
+    )
 
 
 def needed_configurations(
@@ -2466,13 +2498,7 @@ def case_references(case: Case) -> tuple[str, ...]:
     if configurations:
         table = fit_configurations()
         for name in needed_configurations(case.obj, configurations, table):
-            spec = table[(case.obj, name)]
-            model = dict(spec.get("model", {}))
-            for part in (
-                model.get("kwargs", {}),
-                spec.get("call", []),
-                spec.get("kwargs", {}),
-            ):
+            for part in _configuration_arguments(table[(case.obj, name)]):
                 names += _item_references(part)
     return _unique(f"{case.obj}/{name}" for name in names)
 

@@ -22,10 +22,15 @@ A child does one of two tasks:
 
 A case calls the library the way a user does: the public method is called directly,
 not inside ``jax.jit`` or ``jax.vmap``, and a gradient is :func:`jax.grad` of a function
-that calls the public method and sums its result.  Only the library call and
-:func:`jax.block_until_ready` stand inside the ``try`` that turns an exception into the
-``__error__`` output; building the arguments and converting the results stand outside
-it, so that a mistake of the driver fails the child instead of being recorded.
+that calls the public method and sums its result.  Building the arguments and
+converting the results stand outside the ``try`` that turns an exception into the
+``__error__`` output, so that a mistake of the driver there fails the child instead of
+being recorded.  Inside it stand the library call and :func:`jax.block_until_ready`
+and, in the fit tier, what needs a fitted object: making a configuration, and taking
+the attribute, calling the method or taking the entry that a ``$fitted`` item names.
+A misspelled ``$attribute``, ``$method`` or ``$output`` is therefore recorded as the
+case's exception, which a recording refuses unless
+:data:`~copulax.tests._snapshots.cases.EXPECTED_ERRORS` lists it.
 
 A case of the fit tier needs one or more fit configurations
 (:func:`~copulax.tests._snapshots.cases.fit_configurations`).  Before the first case
@@ -87,7 +92,10 @@ PRECISION_SENSITIVE_MODULES: tuple[str, ...] = (
     "copulax._src.timeseries._se",
 )
 
-#: The methods of a DataScaler case.
+#: The methods of DataScaler that :func:`_prepare_scaler` knows how to call.  It is
+#: the driver's own list, not a copy of ``cases.SCALER_METHODS``: a method the case
+#: table gains without a call here fails the child, where reading the table's list
+#: would let it fall through to ``inverse_transform``.
 _SCALER_METHODS = ("fit", "transform", "inverse_transform", "fit_transform")
 
 
@@ -982,7 +990,7 @@ def run_cases(
     selected = [
         case
         for case in snapshot_cases.all_cases()
-        if case.obj == obj and (tier == "all" or case.tier == tier)
+        if case.obj == obj and snapshot_cases.in_tier(case, tier)
     ]
     if case_ids is not None:
         known = {case.case_id for case in selected}

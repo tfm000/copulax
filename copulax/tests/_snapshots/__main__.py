@@ -173,7 +173,7 @@ def select_cases(cases: Iterable[Case], *, tier: str, only: str | None) -> list[
     return [
         case
         for case in cases
-        if (tier == "all" or case.tier == tier)
+        if snapshot_cases.in_tier(case, tier)
         and (only is None or only in f"{case.obj}/{case.case_id}")
     ]
 
@@ -273,14 +273,14 @@ def nothing_compared_refusal(
     if n_selected == 0 or n_compared > 0:
         return None
     selected = (
-        "the one selected case is"
+        "the one selected case is non-portable, and close mode does not compare it"
         if n_selected == 1
-        else f"all {n_selected} selected cases are"
+        else f"all {n_selected} selected cases are non-portable, and close mode "
+        "compares none of them"
     )
     return (
-        f"the check compares nothing: {selected} non-portable, and close mode "
-        f"compares none of them ({mode_line}); non-portable cases are compared with "
-        "--mode exact in the environment that recorded them"
+        f"the check compares nothing: {selected} ({mode_line}); non-portable cases "
+        "are compared with --mode exact in the environment that recorded them"
     )
 
 
