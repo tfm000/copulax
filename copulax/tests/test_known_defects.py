@@ -872,6 +872,13 @@ KNOWN_DEFECTS: dict[str, str] = {
         "shrinks: `ljung_box` of the squares of 500 standard normals times 1e-8 is "
         "0.0072078 where it is 10.511156."
     ),
+    "N-86": (
+        "The root-finding path of `ppf` in float32: Large quantiles are resolved only "
+        "to a few percent, because every value is the tangent of a float32 angle and "
+        "near ±π/2 neighbouring values lie 7.6 % apart at 6.4e5, so the Student-t "
+        "quantile at ν = 0.5 and q = 4e-4, −642,807, which lies inside the bracket, "
+        "comes back as −664,006.5."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -967,7 +974,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 172
+REGISTER_ROWS = 173
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -13919,4 +13926,57 @@ def test_n_85_acf_variance_floor(case):
     assert correct, (
         f"{case} on 200 copies of 3.5: {value.tolist()}, where the statistic is 0/0 "
         "(NaN, or a refusal)"
+    )
+
+
+@known_defect("N-86")
+@pytest.mark.float32
+def test_n_86_brent_quantile_float32_resolution():
+    """The Student-t quantile on the Brent path in float32, inside the bracket.
+
+    N-86: the Brent path solves F(x(t)) = q for t and returns x(t) = tan(πt/2)
+    (``_map_ninfinf`` of quadax, through ``_tspace_to_x``, ``_ppf.py:79-82``), so in
+    float32 every value it can return is the tangent of a float32 angle. Near ±π/2
+    consecutive float32 angles are 1.19e-7 apart, a relative step in x of
+    1.19e-7 / (π/2 − |angle|): 7.6 % near 6.4e5, 1.2 % near 1e5. Correct: the
+    quantile to relative 1e-4, the tolerance the suite applies to this call in
+    float32, which is the close mode of the recorded outputs
+    (``_snapshots/store.py:152-155``, for the float32 values of
+    ``ppf(..., brent=True)`` of this family, ``_snapshots/cases.py:570-577``), and
+    the tolerance of the Brent path against scipy in float64 (``test_ppf.py:86``);
+    about 1,000 float32 spacings at 6.4e5. The reference is scipy's quantile; the
+    probability float32 holds moves it by 5.1e-8 relative. NaN does not pass: the
+    quantile lies inside the bracket, so the solver can reach it (B2-2 is the row
+    of the quantiles beyond the bracket).
+
+    Today, at ν = 0.5 (μ = 0, σ = 1) and q = 4e-4, the path returns −664,006.5
+    where the quantile is −642,807.0, relative 3.30e-2. The quantile lies inside the
+    float32 bracket, whose lower end gives −664,006.5 with a cdf of 3.9356e-4, below
+    q. Measured, not asserted: relative 7.0e-3 at q = 4.5e-4, 1.18e-2 at 5e-4 and
+    8.7e-4 at 1e-3, where the quantile is −102,849. In float64 the same call returns
+    −642,822.0, 2.3e-5 off, because there the quantile lies beyond the bracket
+    (B2-2); so the test is float32 only, and it checks first that the probability
+    is held in float32.
+
+    The failure holds on every machine. The consecutive float32 angles −1.5707948
+    and −1.5707947 give −664,006.5 and −615,301.8, 3.30 % and 4.28 % from the
+    quantile, and no float32 angle lies between them. The solver's point stays in
+    the bracket, where the tangent is monotone: within 1e-6 of −1 the slope's step
+    t ± 1e-8 rounds to t, so the correction step is 0 (N-26). So whatever point it
+    ends on, and whatever the rounding of a machine's float32 tangent (here within
+    1.4e-8 of the float64 tangent of the same angle), the value is at least 3.3 %
+    from the quantile, 330 times the tolerance.
+    """
+    q = 4e-4
+    params = {"nu": 0.5, "mu": 0.0, "sigma": 1.0}
+    _require(
+        jnp.asarray([q]).dtype == jnp.float32,
+        f"the probability is held as {jnp.asarray([q]).dtype}, not float32",
+    )
+    expected = float(scipy.stats.t(0.5).ppf(q))
+    _require_finite(expected, "scipy's quantile")
+    observed = _brent_quantile(student_t, q, params)
+    assert abs(observed / expected - 1.0) <= 1e-4, (
+        f"ppf(brent=True) of {student_t.name} {params} at q = {q!r} in float32: "
+        f"observed {observed!r}, not within 1e-4 of {expected!r}"
     )
