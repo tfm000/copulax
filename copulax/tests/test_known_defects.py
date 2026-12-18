@@ -187,10 +187,11 @@ KNOWN_DEFECTS: dict[str, str] = {
         "tails are inaccurate even at standard parameters."
     ),
     "B2-2": (
-        "The root-finding path of `ppf` once the `_EPS` clamp is removed: Far-tail "
-        "quantiles come back as wrong finite numbers: beyond ±6.4e5 they lie outside "
-        "the `_T_EPS = 1e-6` bracket, and inside it the solver's sign test loses the "
-        "root when a product of residuals underflows."
+        "The root-finding path of `ppf`: Far-tail quantiles come back as wrong finite "
+        "numbers: beyond ±6.4e5 they lie outside the `_T_EPS = 1e-6` bracket (for the "
+        "Student-t law at ν = 0.5 within the `_EPS` clamp today, and there with the "
+        "wrong sign), and inside it the solver's sign test loses the root when a "
+        "product of residuals underflows (once the clamp is removed)."
     ),
     "B2-3": (
         "`skewed_t.cdf`, upper tail: The cdf is high by a constant 5.23e-11 for "
@@ -2374,6 +2375,27 @@ def test_b2_1_default_quantile_tails():
             1e-300,
             id="gen-normal-q1e-300",
         ),
+        pytest.param(
+            student_t,
+            {"nu": 0.5, "mu": 0.0, "sigma": 1.0},
+            scipy.stats.t(0.5),
+            1e-5,
+            id="t0.5-q1e-5",
+        ),
+        pytest.param(
+            student_t,
+            {"nu": 0.5, "mu": 0.0, "sigma": 1.0},
+            scipy.stats.t(0.5),
+            3e-5,
+            id="t0.5-q3e-5",
+        ),
+        pytest.param(
+            student_t,
+            {"nu": 0.5, "mu": 0.0, "sigma": 1.0},
+            scipy.stats.t(0.5),
+            1e-4,
+            id="t0.5-q1e-4",
+        ),
     ],
 )
 def test_b2_2_quantile_beyond_solver_reach(dist, params, reference, q):
@@ -2386,13 +2408,18 @@ def test_b2_2_quantile_beyond_solver_reach(dist, params, reference, q):
     probabilities) as: NaN, or within 1e-6 relative of
     scipy's quantile, −8.76544e7 for the Student-t law with ν = 2.5 at q = 1e-20,
     −37.0471 for the standard normal law and −26.1963 for the generalised normal
-    law with β = 2 (μ = 0, α = 1) at q = 1e-300.
+    law with β = 2 (μ = 0, α = 1) at q = 1e-300, and −1.02849e9, −1.14277e8 and
+    −1.02849e7 for the Student-t law with ν = 0.5 (μ = 0, σ = 1) at q = 1e-5, 3e-5
+    and 1e-4. At ν = 0.5 scipy's values equal, to the last digit, −√(ν(1/b − 1))
+    with b the inverse of the regularised incomplete beta function I(·; ν/2, ½)
+    at 2q.
 
-    Today the library returns −87.643, −4.2649 and −3.0157, the quantiles at
-    q = 1e-5, because the Brent path clips q to [1e-5, 1 − 1e-5] before it solves
-    (D-4a-14a). Without the clip it would still return a wrong finite number in
-    each case. It solves F(x(t)) = q for t in [−1 + 1e-6, 1 − 1e-6] with
-    x(t) = tan(πt/2), so x runs from −636,619.77 to 636,619.77, and:
+    The first three cases show once the clip is removed. Today the library returns
+    −87.643, −4.2649 and −3.0157 for them, the quantiles at q = 1e-5, because the
+    Brent path clips q to [1e-5, 1 − 1e-5] before it solves (D-4a-14a). Without the
+    clip it would still return a wrong finite number in each case. It solves
+    F(x(t)) = q for t in [−1 + 1e-6, 1 − 1e-6] with x(t) = tan(πt/2), so x runs
+    from −636,619.77 to 636,619.77, and:
 
     * Student-t, ν = 2.5: the cdf at x = −636,619.77 is already 2.2e-15, above q,
       so the quantile lies beyond the bracket and F(x(t)) − q has the same sign at
@@ -2409,6 +2436,25 @@ def test_b2_2_quantile_beyond_solver_reach(dist, params, reference, q):
       the iteration ends at −636,619.77 too. Besides, the library's cdf of this
       law is exactly 0 below x = −5.9216, where the true value is 2.8e-17, so a
       test of sign that did not underflow would end there, not at −26.1963.
+
+    The three cases at ν = 0.5 show today, inside the clip (q = 1e-5 is its edge),
+    and the value returned has the wrong sign: +669,973.17, +748,347.72 and
+    +1,267,173.97. The cdf at the lower end of the bracket is 4.0194e-4, above each
+    q, so each quantile lies beyond the bracket, 16 to 1,600 times farther out than
+    −636,619.77, and F(x(t)) − q is positive at both ends. The iteration stays at the
+    lower end, t = −1 + 1e-6, and the final implicit-function step subtracts the
+    residual over its central-difference slope, 200.97: to first order
+    2e-6 · (1 − q / 4.0194e-4), here 1.950e-6, 1.851e-6 and 1.502e-6. That carries
+    t past −1, by 9.50e-7, 8.51e-7 and 5.02e-7, and at t = −1 the map tan(πt/2)
+    passes its pole, so x turns large and positive. The step is finite and shorter
+    than the bracket, so the solver keeps it, and it passes the pole by at least
+    5e-7, a first-order margin that no rounding moves (the spacing of float64 near
+    −1 is 1.1e-16). A value of the wrong sign makes observed / expected negative,
+    more than 1 away from 1, so the assertion fails on every machine whatever the
+    magnitude. In float32 the slope is a central difference of step 1e-8, below the
+    spacing of float32 numbers, so it is 0 and the step is dropped (N-26): the path
+    returns the bracket's end, −664,006.5, wrong but of the right sign. The test is
+    not run in float32, as none of its cases is.
     """
     observed = _brent_quantile(dist, q, params)
     expected = float(reference.ppf(q))
