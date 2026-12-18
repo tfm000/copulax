@@ -691,11 +691,12 @@ def test_option_values_are_the_library_sets_where_it_holds_one():
     ``None`` are the keys of the library's table of goodness-of-fit tests, in its
     order; and the values of ``cov_type`` that cases pass to ``cov_matrix``, with
     the default of ``ArmaGarch.cov_matrix``, which its cases without the option
-    record, are the library's set of accepted covariance types.  The other options
-    with a fixed set of values (``metric``, ``distributions``, ``regression``,
-    ``lags_choice``, ``on`` and the modes of ``init`` of a fitted model's methods)
-    are checked by tuples and branches inside the library's functions, which leave
-    no set for a test to read.
+    record, are the library's set of accepted covariance types.  The values of
+    ``regression`` are held to the library's tables of critical values by the test
+    below.  The other options with a fixed set of values (``metric``,
+    ``distributions``, ``lags_choice``, ``on`` and the modes of ``init`` of a fitted
+    model's methods) are checked by tuples and branches inside the library's
+    functions, which leave no set for a test to read.
     """
     code = """
 import inspect
@@ -725,6 +726,52 @@ result = {
     assert passed
     assert result["default"] not in passed
     assert sorted(passed | {result["default"]}) == result["cov_type"]
+
+
+def test_regression_values_are_the_keys_of_the_critical_value_tables():
+    """The values of ``regression`` that cases record are the library's own keys.
+
+    ``adf`` and the ``adf_residuals`` of every fitted model index the library's
+    table of Dickey-Fuller critical values by ``regression`` once it has validated
+    it, and ``kpss`` and ``kpss_residuals`` index the table of KPSS critical values,
+    so each value they accept is a key of its table.  Read in a child: for every
+    method of the cases that is passed ``regression``, the values that its cases
+    pass, with the default of the method, which its cases without the option
+    record, are exactly the keys of its table; a value that the library gains or
+    drops, or that a case misspells, fails.
+    """
+    passed: dict[tuple[str, str], set[str]] = {}
+    for case in cases.all_cases():
+        kwargs = dict(case.args).get("kwargs", {})
+        if "regression" in kwargs:
+            key = (case.obj, case.method)
+            passed.setdefault(key, set()).add(str(kwargs["regression"]))
+    assert passed
+
+    def test_name(obj: str, method: str) -> str:
+        """Return ``"adf"`` or ``"kpss"``, the test whose table the method uses."""
+        name = obj.rpartition(".")[2] if method == "__call__" else method
+        assert name in ("adf", "kpss", "adf_residuals", "kpss_residuals"), (obj, method)
+        return name.partition("_")[0]
+
+    code = f"""
+import inspect
+
+from copulax._src.timeseries._unit_root import _ADF_CRIT, _KPSS_CRIT
+from copulax.tests._snapshots.driver import resolve
+
+result = {{"adf": sorted(_ADF_CRIT), "kpss": sorted(_KPSS_CRIT), "defaults": []}}
+for obj, method in {sorted(passed)!r}:
+    function = resolve(obj) if method == "__call__" else getattr(resolve(obj), method)
+    default = inspect.signature(function).parameters["regression"].default
+    result["defaults"].append([obj, method, default])
+"""
+    result = run_isolated(code, x64=True, timeout=600.0)
+    assert result["adf"] and result["kpss"]
+    assert len(result["defaults"]) == len(passed)
+    for obj, method, default in result["defaults"]:
+        values = passed[(obj, method)] | {default}
+        assert sorted(values) == result[test_name(obj, method)], (obj, method)
 
 
 def test_fit_inputs_are_drawn_once_from_their_samplers():
