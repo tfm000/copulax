@@ -38,7 +38,10 @@ The merge itself replaces the root's files one at a time, each in one step: a
 recording interrupted while it merges leaves files that no longer match the manifest,
 and every later ``record`` or ``check`` refuses that root as not sound.  Restore the
 root from version control (``git checkout -- copulax/tests/_snapshots/data`` for the
-default root) and record again.  The root and the timings file are resolved first:
+default root), delete the files the merge created that version control does not track
+(``git clean -f -- copulax/tests/_snapshots/data``: the file of an object new to the
+store would otherwise stay, and the store would be refused as holding an unexpected
+array) and record again.  The root and the timings file are resolved first:
 the children start in the repository root, whatever the working folder of this
 process, and the messages name the resolved paths.
 
@@ -1184,11 +1187,13 @@ def record(
         :data:`~copulax.tests._snapshots.cases.EXPECTED_ERRORS` and
         :data:`~copulax.tests._snapshots.cases.EXPECTED_DTYPES`, or no case reads
         any input any more.  The message says which.  The reasons found once the
-        run children have ended are all given, each on a line of its own that
-        starts with ``refused:``, and so is the refusal of a recording that would
-        mix two environments; the failures of input-building children follow the
-        message's first line.  A child that failed is named with what it printed,
-        one that ran out of time with the limit and what it printed until then.
+        run children have ended are all given, each beginning on a line of its own
+        that starts with ``refused:``, and so is the refusal of a recording that
+        would mix two environments; the failures of input-building children follow
+        the message's first line.  A child that failed is named with what it printed,
+        one that ran out of time with the limit and what it printed until then, and
+        that reason runs over as many lines as the child printed, of which only the
+        first starts with ``refused:``.
     """
     _check_arguments(precision, tier, jobs)
     root, timings = _resolved_paths(root, timings)
