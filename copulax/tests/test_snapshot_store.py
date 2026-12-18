@@ -1163,7 +1163,8 @@ def test_case_of_splits_at_the_last_slash():
 def test_writers_refuse_names_that_would_not_survive_storage(tmp_path):
     """Names that storage would alter, or that would break a line, are refused.
 
-    The zip format alters some names, and NumPy's reader others.
+    The zip format alters some names, and NumPy's reader others.  An object name
+    that only resembles a name Windows reserves for a device is accepted.
     """
     value = np.array([1.0])
     # Each name with the reason it is refused for.  The reasons are matched: the
@@ -1211,6 +1212,13 @@ def test_writers_refuse_names_that_would_not_survive_storage(tmp_path):
     with pytest.raises(ValueError, match=r"'x\.npy' ends in '\.npy'"):
         write_inputs(tmp_path, {"x": value, "x.npy": 2 * value})
     assert not any(tmp_path.iterdir())
+
+    # The part before the first '.' is the whole device name, so a name that only
+    # begins with one, ends with one after a '.', or has another digit, is accepted.
+    names = ("console.x", "conx", "com10.a", "lpt10.b", "nul_x.gamma", "univariate.con")
+    for obj in names:
+        write_outputs(tmp_path, "float64", obj, {"case/value": value})
+    assert stored_objects(tmp_path, "float64") == sorted(names)
 
 
 def test_readers_refuse_an_archive_with_a_name_ending_in_npy(tmp_path):
