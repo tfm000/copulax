@@ -1191,9 +1191,11 @@ def record(
         that starts with ``refused:``, and so is the refusal of a recording that
         would mix two environments; the failures of input-building children follow
         the message's first line.  A child that failed is named with what it printed,
-        one that ran out of time with the limit and what it printed until then, and
-        that reason runs over as many lines as the child printed, of which only the
-        first starts with ``refused:``.
+        one that ran out of time with the limit and what it printed until then: the
+        reason of either is a first line that names the child, followed by its output
+        (a single line when a child that ran out of time printed nothing).  Among the
+        reasons given once the run children have ended, only that first line starts
+        with ``refused:``.
     """
     _check_arguments(precision, tier, jobs)
     root, timings = _resolved_paths(root, timings)
