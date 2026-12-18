@@ -1175,11 +1175,14 @@ def test_the_four_tables_partition_the_register():
 def test_expected_failure_marks_live_only_here():
     """Only the files of ``ALLOWED`` contain the word ``xfail``, and each still does.
 
-    No other test file contains the word ``known_defect`` either, which the name of
-    this module also contains: a file that imports :func:`known_defect` marks
-    expected failures without the word ``xfail``. The files read are those under
-    ``copulax/tests`` in the working tree, the files a run of the suite collects
-    from, whether git tracks them or not.
+    No other test file names :func:`known_defect` either, as a whole word: a file
+    that imports or applies it marks expected failures without the word ``xfail``,
+    and a file that only mentions it is refused as well. The name of this module,
+    ``test_known_defects.py``, does not hold the name as a whole word (``test_``
+    comes before it and ``s`` after it), so a file may refer to the module by its
+    file name. The files read are those under ``copulax/tests`` in the working
+    tree, the files a run of the suite collects from, whether git tracks them or
+    not.
     """
     this_module = Path(__file__).resolve()
     tests = this_module.parent
@@ -1194,10 +1197,10 @@ def test_expected_failure_marks_live_only_here():
         for name in sorted(containing - ALLOWED.keys())
     ]
     problems += [
-        f"{name}: contains the word 'known_defect'; the test of a known defect is a "
-        "function of this module"
+        f"{name}: names 'known_defect'; the test of a known defect is a function of "
+        "this module"
         for name, text in sorted(texts.items())
-        if "known_defect" in text
+        if re.search(r"\bknown_defect\b", text)
     ]
     for name in sorted(ALLOWED):
         path = tests / name
@@ -1213,8 +1216,7 @@ def test_expected_failure_marks_live_only_here():
         f"{len(problems)} problem(s). A test marks an expected failure through "
         "known_defect in this module. Another test file may contain the word 'xfail' "
         "only as a key of ALLOWED, with the reason, and leaves ALLOWED once it no "
-        "longer does; it never contains the word 'known_defect':\n"
-        + "\n".join(problems)
+        "longer does; it never names 'known_defect':\n" + "\n".join(problems)
     )
 
 
