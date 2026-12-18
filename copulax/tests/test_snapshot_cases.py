@@ -2040,6 +2040,40 @@ def test_check_refuses_a_store_that_is_not_sound(recorded, tmp_path, capsys):
     assert "is not sound" in capsys.readouterr().err
 
 
+def test_a_stored_array_of_an_unsupported_dtype_is_a_store_that_is_not_sound(
+    recorded, tmp_path, capsys
+):
+    """Both commands answer a complex array in a stored file with 2, not a traceback.
+
+    The readers refuse the dtype with :class:`TypeError`, and a refusal of the store
+    is exit code 2; code 1 is the code of differences.  ``record`` reads the stored
+    arrays through the manifest's check when the store has one, and by itself when it
+    has none.
+    """
+    root = _copy(recorded, tmp_path)
+    path = root / "float64" / "stats.skew.npz"
+    with np.load(path, allow_pickle=False) as archive:
+        arrays = {name: archive[name] for name in archive.files}
+    name = "normal/bias=True/value"
+    arrays[name] = arrays[name].astype(np.complex128)
+    np.savez(path, **arrays)
+    base = ["--precision", "float64", "--tier", "eval", "--root", str(root)]
+    for command_name in ("check", "record"):
+        before = _files(root)
+        assert main([command_name, *base, "--only", SKEW]) == 2
+        errors = capsys.readouterr().err
+        assert "is not sound: " in errors
+        assert "arrays of dtype complex128 are not supported" in errors
+        assert _files(root) == before
+    (root / "manifest.json").unlink()
+    before = _files(root)
+    assert main(["record", *base, "--only", SKEW]) == 2
+    errors = capsys.readouterr().err
+    assert "is not sound: " in errors
+    assert "arrays of dtype complex128 are not supported" in errors
+    assert _files(root) == before
+
+
 def test_check_refuses_portable_flags_that_differ(recorded, tmp_path, capsys):
     """A manifest whose portable flags differ from the case list stops ``check``."""
     root = _copy(recorded, tmp_path)

@@ -1617,6 +1617,8 @@ def verify_store(root: Path) -> list[Difference]:
         If the store has no manifest.
     ValueError
         If the manifest or a stored file is malformed.
+    TypeError
+        If a stored array's dtype is not supported.
     """
     root = Path(root)
     entries = read_manifest(root)["entries"]

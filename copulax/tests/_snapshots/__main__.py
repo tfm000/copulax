@@ -867,10 +867,18 @@ def _manifest_or_none(root: Path) -> dict | None:
 
 
 def _require_sound(root: Path) -> None:
-    """Refuse a store whose files are malformed or do not match its manifest."""
+    """Refuse a store whose files are malformed or do not match its manifest.
+
+    Raises
+    ------
+    SnapshotError
+        If the manifest or a stored file is malformed, a stored array has a dtype
+        the store does not support, or the stored arrays differ from the manifest's
+        entries.
+    """
     try:
         differences = verify_store(root)
-    except ValueError as error:
+    except (ValueError, TypeError) as error:
         raise SnapshotError(f"the store under {root} is not sound: {error}") from error
     if differences:
         raise SnapshotError(
@@ -1198,7 +1206,7 @@ def record(
     try:
         stored = _stored_keys(root)
         existing_inputs = _stored_inputs(root)
-    except ValueError as error:
+    except (ValueError, TypeError) as error:
         raise SnapshotError(f"the store under {root} is not sound: {error}") from error
     if manifest is None and (stored or existing_inputs):
         raise SnapshotError(
