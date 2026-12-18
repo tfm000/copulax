@@ -8092,13 +8092,9 @@ def test_n_9_fit_small_scale_start(family):
             "the library's asymmetric generalised normal log-density against "
             "_agn_logpdf at ζ = 0, α = 1, κ = −0.5",
         )
-        result = scipy.optimize.minimize(
-            lambda p: -np.sum(_agn_logpdf(x, *p)),
-            x0=[0.0, 1.0, -0.5],
-            method="Nelder-Mead",
-            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
+        maximum = _nelder_mead_maximum(
+            lambda p: float(np.sum(_agn_logpdf(x, *p))), [[0.0, 1.0, -0.5]]
         )
-        _require(bool(result.success), f"the outside maximisation: {result.message}")
         base = {
             key: float(value)
             for key, value in asym_gen_normal.fit(jnp.asarray(x)).params.items()
@@ -8107,9 +8103,9 @@ def test_n_9_fit_small_scale_start(family):
             np.sum(_agn_logpdf(x, base["zeta"], base["alpha"], base["kappa"]))
         )
         _require(
-            loglik_base >= -float(result.fun) - 5.0,
+            loglik_base >= maximum - 5.0,
             f"the reference fit {base} has log-likelihood {loglik_base!r}, more than 5 "
-            f"below {-float(result.fun)!r}, that of the outside maximisation",
+            f"below {maximum!r}, that of the outside maximisation",
         )
         reference = {
             "zeta": c * base["zeta"],
