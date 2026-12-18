@@ -9656,7 +9656,7 @@ def test_n_34_asym_gen_normal_fit_maximum(sample):
       and ``exp`` and may differ in the last place on another platform. A draw is
       2·(exp(Z/2) − 1) with Z standard normal, and one last place of exp(Z/2) moves
       the first saved value by 4.7e-7 relative, because exp(Z/2) − 1 cancels there by
-      a factor of 4.95, and the other three by 1.4e-7 or less, so the tolerance covers
+      a factor of 4.95, and the other three by 1.42e-7 or less, so the tolerance covers
       about twenty last places at the first value. The maximum, the bound 0.01 below
       it and the fit's log-likelihood are all computed in the test from the draws as
       returned, so a difference within that tolerance reaches no saved number the
@@ -10194,7 +10194,7 @@ def test_n_42_negative_theta_three_dimensions(family, theta, function):
     (Kolmogorov-Smirnov statistics 0.57 and 0.14 on 4,000 draws). The correct
     behaviour: NaN from the three functions, or an error where the dimension is known
     before tracing; the six cases below the bound accept a ``ValueError`` or values
-    none of which is finite.
+    that are all NaN.
 
     Between the bound and 0 the copula exists, and ``copula_logpdf`` and
     ``copula_cdf`` are right today: at θ = −0.5 (Frank) and −0.2 (AMH) the
@@ -10206,8 +10206,8 @@ def test_n_42_negative_theta_three_dimensions(family, theta, function):
     frailty from |θ| while the AMH class sets it to 1, the cause of rows D-4a-4b and
     D-4b-1, whose tests draw in two dimensions. The correct draws are those of the
     copula, or the same refusal as below the bound. The two cases inside the range
-    take 20,000 draws with key 0 and accept a ``ValueError``, values none of which is
-    finite, or draws that pass two checks: each margin's Kolmogorov-Smirnov statistic
+    take 20,000 draws with key 0 and accept a ``ValueError``, values that are all
+    NaN, or draws that pass two checks: each margin's Kolmogorov-Smirnov statistic
     below the critical value at the level 2Φ(−4) = 6.3e-5, 0.01608 for 20,000 draws
     (the test of D-4b-1 compares the p-value with the same level), and at the corners
     (0.5, 0.5, 0.5), (0.3, 0.6, 0.8) and (0.9, 0.2, 0.7) the share of draws at or
@@ -10217,12 +10217,19 @@ def test_n_42_negative_theta_three_dimensions(family, theta, function):
     (Frank) and 7.0, 6.3 and 7.3 (AMH) standard errors below C. Draws of the copula
     by the conditional method, coordinate k from the cdf ψ⁽ᵏ⁻¹⁾(t_k)/ψ⁽ᵏ⁻¹⁾(t_{k−1})
     with t_k = φ(u₁) + … + φ(u_k), pass both checks at the same θ with NumPy seeds 0,
-    1 and 2: statistics of 0.0091 or less, corners within 1.92 standard errors.
+    1 and 2: statistics of 0.0091 or less, corners within 1.92 standard errors. The
+    two checks cannot tell the copula from another with uniform margins and the same
+    weak dependence: the exchangeable Gaussian copula with the same Kendall's τ
+    (−0.0554 for Frank at θ = −0.5 and −0.0424 for AMH at θ = −0.2, its correlation
+    sin(πτ/2)) lies within 0.84 standard errors of C at the three corners, and in
+    three dimensions |τ| is at most 0.077 anywhere in the valid range (Frank at its
+    bound; 0.056 for AMH). They do tell it from independence, which lies 8.7 (Frank)
+    and 6.5 (AMH) standard errors from C at the first corner.
     Whoever repairs D-4a-4b and D-4b-1 for every dimension leaves this row with
     passing and failing cases under one mark: the two cases inside the range then
     pass, the four density and distribution-function cases below the bound still
     fail, and the two draw cases below it pass only if the repaired sampler returns
-    no finite value or refuses there.
+    NaN or refuses there.
 
     Guards, so that the call itself is shown to work: below the bound, the same call
     with the same θ in two dimensions, and with θ = 3 (Frank) or 0.7 (AMH) in three,
@@ -10231,7 +10238,7 @@ def test_n_42_negative_theta_three_dimensions(family, theta, function):
     inside the range returns finite values, and there the distribution function
     equals the closed form to relative 1e-12. Inside the range, the library's 20,000
     draws at θ = 3 (Frank) or 0.7 (AMH) with key 0 pass both checks: statistics of
-    0.0071 or less, corners within 2.42 standard errors. Not asserted here: any
+    0.00715 or less, corners within 2.422 standard errors. Not asserted here: any
     dimension above three, and the value of the bound there, which rises towards 0 as
     the dimension grows; the values at θ < 0 in two dimensions, where the draws are
     rows D-4a-4b (Frank) and D-4b-1 (AMH). The AMH class's note gives the range of
@@ -10285,16 +10292,17 @@ def test_n_42_negative_theta_three_dimensions(family, theta, function):
     if raised(library_call, ValueError):
         return
     values = np.asarray(returned["value"], dtype=float)
-    finite = int(np.sum(np.isfinite(values)))
+    not_a_number = int(np.sum(np.isnan(values)))
     if theta == below:
-        assert finite == 0, (
+        assert not_a_number == values.size, (
             f"{family} {function} at θ = {theta} in three dimensions, below the "
-            f"bound: {finite} of {values.size} values finite, e.g. "
-            f"{values.ravel()[:3].tolist()}"
+            f"bound: {values.size - not_a_number} of {values.size} values not NaN, "
+            f"e.g. {values.ravel()[:3].tolist()}"
         )
         return
-    if finite == 0:
+    if not_a_number == values.size:
         return
+    finite = int(np.sum(np.isfinite(values)))
     assert values.shape == (size, 3) and finite == values.size, (
         f"{family} draws at θ = {theta} in three dimensions: shape {values.shape}, "
         f"{finite} of {values.size} values finite"
