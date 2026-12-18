@@ -10206,9 +10206,8 @@ def _negative_theta_call(
     params = {"copula": {"theta": jnp.asarray(theta)}}
     u = jnp.asarray(_N42_POINTS[:, :dim])
     if function == "copula_rvs":
-        return lambda: copula.copula_rvs(
-            size=size, params=params, key=jax.random.PRNGKey(0), dim=dim
-        )
+        key = jax.random.PRNGKey(0)
+        return lambda: copula.copula_rvs(size=size, params=params, key=key, dim=dim)
     return lambda: getattr(copula, function)(u, params=params)
 
 
