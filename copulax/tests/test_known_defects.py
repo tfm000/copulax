@@ -9069,14 +9069,14 @@ def test_n_25_egarch_zero_start(model):
     the joint model). On these data the first standardised residual is −4.3e5 and the
     next log-variance 1.3e5.
 
-    What "zero" should mean for a recursion in log σ² is not yet decided, and the test
-    accepts each defensible outcome: NaN or a ``ValueError`` (a variance of 0 has no
-    logarithm); the log-likelihood of the recursion started at the floor,
-    log σ²₀ = log(1e-12) and z₀ = 0, −94546568814.6; or the log-likelihood with the
-    recursion's own state at zero, log σ²₀ = 0 and z₀ = 0, −752.739011785. The last two
-    come from a NumPy roll of the documented recursion (relative tolerance 1e-10),
-    which is tied first to the library at the ``"sample"`` start (log σ²₀ = log of the
-    sample variance, z₀ = 0), where the two agree to 4e-16 relative.
+    A variance of 0 has no logarithm, so "zero" has more than one defensible meaning
+    for a recursion in log σ², and the test accepts each: NaN or a ``ValueError``;
+    the log-likelihood of the recursion started at the floor, log σ²₀ = log(1e-12)
+    and z₀ = 0, −94546568814.6; or the log-likelihood with the recursion's own state
+    at zero, log σ²₀ = 0 and z₀ = 0, −752.739011785. The last two come from a NumPy
+    roll of the documented recursion (relative tolerance 1e-10), which is tied first
+    to the library at the ``"sample"`` start (log σ²₀ = log of the sample variance,
+    z₀ = 0), where the two agree to 4e-16 relative.
     """
     omega, alpha, size, beta = -0.02, -0.10, 0.20, 0.95
     y = np.random.default_rng(2026).standard_normal(500)
@@ -9229,11 +9229,16 @@ def test_n_27_gen_normal_fit_maximum():
     and at the fit, and must be at least the normal's.
 
     The sample: 500 draws of N(2.9, 2.4²) from NumPy's generator seeded 136
-    (:func:`_gen_normal_sample`). Today the fit is μ 2.884094, α 3.286729,
-    β 1.887537, 0.127525 below the maximum. On 200 such samples (seeds 0 to 199) the
-    median shortfall is 5.4e-4 and the largest 0.128, this one; the status audit of
-    December 2026 recorded 0.232 on its own normal sample of 500, 0.042 below the
-    nested normal's maximum. Tolerance 0.01: the scheme run to convergence ends at
+    (:func:`_gen_normal_sample`), chosen as the worst of 200 such samples (seeds 0
+    to 199). Today the fit is μ 2.884094, α 3.286729, β 1.887537, 0.127525 below
+    the maximum. Over the 200 the median shortfall is 5.4e-4, below the tolerance,
+    and 31 samples fall short by more than it. The defect is that a fit named for the
+    maximum stops short of it on some samples, not on a typical one, so any sample
+    that it leaves more than the tolerance below the maximum is its evidence; the
+    worst leaves the widest margin, 12.75 times the tolerance, so that the failure
+    does not depend on how one machine rounds. The status audit of December 2026
+    recorded 0.232 on its own normal sample of 500, 0.042 below the nested normal's
+    maximum. Tolerance 0.01: the scheme run to convergence ends at
     the maximum to rounding (15 passes on the audit's sample), and today's fit is 13
     times further away.
     """
