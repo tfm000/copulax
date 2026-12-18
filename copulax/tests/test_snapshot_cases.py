@@ -736,9 +736,8 @@ def test_regression_values_are_the_keys_of_the_critical_value_tables():
     it, and ``kpss`` and ``kpss_residuals`` index the table of KPSS critical values,
     so each value they accept is a key of its table.  Read in a child: for every
     method of the cases that is passed ``regression``, the values that its cases
-    pass, with the default of the method, which its cases without the option
-    record, are exactly the keys of its table; a value that the library gains or
-    drops, or that a case misspells, fails.
+    pass, with the default of the method, are exactly the keys of its table; a value
+    that the library gains or drops, or that a case misspells, fails.
     """
     passed: dict[tuple[str, str], set[str]] = {}
     for case in cases.all_cases():
