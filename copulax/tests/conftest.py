@@ -9,7 +9,7 @@ import importlib
 import os
 import sys
 from types import ModuleType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import jax
 
@@ -30,6 +30,9 @@ from quadax import quadgk
 
 from copulax.tests._timeseries_helpers import STANDARD, series, shared_fit
 from copulax.univariate import normal, student_t
+
+if TYPE_CHECKING:
+    from copulax.tests._xdist_scopes import FitScopeScheduling
 
 # ---------------------------------------------------------------------------
 # Session-wide JAX configuration
@@ -851,7 +854,9 @@ def pytest_sessionfinish(
 
 
 @pytest.hookimpl(optionalhook=True)
-def pytest_xdist_make_scheduler(config: pytest.Config, log: Any) -> Any:
+def pytest_xdist_make_scheduler(
+    config: pytest.Config, log: Any
+) -> "FitScopeScheduling | None":
     """Keep the tests that share an ARMA-GARCH matrix fit on one xdist worker.
 
     ``--dist loadscope`` stays the mode the suite is run with; what changes
@@ -864,6 +869,16 @@ def pytest_xdist_make_scheduler(config: pytest.Config, log: Any) -> Any:
     The hook specification belongs to ``pytest-xdist``, so the hook is
     declared optional and the scheduler is imported only once the hook runs.
     A run without xdist never calls it, and this conftest still loads.
+
+    xdist calls the hook in the controller, which collects no tests and so
+    loads only its initial conftests.  The hook therefore takes effect only
+    when this file is one of them: when ``copulax/tests/`` or a path inside
+    it is on the command line, as in every invocation the project documents
+    and every CI leg.  In a run started without a path from the repository
+    root (a bare ``pytest -n 4 --dist loadscope``), or with ``--pyargs``,
+    only the workers load this file; the hook is never called, xdist builds
+    its own ``--dist loadscope`` scheduler, nothing fails, and the tests of
+    one matrix label can again be fitted on several workers.
 
     Parameters
     ----------
