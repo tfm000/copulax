@@ -9337,7 +9337,7 @@ def test_n_27_gen_normal_fit_maximum():
     and 31 samples fall short by more than it. The defect is that a fit named for the
     maximum stops short of it on some samples, not on a typical one, so any sample
     that it leaves more than the tolerance below the maximum is its evidence; the
-    worst leaves the widest margin, 12.75 times the tolerance, so that the failure
+    worst falls short by the most, 12.75 times the tolerance, so that the failure
     does not depend on how one machine rounds. The status audit of December 2026
     recorded 0.232 on its own normal sample of 500, 0.042 below the nested normal's
     maximum. Tolerance 0.01: the scheme run to convergence ends at
