@@ -20,6 +20,10 @@ The convention:
   not raise" asserts ``not raised(...)``, and every call of :func:`raised` names the
   exception class it is about, so that an exception of another class inside the call
   stays a real failure.
+* A known-defect test fails on every platform, precision and dependency set the suite
+  runs on, because its failure follows from the arithmetic of the defect and not from
+  how one machine compiled or how far one solver stepped. A marked test that passes
+  anywhere fails that run, since the mark is strict.
 * No other test module marks expected failures; ``ALLOWED`` lists the exceptions.
 * Every defect the audit registered is a key of exactly one of ``KNOWN_DEFECTS``,
   ``UNDECIDED``, ``NO_TEST`` and ``FIXED``. A defect that no test can serve is in
@@ -29,6 +33,7 @@ The convention:
 
 import importlib
 import importlib.util
+import inspect
 import json
 import os
 import re
@@ -1053,13 +1058,21 @@ _ID_FORM = re.compile(r"^(A3|B[1-9]|D-4a|D-4b|D-5|N)-[0-9]+[a-d]?$")
 
 
 def test_every_defect_has_exactly_one_test():
-    """Each key of ``KNOWN_DEFECTS`` has exactly one test, one that pytest collects.
+    """Each key of ``KNOWN_DEFECTS`` has exactly one test, which no mark skips.
 
-    The test of a defect is a function defined in this module, and its own name is the
-    only global of the module whose name begins with ``test`` and that is bound to it.
-    That name is ``test_``, then the id in lower case with its hyphens as underscores,
-    then one more underscore, and the function is the test of no other id. No id
-    outside ``KNOWN_DEFECTS`` has a test.
+    The test of a defect is a function defined in this module with ``def``, not
+    ``async def``, and without ``__test__ = False``, and its own name is the only
+    global of the module whose name begins with ``test`` and that is bound to it:
+    a function that pytest collects. That name is ``test_``, then the id in lower
+    case with its hyphens as underscores, then one more underscore, and the function
+    is the test of no other id. Its marks hold one ``xfail``, the one that
+    :func:`known_defect` adds, and no ``skip`` or ``skipif``. No id outside
+    ``KNOWN_DEFECTS`` has a test.
+
+    What this rule cannot see shows in the tally of every run of the module: a test
+    that skips itself from its body, or whose parameter list is empty, counts as
+    skipped, and a carrier that pytest does not collect for another reason, such as
+    a fixture, is missing from the count of expected failures.
     """
 
     def name_of(test: Callable[..., object]) -> str:
@@ -1090,25 +1103,41 @@ def test_every_defect_has_exactly_one_test():
             _, ids = carried.setdefault(id(test), (name, []))
             ids.append(defect_id)
             short_name = getattr(test, "__name__", "")
-            # pytest collects every function bound to a global of this module whose
-            # name begins with "test". The carrier must be defined in this module, and
-            # its own name must be the only such global bound to it.
+            # pytest collects a function bound to a global of this module whose name
+            # begins with "test", unless it is a coroutine function or its __test__
+            # is false. The carrier must be such a function, defined in this module,
+            # and its own name must be the only such global bound to it. A name
+            # without the prefix is reported alone: renaming it is the first fix.
+            collected = (
+                inspect.isfunction(test)
+                and not inspect.iscoroutinefunction(test)
+                and bool(getattr(test, "__test__", True))
+            )
             defined_here = getattr(test, "__module__", None) == __name__
             bound_names = [
                 global_name
                 for global_name, value in module_globals.items()
                 if global_name.startswith("test") and value is test
             ]
-            if not (defined_here and bound_names == [short_name]):
-                problems.append(
-                    f"{defect_id}: {name} is not a function of this module bound to "
-                    "exactly one global whose name begins with test, its own name; "
-                    "define it once, in this module, at the top level, under one name"
-                )
             if not short_name.startswith(prefix):
                 problems.append(
                     f"{defect_id}: {name} does not begin with {prefix}; rename it so "
                     "that it does"
+                )
+            elif not (collected and defined_here and bound_names == [short_name]):
+                problems.append(
+                    f"{defect_id}: {name} is not a function that pytest collects, "
+                    "defined in this module and bound to exactly one global whose "
+                    "name begins with test, its own name; define it once with def, "
+                    "in this module, at the top level, under one name, and leave its "
+                    "__test__ unset"
+                )
+            marks = [mark.name for mark in getattr(test, "pytestmark", [])]
+            if marks.count("xfail") != 1 or {"skip", "skipif"} & set(marks):
+                problems.append(
+                    f"{defect_id}: {name} carries the marks {marks}; its one xfail "
+                    "mark is the one known_defect adds, and no skip or skipif mark "
+                    "may hide it"
                 )
     for name, ids in carried.values():
         distinct = sorted(set(ids))
@@ -1143,17 +1172,31 @@ def test_the_four_tables_partition_the_register():
 
 
 def test_expected_failure_marks_live_only_here():
-    """Only the files of ``ALLOWED`` contain the word ``xfail``, and each still does."""
+    """Only the files of ``ALLOWED`` contain the word ``xfail``, and each still does.
+
+    No other test file contains the word ``known_defect`` either, which the name of
+    this module also contains: a file that imports :func:`known_defect` marks
+    expected failures without the word ``xfail``. The files read are those under
+    ``copulax/tests`` in the working tree, the files a run of the suite collects
+    from, whether git tracks them or not.
+    """
     this_module = Path(__file__).resolve()
     tests = this_module.parent
-    containing = {
-        path.relative_to(tests).as_posix()
+    texts = {
+        path.relative_to(tests).as_posix(): path.read_text(encoding="utf-8")
         for path in tests.rglob("*.py")
-        if path != this_module and "xfail" in path.read_text(encoding="utf-8")
+        if path != this_module
     }
+    containing = {name for name, text in texts.items() if "xfail" in text}
     problems = [
         f"{name}: contains the word 'xfail' and is not a key of ALLOWED"
         for name in sorted(containing - ALLOWED.keys())
+    ]
+    problems += [
+        f"{name}: contains the word 'known_defect'; the test of a known defect is a "
+        "function of this module"
+        for name, text in sorted(texts.items())
+        if "known_defect" in text
     ]
     for name in sorted(ALLOWED):
         path = tests / name
@@ -1169,7 +1212,8 @@ def test_expected_failure_marks_live_only_here():
         f"{len(problems)} problem(s). A test marks an expected failure through "
         "known_defect in this module. Another test file may contain the word 'xfail' "
         "only as a key of ALLOWED, with the reason, and leaves ALLOWED once it no "
-        "longer does:\n" + "\n".join(problems)
+        "longer does; it never contains the word 'known_defect':\n"
+        + "\n".join(problems)
     )
 
 
