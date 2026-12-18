@@ -9354,16 +9354,7 @@ def test_n_27_gen_normal_fit_maximum():
         return float(np.sum(scipy.stats.gennorm.logpdf(x, p[2], loc=p[0], scale=p[1])))
 
     nested = [float(np.mean(x)), float(np.std(x)) * np.sqrt(2.0), 2.0]
-    maximum = -np.inf
-    for start in (nested, estimate):
-        result = scipy.optimize.minimize(
-            lambda p: -loglik(p),
-            x0=start,
-            method="Nelder-Mead",
-            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
-        )
-        _require(bool(result.success), f"the outside maximisation: {result.message}")
-        maximum = max(maximum, -float(result.fun))
+    maximum = _nelder_mead_maximum(loglik, [nested, estimate])
     _require(
         maximum >= loglik(np.asarray(nested)),
         f"the outside maximum {maximum!r} is below the nested normal's",
@@ -9596,16 +9587,7 @@ def test_n_31_skewed_t_mle_fit_maximum():
     default = skewed_t.fit(jnp.asarray(x)).params
     em_point = [float(default[k]) for k in ("nu", "mu", "sigma", "gamma")]
     bounds = [loglik(np.asarray(truth)), loglik(np.asarray(em_point))]
-    maximum = -np.inf
-    for start in (truth, em_point):
-        result = scipy.optimize.minimize(
-            lambda p: -loglik(p),
-            x0=start,
-            method="Nelder-Mead",
-            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
-        )
-        _require(bool(result.success), f"the outside maximisation: {result.message}")
-        maximum = max(maximum, -float(result.fun))
+    maximum = _nelder_mead_maximum(loglik, [truth, em_point])
     _require(
         bool(np.all(np.isfinite(bounds))) and maximum >= max(bounds),
         f"the outside maximum {maximum!r} is below the truth's or the em fit's "
@@ -9732,16 +9714,7 @@ def test_n_33_nig_fit_maximum(seed):
     fitted = nig.fit(jnp.asarray(x)).params
     estimate = [float(fitted[k]) for k in ("alpha", "beta", "delta", "mu")]
     truth = loglik(np.array([alpha, beta, delta, mu]))
-    maximum = -np.inf
-    for start in ([alpha, beta, delta, mu], estimate):
-        result = scipy.optimize.minimize(
-            lambda p: -loglik(p),
-            x0=start,
-            method="Nelder-Mead",
-            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
-        )
-        _require(bool(result.success), f"the outside maximisation: {result.message}")
-        maximum = max(maximum, -float(result.fun))
+    maximum = _nelder_mead_maximum(loglik, [[alpha, beta, delta, mu], estimate])
     _require(
         np.isfinite(truth) and maximum >= truth,
         f"the outside maximum {maximum!r} is below the truth's {truth!r}",
@@ -9840,16 +9813,9 @@ def test_n_34_asym_gen_normal_fit_maximum(sample):
     observed = [float(fitted[k]) for k in ("zeta", "alpha", "kappa")]
     loglik = float(np.sum(_agn_logpdf(x, *observed)))
     _require_finite(np.array([truth, loglik]), "the log-likelihoods")
-    maximum = -np.inf
-    for start in ([0.0, 1.0, -0.5], observed):
-        result = scipy.optimize.minimize(
-            lambda p: -np.sum(_agn_logpdf(x, *p)),
-            x0=start,
-            method="Nelder-Mead",
-            options={"xatol": 1e-10, "fatol": 1e-10, "maxiter": 20000},
-        )
-        _require(bool(result.success), f"the outside maximisation: {result.message}")
-        maximum = max(maximum, -float(result.fun))
+    maximum = _nelder_mead_maximum(
+        lambda p: float(np.sum(_agn_logpdf(x, *p))), [[0.0, 1.0, -0.5], observed]
+    )
     _require(
         maximum >= truth,
         f"the outside maximum {maximum!r} is below the truth's {truth!r}",
