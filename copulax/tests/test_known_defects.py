@@ -9251,7 +9251,9 @@ def test_n_27_gen_normal_fit_maximum():
 @known_defect("N-28")
 @pytest.mark.heavy
 @pytest.mark.parametrize(
-    "moment", ["mean", "variance", "kurtosis or mean absolute deviation"]
+    "moment",
+    ["mean", "variance", "kurtosis or mean absolute deviation"],
+    ids=["mean", "variance", "kurtosis-or-mean-absolute-deviation"],
 )
 def test_n_28_gen_normal_method_of_moments(moment):
     """The moments of the generalised normal law fitted by ``method="mom"``.
