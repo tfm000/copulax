@@ -2164,6 +2164,15 @@ def test_b2_1_default_quantile_tails():
     Today no entry meets the requirement; at standard parameters the errors run
     from 4.6e-6 (asymmetric generalised normal at 1e-3) to 0.95 (skewed-t at
     1 − 1e-8), and at ν = 0.5 from 0.9993 (at 1e-5 and 1 − 1e-5) to 42.4 (at u).
+    Four of the entries at ν = 0.5, those at 1e-8 and 1e-5 and their upper twins
+    (quantiles ±1.03e15 and ±1.03e9), lie beyond the reach of both solvers. Both
+    work with t in [−1 + 1e-6, 1 − 1e-6] and x(t) = tan(πt/2), so x runs from
+    −636,619.77 to 636,619.77, where the tail probability of this law is still
+    4.0e-4, and the default path returns ±679,531.18 at all four. Those four fail
+    because neither solver reaches them, not because of the interpolant, so a better
+    interpolant alone does not meet them: the repair must also widen that domain.
+    They are within the project's decision, which sets the requirement for q from
+    1e-8 to 1 − 1e-8 with no restriction on the parameters.
     """
     q = np.array([1e-8, 1e-5, 1e-3, 1.0 - 1e-3, 1.0 - 1e-5, 1.0 - 1e-8])
     lower, upper = q[:3], 1.0 - q[3:]  # 1 − q is exact for the upper three
