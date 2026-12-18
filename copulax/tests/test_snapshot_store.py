@@ -622,8 +622,11 @@ def test_write_manifest_ignores_flags_of_cases_not_stored(tmp_path):
 
 
 def test_manifest_digest_ignores_line_endings(tmp_path):
-    """CRLF line endings, as a manifest outside the repository's data folder may
-    have been given, keep the digest."""
+    """CRLF line endings keep the digest of a manifest.
+
+    The repository's data folder pins its manifest to line feeds; a manifest outside
+    it may have been given CRLF endings by a checkout or a tool.
+    """
     write_inputs(tmp_path, {f"{OBJ}/x": A})
     write_outputs(
         tmp_path,
