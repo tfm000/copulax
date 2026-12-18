@@ -9,9 +9,13 @@ on:
 # Every job below runs against the dependency versions recorded in uv.lock, so
 # two runs of the same commit install the same thing and an unrelated upstream
 # release cannot turn a pull request red. The lockfile, not pyproject.toml,
-# decides which versions are installed. What these jobs leave out runs on a
-# timer from scheduled.yml: the heavy tier on macOS and Windows every night,
-# and every week the slow tier and a run against the newest releases.
+# decides which versions are installed, with three exceptions that no job takes
+# from it: pip itself, which the package-install job upgrades to its newest
+# release, and the build backend (setuptools and wheel), which every build of
+# the package installs within the ranges of pyproject.toml's [build-system].
+# What these jobs leave out runs on a timer from scheduled.yml: the heavy tier
+# on macOS and Windows every night, at Python 3.13, and every week the slow
+# tier and a run against the newest releases.
 #
 # timeout-minutes values are guards against a hung run, to be tightened once a
 # week of durations exists.
@@ -37,6 +41,8 @@ jobs:
           cache: "pip"
           cache-dependency-path: uv.lock
       # uv only exports the lockfile in this job; pip does every install.
+      # The uv version is the one that wrote uv.lock, as in
+      # .github/actions/locked-env/action.yml. Raise the two together.
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.2
         with:
@@ -44,13 +50,18 @@ jobs:
           enable-cache: false
       # This job installs with pip, because that is what a user runs. The
       # versions pip may choose are held at those uv.lock records, for the
-      # runtime dependencies and for the build tooling alike.
+      # runtime dependencies and for `build` and `twine`. Not held: pip
+      # itself, and the build backend that `python -m build` installs in its
+      # own isolated environment, where the constraints file does not reach.
       - name: Export the locked versions as pip constraints
         run: |
           uv export --frozen --extra dev --no-emit-project --no-hashes -o constraints.txt
-          # quadax 0.3.1 removed a name the library imports. If this pin is
-          # missing, the export no longer reflects uv.lock and the installs
-          # below would be unconstrained.
+          # A check that the export carries the lock's pins. quadax is the one
+          # dependency whose newest release (0.3.1) breaks the library's
+          # import, so if the export ever stopped pinning it, the installs
+          # below would take that release and fail in a way that hides the
+          # cause. The version here is uv.lock's: change it in the same commit
+          # as any lockfile change that moves quadax.
           if ! grep -qx 'quadax==0.2.13' constraints.txt; then
             echo "::error::constraints.txt does not pin quadax==0.2.13"
             exit 1
@@ -206,6 +217,10 @@ jobs:
           # The lockfile decides which jax and jaxlib are installed, so it is
           # what the key hashes.
           key: jaxcache-${{ matrix.os }}-py${{ matrix.python-version }}-${{ hashFiles('uv.lock') }}-${{ github.run_id }}
+          # On macOS and Windows at Python 3.13 these prefixes also match the
+          # caches the nightly job of scheduled.yml saves, so a leg may restore
+          # one of those; like any restore, that changes speed and storage
+          # only, never a result.
           restore-keys: |
             jaxcache-${{ matrix.os }}-py${{ matrix.python-version }}-${{ hashFiles('uv.lock') }}-
             jaxcache-${{ matrix.os }}-py${{ matrix.python-version }}-
@@ -354,8 +369,18 @@ jobs:
         uses: ./.github/actions/locked-env
         with:
           python-version: "3.13"
+      # The memory sampler as in the test legs, since memory is why this job
+      # stands alone: a run killed for memory leaves its trace in the live log.
       - name: Compare the evaluation tier with the stored outputs
-        run: uv run --no-sync python -m copulax.tests._snapshots check --precision ${{ matrix.precision }} --tier eval --jobs 2
+        shell: bash
+        run: |
+          python scripts/ci_memory_sampler.py &
+          SAMPLER_PID=$!
+          set +e
+          uv run --no-sync python -m copulax.tests._snapshots check --precision ${{ matrix.precision }} --tier eval --jobs 2
+          RC=$?
+          kill "$SAMPLER_PID" 2>/dev/null
+          exit "$RC"
 
   static-checks:
     # The rendered name below is a required status check, so the string must
@@ -371,6 +396,7 @@ jobs:
       # release turn a required check red on a pull request that changed
       # nothing.
       - name: Install from the lockfile
+        id: install
         uses: ./.github/actions/locked-env
         with:
           python-version: "3.13"
@@ -378,13 +404,20 @@ jobs:
       # stands. This is the one place that fails when the lockfile no longer
       # matches pyproject.toml, so a dependency change cannot reach main
       # without being re-locked.
+      #
+      # The four checks below each run once the install has succeeded,
+      # whatever the others did, so one failure does not hide another.
       - name: uv.lock matches pyproject.toml
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: uv lock --check
       # Three separate steps so a failure names the tool that produced it.
       # mypy's own scope excludes copulax/tests via [tool.mypy] in pyproject.
       - name: ruff format --check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: uv run --no-sync ruff format --check copulax/
       - name: ruff check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: uv run --no-sync ruff check copulax/
       - name: mypy
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: uv run --no-sync mypy copulax/

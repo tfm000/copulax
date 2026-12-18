@@ -16,7 +16,8 @@ runs:
       uses: actions/setup-python@v5
       with:
         python-version: ${{ inputs.python-version }}
-    # The uv version is the one that wrote uv.lock. Raise the two together.
+    # The uv version is the one that wrote uv.lock; the package-install job of
+    # tests.yml pins the same version. Raise the two together.
     - name: Set up uv
       uses: astral-sh/setup-uv@v10.4.2
       with:
