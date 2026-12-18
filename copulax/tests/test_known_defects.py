@@ -5626,12 +5626,12 @@ def test_b1_5_normal_fit_collinear_data():
     standard normal draws and a third column that is their sum), a Σ whose smallest
     eigenvalue is 7.6e-16, and the fitted law gives the first observation the
     log-density +14.54. Σ is singular to rounding, the law has no density on R³, and
-    the finite value is an artefact of rounding. The correct outcome is one of
-    three: NaN, an error, or a regularised Σ; which of them the corrected fit gives
-    is not yet decided, and the test accepts each. The test passes when the fit or
-    the log-density raises, and otherwise asserts that the fitted Σ does not both
-    have an eigenvalue below 1e-10 and give a finite log-density; a Σ that is not
-    finite counts as NaN.
+    the finite value is an artefact of rounding. Three outcomes are correct, since
+    none of them gives a finite density to a law that has none: NaN, an error, or a
+    regularised Σ, whose law has a density; the test accepts each. The test passes
+    when the fit or the log-density raises, and otherwise asserts that the fitted Σ
+    does not both have an eigenvalue below 1e-10 and give a finite log-density; a Σ
+    that is not finite counts as NaN.
 
     Before that, the same two calls on the first two columns, which are not
     collinear, must give a finite Σ and a finite log-density. Without this control
@@ -8680,25 +8680,25 @@ def test_n_18_inverse_gamma_outside_domain(function, a, p):
     (``_igammainv_impl``, ``special.py:822-935``), with no check of either argument,
     so one check of the arguments, of the sign of a and of p against [0, 1],
     repairs every case. Correctly all return NaN, as ``scipy.special.gammaincinv``
-    and ``gammainccinv`` do. At a < 0 a refusal of the call is also correct and the
-    test accepts it, the form of the answer not being decided; at p outside [0, 1]
-    the test asks NaN, SciPy's answer and the library's quantiles'. A guard requires
-    SciPy's NaN at each case, and a control the function's value at a = 2, p = 0.5
-    against SciPy (relative 1e-12), so that neither a repair that returns NaN
-    everywhere nor a call that fails for another reason passes. The test runs in
-    float64; in float32 the value at a = −1 is +∞ (measured, not asserted).
+    and ``gammainccinv`` do. At a < 0 the function P(a, ·) itself is not defined,
+    so a refusal of the call is as correct as NaN and the test accepts it; at p
+    outside [0, 1] the function is defined and no x reaches p, and the test asks
+    NaN, SciPy's answer and the library's quantiles'. A guard requires SciPy's NaN
+    at each case, and a control the function's value at a = 2, p = 0.5 against
+    SciPy (relative 1e-12), so that neither a repair that returns NaN everywhere nor
+    a call that fails for another reason passes. The test runs in float64; in
+    float32 the value at a = −1 is +∞ (measured, not asserted).
 
     The shape a = 0 is not a case. There both functions return 2.2e-308 for p = 0.5
     (1.2e-38 in float32), the smallest normal number, below which the iteration does
     not let its value fall: 0, as far as the iteration represents it. Two answers
     are defensible there. SciPy returns NaN for p in (0, 1), and 0 and +∞ at p = 0
     and 1 (the reverse for the complementary inverse): P(0, x) is 1 for every x > 0,
-    so no x solves P(0, x) = p. Against that, 0
-    is the limit of the quantile as a → 0 and the generalised inverse
-    inf{x : P(0, x) ≥ p}, and R returns it: ``qgamma(0.5, shape = 0)`` is 0, where
-    ``qgamma(0.5, shape = -1)`` is NaN and ``qgamma(0.5, shape = 1e-3)`` is 5.2e-302
-    (R 4.6.0). Which of the two the library should return is not decided, so
-    neither is asserted.
+    so no x solves P(0, x) = p. Against that, 0 is the limit of the quantile as
+    a → 0 and the generalised inverse inf{x : P(0, x) ≥ p}, and R returns it:
+    ``qgamma(0.5, shape = 0)`` is 0, where ``qgamma(0.5, shape = -1)`` is NaN and
+    ``qgamma(0.5, shape = 1e-3)`` is 5.2e-302 (R 4.6.0). Since both answers are
+    defensible, the test asserts neither.
     """
     reference = (
         scipy.special.gammaincinv
@@ -9384,8 +9384,8 @@ def test_n_28_gen_normal_method_of_moments(moment):
     the sample, and a third condition fixes β: either the excess kurtosis
     Γ(5/β)Γ(1/β)/Γ(3/β)² − 3 or the mean absolute deviation about the mean,
     E|X − μ| = α·Γ(2/β)/Γ(1/β), equal to the sample's, each moment of the sample
-    taken with divisor n as the method defines it. Which of the two a method of
-    moments for this family matches is not yet decided, so the third case passes when
+    taken with divisor n as the method defines it. Both are moments of the law, so a
+    fit that matches either is a method of moments, and the third case passes when
     either does. The four formulas are tied first to SciPy at the fit: the mean,
     variance and kurtosis to ``scipy.stats.gennorm``, and the mean absolute deviation
     to the mean of ``scipy.stats.gengamma(1/β, β, scale=α)``, the law of |X − μ|,
