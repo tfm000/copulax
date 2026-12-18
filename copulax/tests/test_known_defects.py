@@ -1342,6 +1342,27 @@ def _require_finite(reference: float | np.ndarray, name: str) -> None:
     _require(finite, f"{name} is not finite: {reference!r}")
 
 
+def _first(value: object) -> float:
+    """Return the first element of an array, in row-major order, as a float.
+
+    The tests read scalars from the library's results, whose shapes differ from
+    function to function: ``()``, ``(1,)`` or ``(1, 1)``. This reads each the same
+    way, waiting for a JAX array to be computed.
+
+    Parameters
+    ----------
+    value : array_like
+        A NumPy or JAX array, or anything ``numpy.asarray`` accepts, with at least
+        one element.
+
+    Returns
+    -------
+    float
+        Its first element.
+    """
+    return float(np.ravel(np.asarray(value))[0])
+
+
 def _default_path_quantile(dist: Univariate, q: float, params: dict) -> float:
     """Return the quantile of the default ``ppf`` path at one probability.
 
@@ -1366,7 +1387,7 @@ def _default_path_quantile(dist: Univariate, q: float, params: dict) -> float:
     float
         The quantile the default path returns at ``q``.
     """
-    return float(jnp.ravel(dist.ppf(jnp.full(3, q), params=params))[0])
+    return _first(dist.ppf(jnp.full(3, q), params=params))
 
 
 @known_defect("D-4a-1a")
@@ -1768,7 +1789,7 @@ def _brent_quantile(dist: Univariate, q: float, params: dict) -> float:
     float
         The quantile that ``ppf(..., brent=True)`` returns at ``q``.
     """
-    return float(jnp.ravel(dist.ppf(jnp.asarray([q]), params=params, brent=True))[0])
+    return _first(dist.ppf(jnp.asarray([q]), params=params, brent=True))
 
 
 @known_defect("D-4a-14a")
@@ -2347,10 +2368,7 @@ def test_b2_3_skewed_t_upper_tail_cdf():
     q = np.array([1.0 - 1e-5, 1.0 - 1e-6, 1.0 - 1e-8])
     _require_finite(q, "the probabilities of the quantiles")
     observed = np.array(
-        [
-            float(jnp.ravel(skewed_t.cdf(jnp.asarray([x]), params=params))[0])
-            for x in points
-        ]
+        [_first(skewed_t.cdf(jnp.asarray([x]), params=params)) for x in points]
     )
     np.testing.assert_allclose(
         observed - q,
@@ -4037,7 +4055,7 @@ def test_d_4a_9_gumbel_fit_negative_dependence():
     tau = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
     _require(tau < 0.0, f"the sample τ {tau:.4f} of the Frank draws")
     fitted = gumbel_copula.fit_copula(jnp.asarray(u))["copula"]
-    theta = float(np.ravel(np.asarray(fitted["theta"]))[0])
+    theta = _first(fitted["theta"])
     assert not (np.isfinite(theta) and theta < 1.0), (
         f"Gumbel fit on data with sample τ {tau:.4f}: θ {theta:.4f}, outside the "
         "parameter space θ ≥ 1"
@@ -4150,9 +4168,7 @@ def test_d_4b_2a_frank_cdf_large_theta(theta):
     expected = float((np.log1p(-np.exp(-theta)) - log_bracket[0]) / theta)
     _require_finite(expected, "the closed form")
     params = {"copula": {"theta": jnp.asarray(theta)}}
-    observed = float(
-        np.ravel(np.asarray(frank_copula.copula_cdf(jnp.asarray(u), params=params)))[0]
-    )
+    observed = _first(frank_copula.copula_cdf(jnp.asarray(u), params=params))
     assert abs(observed / expected - 1.0) <= 1e-9, (
         f"Frank copula_cdf at (0.998, 0.998), θ = {theta}: {observed!r}, where C is "
         f"{expected:.9f}"
@@ -4286,7 +4302,7 @@ def test_b2_8_amh_fit_outside_range(data):
     tau = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
     _require(tau > 1.0 / 3.0, f"the sample τ {tau:.4f}, which the AMH copula reaches")
     fitted = amh_copula.fit_copula(jnp.asarray(u))["copula"]
-    theta = float(np.ravel(np.asarray(fitted["theta"]))[0])
+    theta = _first(fitted["theta"])
     assert not np.isfinite(theta) or -1.0 <= theta < 1.0, (
         f"AMH fit on data with sample τ {tau:.4f}: θ {theta:.4f}, outside the "
         "parameter space [−1, 1)"
@@ -5769,6 +5785,30 @@ def _joint_egarch_model() -> ArmaGarch:
     )
 
 
+def _assert_documented_one_step_variance(model: EGARCH | ArmaGarch, call: str) -> None:
+    """Assert that a model's one-step analytical forecast is the documented variance.
+
+    The expected value is the next variance of the documented EGARCH recursion
+    (:func:`_egarch_documented`) after the terminal state of the audit's case;
+    relative tolerance 1e-12. Both values pass through :func:`_require_finite`.
+
+    Parameters
+    ----------
+    model : EGARCH or ArmaGarch
+        A fitted model with an EGARCH(1, 1) variance, the audit's parameters and
+        that terminal state: ``_egarch_model()`` or ``_joint_egarch_model()``.
+    call : str
+        The call, for the assertion's message.
+    """
+    _, variances = _egarch_documented(np.zeros(1))
+    expected = float(variances[0])
+    _require_finite(expected, "the documented one-step variance")
+    result = jax.block_until_ready(model.forecast(1, method="analytical"))
+    observed = float(np.asarray(result["variance"])[0])
+    _require_finite(observed, "the forecast")
+    np.testing.assert_allclose(observed, expected, rtol=1e-12, err_msg=call)
+
+
 @known_defect("D-4a-18a")
 def test_d_4a_18a_egarch_analytical_forecast():
     """The one-step analytical forecast of the EGARCH model.
@@ -5785,17 +5825,8 @@ def test_d_4a_18a_egarch_analytical_forecast():
     1.4974311977; today it is 1.3166754821, the value with α and γ exchanged.
     Relative tolerance 1e-12.
     """
-    _, variances = _egarch_documented(np.zeros(1))
-    expected = float(variances[0])
-    _require_finite(expected, "the documented one-step variance")
-    result = jax.block_until_ready(_egarch_model().forecast(1, method="analytical"))
-    observed = float(np.asarray(result["variance"])[0])
-    _require_finite(observed, "the forecast")
-    np.testing.assert_allclose(
-        observed,
-        expected,
-        rtol=1e-12,
-        err_msg="EGARCH.forecast(1, method='analytical')['variance']",
+    _assert_documented_one_step_variance(
+        _egarch_model(), "EGARCH.forecast(1, method='analytical')['variance']"
     )
 
 
@@ -5888,19 +5919,8 @@ def test_d_4a_18c_joint_egarch_forecast():
     documented recursion, 1.4974311977; today it is 1.3166754821. Relative
     tolerance 1e-12.
     """
-    _, variances = _egarch_documented(np.zeros(1))
-    expected = float(variances[0])
-    _require_finite(expected, "the documented one-step variance")
-    result = jax.block_until_ready(
-        _joint_egarch_model().forecast(1, method="analytical")
-    )
-    observed = float(np.asarray(result["variance"])[0])
-    _require_finite(observed, "the forecast")
-    np.testing.assert_allclose(
-        observed,
-        expected,
-        rtol=1e-12,
-        err_msg="ArmaGarch(var_model=EGARCH).forecast(1)['variance']",
+    _assert_documented_one_step_variance(
+        _joint_egarch_model(), "ArmaGarch(var_model=EGARCH).forecast(1)['variance']"
     )
 
 
@@ -6088,9 +6108,9 @@ def _location_fit(shift: float) -> tuple[float, float, float, float, float, bool
     variance = fitted.var_params
     return (
         float(np.asarray(fitted.mu)) - shift,
-        float(np.ravel(np.asarray(variance["omega"]))[0]),
-        float(np.ravel(np.asarray(variance["alpha"]))[0]),
-        float(np.ravel(np.asarray(variance["beta"]))[0]),
+        _first(variance["omega"]),
+        _first(variance["alpha"]),
+        _first(variance["beta"]),
         float(fitted.loglikelihood(y)),
         bool(np.asarray(fitted.converged)),
     )
@@ -6234,7 +6254,7 @@ def test_d_4a_21_ma_fit_invertibility_boundary():
     x[1:] = e[1:] - 0.95 * e[:-1]
     y = jnp.asarray(x[1000:] + 0.5)
     fitted = jax.block_until_ready(ARMA(p=0, q=1, residual_dist=normal).fit(y))
-    theta = float(np.ravel(np.asarray(fitted.theta))[0])
+    theta = _first(fitted.theta)
     loglik = float(fitted.loglikelihood(y))
     # The assertion itself handles a non-finite log-likelihood or θ̂.
     assert np.isfinite(loglik) and abs(theta) < 0.999999, (
@@ -6286,9 +6306,9 @@ def test_d_4a_22_garch_sample_init_converged(seed):
     estimate = np.array(
         [
             0.0,
-            float(np.ravel(np.asarray(default.omega))[0]),
-            float(np.ravel(np.asarray(default.alpha))[0]),
-            float(np.ravel(np.asarray(default.beta))[0]),
+            _first(default.omega),
+            _first(default.alpha),
+            _first(default.beta),
         ]
     )
     reference = float(default.loglikelihood(y))
@@ -6757,8 +6777,8 @@ def test_d_4b_5_igarch_constrained_standard_errors():
     )
     estimate = jnp.asarray(
         [
-            float(np.ravel(np.asarray(fitted.params["omega"]))[0]),
-            float(np.ravel(np.asarray(fitted.params["alpha"]))[0]),
+            _first(fitted.params["omega"]),
+            _first(fitted.params["alpha"]),
         ]
     )
 
@@ -6785,9 +6805,7 @@ def test_d_4b_5_igarch_constrained_standard_errors():
     )
     expected = np.array([constrained[0], constrained[1], constrained[1]])
     errors = fitted.standard_errors_
-    observed = np.array(
-        [float(np.ravel(np.asarray(errors[k]))[0]) for k in ("omega", "alpha", "beta")]
-    )
+    observed = np.array([_first(errors[k]) for k in ("omega", "alpha", "beta")])
     _require_finite(observed, "the fit's standard errors")
     np.testing.assert_allclose(
         observed,
@@ -7674,7 +7692,7 @@ def test_n_4_clayton_fit_negative_dependence():
     tau = float(scipy.stats.kendalltau(u[:, 0], u[:, 1]).statistic)
     _require(tau < 0.0, f"the sample τ {tau:.4f} of the Frank draws")
     fitted = clayton_copula.fit_copula(jnp.asarray(u))["copula"]
-    theta = float(np.ravel(np.asarray(fitted["theta"]))[0])
+    theta = _first(fitted["theta"])
     assert not (np.isfinite(theta) and theta <= 0.0), (
         f"Clayton fit on data with sample τ {tau:.4f}: θ {theta:.4f}, outside the "
         "documented parameter space θ > 0"
@@ -7699,13 +7717,7 @@ def test_n_5_clayton_cdf_negative_theta(theta):
     θ = −0.5).
     """
     params = {"copula": {"theta": jnp.asarray(theta)}}
-    value = float(
-        np.ravel(
-            np.asarray(
-                clayton_copula.copula_cdf(jnp.asarray([[0.1, 0.1]]), params=params)
-            )
-        )[0]
-    )
+    value = _first(clayton_copula.copula_cdf(jnp.asarray([[0.1, 0.1]]), params=params))
     assert np.isnan(value) or abs(value) <= 1e-12, (
         f"Clayton cdf at (0.1, 0.1), θ = {theta}: {value:.6f}, where the extended "
         "family's value is 0"
@@ -8326,9 +8338,7 @@ def test_n_12_density_at_support_ends(dist, params, function, x, expected):
     the support is −∞. Relative tolerance 1e-12 on the finite limits, which are
     exact; a limit of 0 or −∞ must be matched exactly.
     """
-    observed = float(
-        jnp.ravel(getattr(dist, function)(jnp.asarray([x]), params=params))[0]
-    )
+    observed = _first(getattr(dist, function)(jnp.asarray([x]), params=params))
     np.testing.assert_allclose(
         observed,
         expected,
@@ -8480,7 +8490,7 @@ def test_n_16_trigamma_at_infinity():
     """
     expected = float(scipy.special.polygamma(1, np.inf))
     _require(expected == 0.0, f"SciPy's trigamma at +∞, {expected}")
-    observed = float(jnp.ravel(trigamma(jnp.asarray([np.inf])))[0])
+    observed = _first(trigamma(jnp.asarray([np.inf])))
     assert observed == expected, f"trigamma(+∞) = {observed}, the limit is 0"
 
 
@@ -8501,7 +8511,7 @@ def test_n_17_bessel_k_at_infinity(function, order):
     )
     expected = 0.0 if function == "kv" else -np.inf
     call = kv if function == "kv" else log_kv
-    observed = float(jnp.ravel(call(order, jnp.asarray([np.inf])))[0])
+    observed = _first(call(order, jnp.asarray([np.inf])))
     assert observed == expected, (
         f"{function}({order}, +∞) = {observed}, the limit is {expected}"
     )
@@ -8555,7 +8565,7 @@ def test_n_18_inverse_gamma_outside_domain(function, a, p):
     )
     _require(bool(np.isnan(reference(a, p))), f"SciPy's {function} at a = {a}, p = {p}")
     call = igammainv if function == "igammainv" else igammacinv
-    control = float(jnp.ravel(call(2.0, jnp.asarray([0.5])))[0])
+    control = _first(call(2.0, jnp.asarray([0.5])))
     expected = float(reference(2.0, 0.5))
     _require(
         abs(control / expected - 1.0) <= 1e-12,
@@ -8571,7 +8581,7 @@ def test_n_18_inverse_gamma_outside_domain(function, a, p):
             return
     else:
         library_call()
-    observed = float(jnp.ravel(returned["value"])[0])
+    observed = _first(returned["value"])
     assert np.isnan(observed), f"{function}({a}, {p}) = {observed}, correctly NaN"
 
 
@@ -8956,10 +8966,7 @@ def test_n_24_sample_init_converged(model, seed):
     eps = _garch11_path(np.random.default_rng(seed).standard_normal(_GARCH_SIZE))
     y = jnp.asarray(eps)
     garch = jax.block_until_ready(GARCH(p=1, q=1, residual_dist=normal).fit(y))
-    point = [
-        float(np.ravel(np.asarray(value))[0])
-        for value in (garch.omega, garch.alpha, garch.beta)
-    ]
+    point = [_first(value) for value in (garch.omega, garch.alpha, garch.beta)]
     shortfall = _garch11_maximum(eps, mean=False) - _garch11_loglik(
         np.array([0.0, *point]), eps
     )
@@ -9966,10 +9973,8 @@ def test_n_40_skewed_t_cdf_neighbour_dependence():
     """
     params = {"nu": 4.5, "mu": 0.0, "sigma": 1.0, "gamma": 1.0}
     point = 248.03844829747283
-    alone = float(jnp.ravel(skewed_t.cdf(jnp.asarray([point]), params=params))[0])
-    paired = float(
-        jnp.ravel(skewed_t.cdf(jnp.asarray([point, 32.34]), params=params))[0]
-    )
+    alone = _first(skewed_t.cdf(jnp.asarray([point]), params=params))
+    paired = _first(skewed_t.cdf(jnp.asarray([point, 32.34]), params=params))
     _require_finite(np.array([alone, paired]), "the two values of the cdf")
     assert abs(paired - alone) <= 1e-14, (
         f"skewed_t.cdf at x = {point}: {alone!r} alone, {paired!r} with x = 32.34 in "
@@ -10005,7 +10010,7 @@ def test_n_41_gen_normal_lower_tail_cdf(x):
         expected > 0.0 and abs(expected / closed - 1.0) < 1e-13,
         f"SciPy's gennorm(2).cdf({x}) = {expected!r} against 0.5·erfc(−x) = {closed!r}",
     )
-    observed = float(jnp.ravel(gen_normal.cdf(jnp.asarray([x]), params=params))[0])
+    observed = _first(gen_normal.cdf(jnp.asarray([x]), params=params))
     assert abs(observed / expected - 1.0) <= 1e-10, (
         f"gen_normal.cdf({x}) with μ = 0, α = 1, β = 2: {observed!r}, where the law "
         f"gives {expected!r}"
@@ -10572,7 +10577,7 @@ def test_n_46_skewed_t_cdf_negative_gamma(nu):
     F(50) agrees with the mixture form to 2.2e-16.
     """
     params = {"nu": nu, "mu": 0.0, "sigma": 1.0, "gamma": -0.5}
-    observed = float(jnp.ravel(skewed_t.cdf(jnp.asarray([50.0]), params=params))[0])
+    observed = _first(skewed_t.cdf(jnp.asarray([50.0]), params=params))
     assert observed >= 1.0 - 1e-12, (
         f"skewed_t.cdf(50) at ν = {nu}, μ = 0, σ = 1, γ = −0.5: {observed!r}, "
         f"{1.0 - observed:.3e} below 1, where F(50) ≥ Φ(10) = 1 − 7.6e-24"
@@ -10703,10 +10708,7 @@ def test_n_49_garch_scaled_fit_converged():
     unscaled = jax.block_until_ready(
         GARCH(p=1, q=1, residual_dist=normal).fit(jnp.asarray(x))
     )
-    point = [
-        float(np.ravel(np.asarray(value))[0])
-        for value in (unscaled.omega, unscaled.alpha, unscaled.beta)
-    ]
+    point = [_first(value) for value in (unscaled.omega, unscaled.alpha, unscaled.beta)]
     _require_finite(np.array(point), "the unscaled fit")
     shortfall = _garch11_maximum(x, mean=False) - _garch11_loglik(
         np.array([0.0, *point]), x
@@ -10880,7 +10882,7 @@ def test_n_51_standard_errors_ignore_init(init):
 
     def standard_errors(name: str) -> np.ndarray:
         returned = jax.block_until_ready(model.standard_errors(y, init=name))
-        return np.array([float(np.ravel(np.asarray(returned[n]))[0]) for n in names])
+        return np.array([_first(returned[n]) for n in names])
 
     if init == "squared":
         loglik = float(model.loglikelihood(y, init="squared"))
