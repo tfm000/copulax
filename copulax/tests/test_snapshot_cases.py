@@ -2333,9 +2333,9 @@ def test_child_refuses_a_wrong_flag_and_a_module_loaded_too_early(tmp_path):
 
     Started with ``jax_enable_x64`` off, it refuses a float64 request; after a
     precision-sensitive module is imported, it refuses a float32 request too.  No
-    module of that list is loaded by importing the driver.  Its output root is a
-    folder of the test, so that a refusal that failed to stop the child would write
-    there and not into the repository, and the folder stays empty.
+    module of that list is loaded by importing the driver.  The output root is a fresh
+    folder under ``tmp_path``, not a path relative to the repository, and it stays
+    empty.
     """
     code = """
 import importlib
