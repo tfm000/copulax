@@ -36,8 +36,9 @@ The bytecode
 Before it lists the cases, a run makes current the bytecode of everything a case can
 import, so that no measuring process compiles Python source, whatever state the
 environment was left in: one child process runs the standard library's
-``compileall`` (``python -m compileall -q -j 0 --invalidation-mode timestamp``, whose
-workers, one per CPU, are processes of their own) over the standard library, the
+``compileall`` (``python -m compileall -q -j 1 --invalidation-mode timestamp``, which
+compiles in that one process and starts no workers, so that the watch reads the
+memory of all of the step and its stop ends all of it) over the standard library, the
 environment's packages (``purelib`` and ``platlib`` of ``sysconfig``), the folder of
 the ``copulax`` package the cases import (found with ``importlib.util.find_spec``,
 which does not import it) and the folder of this script.  For every source whose
@@ -265,8 +266,9 @@ GIT_TIME_LIMIT_S = 60
 LISTING_LIMIT_MB = 8 * 1024
 LISTING_TIME_LIMIT_S = 600
 
-#: The limits of the process that makes the bytecode current.  The memory limit
-#: holds for that process; each of its workers compiles one source at a time.
+#: The limits of the process that makes the bytecode current.  The step is that one
+#: process (``compileall -j 1`` starts no workers), so the memory limit holds for all
+#: of it and a stop of the watch ends all of it.
 BYTECODE_LIMIT_MB = 8 * 1024
 BYTECODE_TIME_LIMIT_S = 900
 
@@ -563,7 +565,9 @@ def _watch(
     :data:`MISSED_READINGS` of them in a row the child is stopped: the watch no
     longer protects the machine.  The child's standard output and error go to
     ``log_path``.  The child is stopped through the handle this process holds,
-    never by its name.
+    never by its name.  Only the child itself is read and stopped, not processes
+    it starts: a command run through this function must not start processes of its
+    own (the bytecode step runs ``compileall -j 1`` for this reason).
 
     Args:
         command: The child's command line.
@@ -1425,7 +1429,7 @@ def _make_bytecode_current(work: Path) -> float:
         "compileall",
         "-q",
         "-j",
-        "0",
+        "1",
         "--invalidation-mode",
         "timestamp",
         *_bytecode_folders(),
