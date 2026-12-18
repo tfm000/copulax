@@ -1,10 +1,13 @@
 """Print a memory and disk sample every 15 seconds, for CI jobs short of memory.
 
-The pytest legs of ``tests.yml`` and its job that compares the recorded outputs
-start this script in the background, in the step that runs their command and
-before pytest or the recorded-outputs check, and kill it afterwards. The samples
-go to the step's live log, which is the only trace that survives when a runner
-is shut down for running out of memory: post-steps never run in that case.
+Four workflow jobs start this script in the background, in the step that runs
+their command and before pytest or the recorded-outputs check, and kill it
+afterwards: in ``tests.yml`` the pytest legs (job ``pytest``) and the comparison
+with the recorded outputs (job ``snapshots``), and in ``scheduled.yml`` the
+nightly not-slow run (job ``nightly-heavy``) and the weekly slow tier (job
+``weekly-slow``). The samples go to the step's live log, which is the only trace
+that survives when a runner is shut down for running out of memory: post-steps
+never run in that case.
 
 Usage, from a workflow step on any runner OS::
 
