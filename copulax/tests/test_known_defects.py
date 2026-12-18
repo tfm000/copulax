@@ -3608,8 +3608,11 @@ def test_d_4a_6a_skewed_t_copula_correlation():
     (:func:`_skewed_t_copula_fit_snippet` through ``run_isolated``), which ends once
     ρ has been read, after about 7 s and at about 4 GB. If it does not end,
     ``run_isolated`` stops it after its default limit of ten minutes, which fails
-    the test. The interpreter of its own is needed only while P does not depend on
-    the optimisation: a fit that estimates P has to finish before P can be read,
+    the test. The times and memory of this paragraph were measured in December
+    2026 on one machine, an Apple-silicon Mac with 48 GB; another machine gives
+    other figures, and only the ten-minute limit is part of the test. The
+    interpreter of its own is needed only while P does not depend on the
+    optimisation: a fit that estimates P has to finish before P can be read,
     and the limit then has to cover that fit.
     """
     truth = 0.5
