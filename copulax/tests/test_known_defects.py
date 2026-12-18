@@ -5050,15 +5050,83 @@ def test_d_4b_14_multivariate_fit_one_dimension(dist, method):
       shared moment-constrained objective (scipy) and agree within 6e-13, so the
       differences come from where the two optimisers stop. The test asserts nothing
       more.
+
+    Before the fit on one column, each case makes the same call on two columns (400
+    draws each of ``numpy.random.default_rng(0).standard_t(5, size=(400, 2))``) and
+    requires every parameter of that fit to be finite. A method name the library no
+    longer accepts raises ``ValueError`` as well, so without this control a renamed
+    method would keep the case an expected failure; with it, such a call fails the
+    test as an error. The control costs from 0.2 s (``mvt_normal``) to 2.8 s
+    (``mvt_gh``, ``ldmle``).
+
+    The reference of the ``mvt_student_t`` case, an output of the library, is tied to
+    values from outside it before the multivariate fit, so that the ties also run
+    while the case fails at the fit. ``student_t.fit(method="ldmle")`` holds μ at the
+    sample mean and σ²ν/(ν − 2) at the sample variance with divisor n, and maximises
+    the log-likelihood over ν. Its μ lies 2.1e-16 relative from ``numpy.mean`` and
+    must lie within 1e-12 (the unconstrained maximum likelihood μ of scipy's t law,
+    −0.0515, lies 0.56 away); its σ²ν/(ν − 2) lies 1.6e-16 relative from
+    ``numpy.var`` and must lie within 1e-12 (the divisor n − 1 gives 2.5e-3); its ν,
+    7.500947, lies 3.5e-5 relative from scipy's maximum over ν of the same
+    constrained log-likelihood, 7.500682 (``scipy.optimize.minimize_scalar``,
+    bounded, the t law of ``scipy.stats``), and must lie within 5e-4 (with the
+    divisor n − 1 the maximum lies 4.4e-3 away, and the unconstrained maximum
+    likelihood ν 2.6e-2).
     """
     x = np.random.default_rng(0).standard_t(5, size=(400, 1))
-    fits: dict = {}
     options = {} if method is None else {"method": method}
+    call = f"{dist.name}.fit({', '.join(f'{k}={v!r}' for k, v in options.items())})"
+    two_columns = np.random.default_rng(0).standard_t(5, size=(400, 2))
+    control = jax.block_until_ready(dist.fit(jnp.asarray(two_columns), **options))
+    for name, value in control.params.items():
+        _require_finite(np.asarray(value, dtype=float), f"{name} of {call} at d = 2")
+    if dist is mvt_student_t:
+        reference = student_t.fit(jnp.asarray(x[:, 0]), method="ldmle").params
+        expected = np.array(
+            [
+                np.asarray(reference[k], dtype=float).item()
+                for k in ("nu", "mu", "sigma")
+            ]
+        )
+        _require_finite(expected, "ν, μ and σ of student_t.fit(method='ldmle')")
+        nu, mu, sigma = (float(value) for value in expected)
+        mean, variance = float(np.mean(x)), float(np.var(x))
+
+        def constrained_loss(nu_: float) -> float:
+            scale = np.sqrt(variance * (nu_ - 2.0) / nu_)
+            return -float(np.sum(scipy.stats.t.logpdf(x[:, 0], nu_, mean, scale)))
+
+        maximum = float(
+            scipy.optimize.minimize_scalar(
+                constrained_loss,
+                bounds=(2.0 + 1e-9, 200.0),
+                method="bounded",
+                options={"xatol": 1e-12},
+            ).x
+        )
+        _require_finite(maximum, "scipy's maximum over ν")
+        ties = {
+            "μ against the sample mean": (abs(mu - mean) / abs(mean), 1e-12),
+            "σ²ν/(ν − 2) against the sample variance": (
+                abs(sigma**2 * nu / (nu - 2.0) - variance) / variance,
+                1e-12,
+            ),
+            f"ν against scipy's maximum {maximum!r}": (
+                abs(nu - maximum) / maximum,
+                5e-4,
+            ),
+        }
+        for tie, (relative, tolerance) in ties.items():
+            _require(
+                relative <= tolerance,
+                f"student_t.fit(method='ldmle') {expected.tolist()}: {tie}, relative "
+                f"difference {relative!r} above {tolerance!r}",
+            )
+    fits: dict = {}
 
     def fit() -> None:
         fits["result"] = jax.block_until_ready(dist.fit(jnp.asarray(x), **options))
 
-    call = f"{dist.name}.fit({', '.join(f'{k}={v!r}' for k, v in options.items())})"
     assert not raised(fit, ValueError), (
         f"{call} on data of shape (400, 1) raises ValueError"
     )
@@ -5076,14 +5144,6 @@ def test_d_4b_14_multivariate_fit_one_dimension(dist, method):
             err_msg=f"{call} at d = 1 as (μ, Σ), against the mean and the variance",
         )
     elif dist is mvt_student_t:
-        reference = student_t.fit(jnp.asarray(x[:, 0]), method="ldmle").params
-        expected = np.array(
-            [
-                np.asarray(reference[k], dtype=float).item()
-                for k in ("nu", "mu", "sigma")
-            ]
-        )
-        _require_finite(expected, "ν, μ and σ of student_t.fit(method='ldmle')")
         observed = np.array(
             [params["nu"].item(), params["mu"].item(), np.sqrt(params["sigma"].item())]
         )
@@ -7171,7 +7231,10 @@ def test_d_4b_15_load_named_callable(payload, tmp_path, capsys, monkeypatch):
       missing. Loading the copy must raise without importing the module, so that
       the name is still not in ``sys.modules``. Today the load imports the module
       and returns a ``DataScaler``. Either way the test takes the name out of
-      ``sys.modules`` again.
+      ``sys.modules`` again; it leaves ``sys.path`` and
+      ``sys.path_importer_cache`` as it found them, and with
+      ``sys.dont_write_bytecode`` set for the case an import writes no bytecode
+      cache, inside the temporary directory or under ``PYTHONPYCACHEPREFIX``.
     """
     scaler = DataScaler("zscore").fit(jnp.asarray([[1.0, 2.0], [3.0, 5.0], [4.0, 9.0]]))
     saved = tmp_path / "scaler.cpx"
@@ -7186,6 +7249,11 @@ def test_d_4b_15_load_named_callable(payload, tmp_path, capsys, monkeypatch):
     else:
         module, qualname = f"d_4b_15_payload_{uuid.uuid4().hex}", "identity"
         (tmp_path / f"{module}.py").write_text("def identity(x):\n    return x\n")
+        # An import of the module writes no bytecode cache, which would land outside
+        # tmp_path where PYTHONPYCACHEPREFIX is set, and the finder that the import
+        # system caches for tmp_path goes with the copy of its cache.
+        monkeypatch.setattr(sys, "dont_write_bytecode", True)
+        monkeypatch.setattr(sys, "path_importer_cache", dict(sys.path_importer_cache))
         monkeypatch.syspath_prepend(str(tmp_path))
         _require(module not in sys.modules, f"{module} is imported before the load")
         _require(
