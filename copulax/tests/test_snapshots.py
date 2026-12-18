@@ -9,8 +9,8 @@ run:
 - the manifest under ``DATA`` is the one pinned here, so that a recording that changes
   what is stored changes the pin in the same commit (``test_recorded_store_is_sound``
   holds every stored file to that manifest);
-- the namespaces listed here are ``copulax`` and each of its public modules, a
-  folder of Python files without ``__init__.py`` among them; every name they export
+- the namespaces listed here are ``copulax`` and each of its public modules,
+  including any folder of Python files without ``__init__.py``; every name they export
   is a function, a family or a copula, a class, or one of the collections listed
   here; every public callable of it has a case or an ``EXEMPT`` line, and every case
   and every line of the tables names such a callable;
