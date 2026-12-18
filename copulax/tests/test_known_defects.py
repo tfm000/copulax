@@ -1075,9 +1075,12 @@ def test_every_defect_has_exactly_one_test():
     ``KNOWN_DEFECTS`` has a test.
 
     What this rule cannot see shows in the tally of every run of the module: a test
-    that skips itself from its body, or whose parameter list is empty, counts as
-    skipped, and a carrier that pytest does not collect for another reason, such as
-    a fixture, is missing from the count of expected failures.
+    that skips itself from its body, one of whose parameter cases carries a skip
+    mark of its own (``pytest.param(..., marks=pytest.mark.skip)``, which sits inside
+    the ``parametrize`` mark and not among the function's marks this rule reads), or
+    whose parameter list is empty, counts as skipped, and a carrier that pytest does
+    not collect for another reason, such as a fixture, is missing from the count of
+    expected failures.
     """
 
     def name_of(test: Callable[..., object]) -> str:
@@ -1184,9 +1187,13 @@ def test_expected_failure_marks_live_only_here():
     and a file that only mentions it is refused as well. The name of this module,
     ``test_known_defects.py``, does not hold the name as a whole word (``test_``
     comes before it and ``s`` after it), so a file may refer to the module by its
-    file name. The files read are those under ``copulax/tests`` in the working
-    tree, the files a run of the suite collects from, whether git tracks them or
-    not.
+    file name. A name built at run time, such as a ``getattr`` with a computed
+    string, is not seen; since :func:`known_defect` records its carrier when the
+    carrier's file is imported, the placement check of
+    :func:`test_every_defect_has_exactly_one_test` then refuses such a carrier in any
+    session that collects its file. The files read are those under ``copulax/tests``
+    in the working tree, the files a run of the suite collects from, whether git
+    tracks them or not.
     """
     this_module = Path(__file__).resolve()
     tests = this_module.parent
