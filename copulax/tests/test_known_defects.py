@@ -189,9 +189,11 @@ KNOWN_DEFECTS: dict[str, str] = {
     "B2-2": (
         "The root-finding path of `ppf`: Far-tail quantiles come back as wrong finite "
         "numbers: beyond ±6.4e5 they lie outside the `_T_EPS = 1e-6` bracket (for the "
-        "Student-t law at ν = 0.5 within the `_EPS` clamp today, and there with the "
-        "wrong sign), and inside it the solver's sign test loses the root when a "
-        "product of residuals underflows (once the clamp is removed)."
+        "Student-t law at ν = 0.5 within the `_EPS` clamp today, where the tested "
+        "q = 1e-5, 3e-5 and 1e-4 come back with the wrong sign in float64 and as the "
+        "bracket's end, −664,006.5, in float32), and inside it the solver's sign test "
+        "loses the root when a product of residuals underflows (once the clamp is "
+        "removed)."
     ),
     "B2-3": (
         "`skewed_t.cdf`, upper tail: The cdf is high by a constant 5.23e-11 for "
@@ -2396,6 +2398,30 @@ def test_b2_1_default_quantile_tails():
             1e-4,
             id="t0.5-q1e-4",
         ),
+        pytest.param(
+            student_t,
+            {"nu": 0.5, "mu": 0.0, "sigma": 1.0},
+            scipy.stats.t(0.5),
+            1e-5,
+            id="float32-t0.5-q1e-5",
+            marks=pytest.mark.float32,
+        ),
+        pytest.param(
+            student_t,
+            {"nu": 0.5, "mu": 0.0, "sigma": 1.0},
+            scipy.stats.t(0.5),
+            3e-5,
+            id="float32-t0.5-q3e-5",
+            marks=pytest.mark.float32,
+        ),
+        pytest.param(
+            student_t,
+            {"nu": 0.5, "mu": 0.0, "sigma": 1.0},
+            scipy.stats.t(0.5),
+            1e-4,
+            id="float32-t0.5-q1e-4",
+            marks=pytest.mark.float32,
+        ),
     ],
 )
 def test_b2_2_quantile_beyond_solver_reach(dist, params, reference, q):
@@ -2437,8 +2463,8 @@ def test_b2_2_quantile_beyond_solver_reach(dist, params, reference, q):
       law is exactly 0 below x = −5.9216, where the true value is 2.8e-17, so a
       test of sign that did not underflow would end there, not at −26.1963.
 
-    The three cases at ν = 0.5 show today, inside the clip (q = 1e-5 is its edge),
-    and the value returned has the wrong sign: +669,973.17, +748,347.72 and
+    The three cases at ν = 0.5 show today, inside the clip (q = 1e-5 is its edge).
+    In float64 the value returned has the wrong sign: +669,973.17, +748,347.72 and
     +1,267,173.97. The cdf at the lower end of the bracket is 4.0194e-4, above each
     q, so each quantile lies beyond the bracket, 16 to 1,600 times farther out than
     −636,619.77, and F(x(t)) − q is positive at both ends. The iteration stays at the
@@ -2451,10 +2477,23 @@ def test_b2_2_quantile_beyond_solver_reach(dist, params, reference, q):
     5e-7, a first-order margin that no rounding moves (the spacing of float64 near
     −1 is 1.1e-16). A value of the wrong sign makes observed / expected negative,
     more than 1 away from 1, so the assertion fails on every machine whatever the
-    magnitude. In float32 the slope is a central difference of step 1e-8, below the
-    spacing of float32 numbers, so it is 0 and the step is dropped (N-26): the path
-    returns the bracket's end, −664,006.5, wrong but of the right sign. The test is
-    not run in float32, as none of its cases is.
+    magnitude.
+
+    The cases whose ids begin with ``float32-`` assert the same three points, with
+    the same reference and tolerance, in a float32 session; their ``float32`` mark
+    keeps them out of every float64 session. In float32 the lower end of the bracket
+    is t = −0.99999899, where x = −664,006.5 and the cdf is 3.9356e-4, above each q,
+    so the iteration again stays there. The slope's step t ± 1e-8 rounds to t, since
+    half the spacing of float32 numbers near −1 is 2.98e-8, so the slope is exactly
+    0, the correction drawn from it is set to 0 (N-26), and the path returns the
+    bracket's end, −664,006.5: wrong, of the right sign, relative errors 0.99935,
+    0.99419 and 0.93544. This holds on every machine, because each step is an exact
+    rounding or a comparison with a wide margin (3.9356e-4 against q ≤ 1e-4; 1e-8
+    against 2.98e-8), and any value whose magnitude is at most that of the bracket's
+    end lies at least 93 % from each of the three quantiles. A repair passes these
+    cases with NaN or the true value: scipy's quantile at the probability float32
+    holds differs from the reference by 5.1e-8 relative, and 1e-6 is 10 to 16
+    float32 spacings at these quantiles.
     """
     observed = _brent_quantile(dist, q, params)
     expected = float(reference.ppf(q))
