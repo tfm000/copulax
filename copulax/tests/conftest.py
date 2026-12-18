@@ -556,9 +556,14 @@ def is_positive(output):
 #
 # Import cost
 # -----------
-# ``_timeseries_helpers`` (and through it the frozen corpus) is imported
-# eagerly at the top of this file: measured at 2.8 ms / 3.7 MB, which is
-# not worth deferring.  ``copulax.timeseries`` is NOT — it costs a
+# ``_timeseries_helpers`` (and through it the frozen corpus and the
+# rugarch reference data) is imported eagerly at the top of this file.
+# Measured on 18 December 2026 in fresh interpreters, after 64-bit mode
+# and the imports above it: 2.8 ms and 3.7 MiB of resident-set growth
+# (median of 7) when the bytecode of the two data modules is cached, and
+# about 94 ms and 66 MiB (median of 5) when it is not, which happens once,
+# at the first import after a checkout or after a data module changes.
+# That is not worth deferring.  ``copulax.timeseries`` is NOT — it costs a
 # measured 118 ms / 36 MB, and pytest loads this conftest for the whole
 # test tree, including univariate-only sessions that never touch a
 # time-series fixture.  The three fit fixtures below therefore import
