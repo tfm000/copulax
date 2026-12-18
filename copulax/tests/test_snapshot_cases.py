@@ -1722,6 +1722,17 @@ def test_a_child_out_of_time_is_reported_with_what_it_printed(monkeypatch):
     monkeypatch.setattr(command, "run_isolated", out_of_time(None, b" \n"))
     outcome = command._run_child("stats.skew", {"task": "run"}, True)
     assert outcome.failure == f"{limit}; it printed nothing"
+    # The text of a Windows run.
+    monkeypatch.setattr(
+        command, "run_isolated", out_of_time("partial\n", "late warning\n")
+    )
+    outcome = command._run_child("stats.skew", {"task": "run"}, True)
+    assert outcome.failure == (
+        f"{limit}, having printed:\nstdout:\npartial\nstderr:\nlate warning"
+    )
+    monkeypatch.setattr(command, "run_isolated", out_of_time(" \n", ""))
+    outcome = command._run_child("stats.skew", {"task": "run"}, True)
+    assert outcome.failure == f"{limit}; it printed nothing"
 
 
 def test_select_cases():

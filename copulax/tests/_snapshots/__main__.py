@@ -576,9 +576,13 @@ class _ChildOutcome:
 def _printed_before_the_timeout(error: subprocess.TimeoutExpired) -> str:
     """Return what a child printed before it ran out of time, for its failure.
 
-    :class:`subprocess.TimeoutExpired` holds the output read so far as bytes, or
-    ``None`` when there was none, whatever the text mode of the run.  A child prints
-    its summary only at its end, so this is mostly warnings on standard error.
+    :class:`subprocess.TimeoutExpired` holds the output read so far, or ``None`` when
+    there was none.  On POSIX the output is bytes, whatever the text mode of the run.
+    On Windows :func:`subprocess.run` collects it after it has killed the child, with
+    :meth:`subprocess.Popen.communicate`, which in text mode (the mode
+    :func:`~copulax.tests._isolated.run_isolated` uses) gives text, so both are read
+    here.  A child prints its summary only at its end, so this is mostly warnings on
+    standard error.
     """
     parts = []
     for stream, captured in (("stdout", error.stdout), ("stderr", error.stderr)):
