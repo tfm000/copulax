@@ -1570,9 +1570,9 @@ def manifest_digest(root: Path) -> str:
     (sorted keys, no whitespace outside strings, ASCII), not over the bytes of
     ``manifest.json``.  The repository's ``data`` folder pins its manifest to line
     feeds (``data/.gitattributes``), but a manifest under another root, or one that a
-    checkout or a tool has given CRLF line endings, has the same digest as before.
-    ``shasum manifest.json`` gives a different number in any case, because it hashes
-    the bytes.
+    checkout or a tool has given CRLF line endings, has the digest that the same
+    content has with line feeds.  ``shasum manifest.json`` gives a different number in
+    any case, because it hashes the bytes.
 
     Parameters
     ----------
