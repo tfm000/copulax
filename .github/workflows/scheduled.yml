@@ -2,23 +2,32 @@ name: scheduled
 
 # What the pull-request workflow (tests.yml) leaves out, on a timer:
 #
-#   every night   the heavy tier on macOS and Windows, which pull requests run
-#                 in the light selection only;
+#   every night   the whole not-slow selection on macOS and Windows: the heavy
+#                 tier, which pull requests leave out there, and the light tier
+#                 again with it;
 #   every week    the slow tier, which no pull-request leg runs, and one run
 #                 against the newest dependency releases, with no lockfile.
 #
-# Scheduled workflows run on the default branch only. A failed run notifies
-# the repository's owners; nothing here is a required status check.
+# Scheduled workflows run on the default branch only, and nothing here is a
+# required status check. GitHub sends the notice of a failed scheduled run to
+# the user who last changed the cron lines below, not to every owner. In a
+# public repository GitHub switches scheduled workflows off after 60 days
+# without activity in the repository; they are switched on again from the
+# Actions tab.
 #
 # timeout-minutes values are guards against a hung run, to be tightened once a
 # week of durations exists.
 
 on:
   schedule:
-    # Nightly, 03:00 UTC.
-    - cron: "0 3 * * *"
-    # Weekly, Sunday 05:00 UTC.
-    - cron: "0 5 * * 0"
+    # Off the hour on purpose: GitHub delays, and under load drops, scheduled
+    # runs at the start of the hour. Each job selects its schedule by string
+    # equality with these lines (the `if:` of nightly-heavy, weekly-slow and
+    # weekly-newest), so a change to a cron line changes those strings too.
+    # Nightly, 03:17 UTC.
+    - cron: "17 3 * * *"
+    # Weekly, Sunday 05:43 UTC.
+    - cron: "43 5 * * 0"
   workflow_dispatch:
     inputs:
       jobs:
@@ -36,7 +45,7 @@ permissions:
 jobs:
   nightly-heavy:
     name: nightly heavy on ${{ matrix.os }}
-    if: github.event.schedule == '0 3 * * *' || (github.event_name == 'workflow_dispatch' && inputs.jobs != 'weekly')
+    if: github.event.schedule == '17 3 * * *' || (github.event_name == 'workflow_dispatch' && inputs.jobs != 'weekly')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 240
     env:
@@ -93,7 +102,7 @@ jobs:
 
   weekly-slow:
     name: weekly slow tier
-    if: github.event.schedule == '0 5 * * 0' || (github.event_name == 'workflow_dispatch' && inputs.jobs != 'nightly')
+    if: github.event.schedule == '43 5 * * 0' || (github.event_name == 'workflow_dispatch' && inputs.jobs != 'nightly')
     runs-on: ubuntu-latest
     # GitHub stops a job at 360 minutes whatever is written here.
     timeout-minutes: 350
@@ -119,7 +128,7 @@ jobs:
 
   weekly-newest:
     name: weekly newest dependencies
-    if: github.event.schedule == '0 5 * * 0' || (github.event_name == 'workflow_dispatch' && inputs.jobs != 'nightly')
+    if: github.event.schedule == '43 5 * * 0' || (github.event_name == 'workflow_dispatch' && inputs.jobs != 'nightly')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
