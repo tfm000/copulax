@@ -1,20 +1,22 @@
 """Tests of the precision mode of the test run and of ``run_isolated``.
 
 The suite runs in float64 unless ``COPULAX_TEST_PRECISION`` asks for
-float32.  ``_precision.py`` reads that variable, ``conftest.py`` sets
-``jax_enable_x64`` from it, deselects the tests of the other mode and stops
-the run when a test module has changed the flag while it was collected, and
-``_isolated.py`` runs a snippet in a fresh interpreter at a chosen
-precision.
+float32.  ``_precision.py`` reads that variable.  ``conftest.py`` refuses
+to load if a copulax module other than the few it lists was imported before
+it, sets ``jax_enable_x64`` from the variable, deselects the tests of the
+other mode, stops the run when a test module has changed the flag while it
+was collected, and makes a test after which the flag is no longer the run's
+an error.  ``_isolated.py`` runs a snippet in a fresh interpreter at a
+chosen precision.
 
 Some tests start a pytest run in a child process, because what they check
 is the behaviour of a whole run: the exit code, the message, which tests
-were selected and whether any was started.  A child run selects only the
-two tests of this module that read the flag, and neither starts a child run
-itself, so a run that failed to stop can never start another generation of
-runs.  The child runs inherit whatever xdist variables the worker they are
-started from has, and they must pass from a serial run and from a run under
-``-n 2``.
+were selected and whether any was started.  A child run selects only
+``test_float64_mode_has_x64_on``, ``test_float32_mode_has_x64_off`` or both,
+and neither starts a child run itself, so a run that failed to stop can
+never start another generation of runs.  The child runs inherit whatever
+xdist variables the worker they are started from has, and they must pass
+from a serial run and from a run under ``-n 2``.
 
 Nothing in this module carries ``slow`` or ``heavy``: each test costs
 seconds, and the module is part of the light tier.
