@@ -89,7 +89,9 @@ Manifest
 ``portable`` field.  It is written with sorted keys, an indent of two spaces, in ASCII
 (which is UTF-8), with a line feed ending every line on every platform, the last one
 included.  :func:`manifest_digest` is computed from its content, not from its bytes,
-because a checkout may change its line endings.
+because a manifest outside the repository's ``data`` folder (whose ``.gitattributes``
+pins its manifest to line feeds) may have been given other line endings by a checkout
+or a tool.
 
 The fingerprint (:class:`Fingerprint`) names the system, the machine, the release of
 the operating system, the number of logical CPUs and the versions of Python, ``jax``,
@@ -1566,9 +1568,11 @@ def manifest_digest(root: Path) -> str:
 
     The digest is taken over the canonical serialisation of the parsed manifest
     (sorted keys, no whitespace outside strings, ASCII), not over the bytes of
-    ``manifest.json``.  The repository does not fix the line endings of its files,
-    so a checkout on Windows may give the file CRLF line endings; the digest is the
-    same there.  For that reason ``shasum manifest.json`` gives a different number.
+    ``manifest.json``.  The repository's ``data`` folder pins its manifest to line
+    feeds (``data/.gitattributes``), but a manifest under another root, or one that a
+    checkout or a tool has given CRLF line endings, has the same digest as before.
+    ``shasum manifest.json`` gives a different number in any case, because it hashes
+    the bytes.
 
     Parameters
     ----------
