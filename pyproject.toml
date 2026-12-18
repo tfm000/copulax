@@ -208,15 +208,20 @@ ignore = [
 # grouping comments, which document the API taxonomy.
 "copulax/timeseries/__init__.py" = ["RUF022"]
 # The shared test-helper module groups its __all__ the same way
-# (frozen data / tiers / registry), so the same rationale applies;
-# the suppression lives here rather than as an inline noqa so every
-# ruff waiver stays auditable in one place.
+# (frozen data / the ARMA-GARCH matrix / tiers / registry), so the same
+# rationale applies; the suppression lives here rather than as an inline
+# noqa so every ruff waiver stays auditable in one place.
 "copulax/tests/_timeseries_helpers.py" = ["RUF022"]
-# jax.config.update("jax_enable_x64", True) must run before jax.numpy is
-# imported or the suite traces in float32. The module-level statement
-# ahead of the imports is deliberate and commented at the site.
+# conftest.py is the one place that sets the test run's precision: its
+# jax.config.update("jax_enable_x64", ...) must run before jax.numpy, or any
+# copulax module that builds arrays at import, is imported. The module-level
+# statements ahead of its imports (that call and the check guarding it) are
+# deliberate and commented at the site.
 "copulax/tests/conftest.py" = ["E402"]
-# The same pre-import x64 pattern appears in several test modules.
+# No test module sets the precision itself. Some import below module-level
+# code: test_export.py after pytest.importorskip("flatbuffers"), and
+# test_archimedean_reference.py and test_timeseries_variance.py, which load
+# their R reference data with importlib in the section that uses it.
 "copulax/tests/*.py" = ["E402"]
 
 [tool.ruff.lint.isort]
