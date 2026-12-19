@@ -304,7 +304,13 @@ class Distribution(eqx.Module):
             params (dict): Parameters describing the distribution. See
                 the specific distribution class or the 'example_params'
                 method for details.
-            key (Array): The Key for random number generation.
+            key: JAX PRNG key. If ``None``, a new random key is taken from the
+                operating system on every call, so repeated calls return
+                different values; pass a key to make the result reproducible.
+                Inside a JAX transformation (``jax.jit``, ``jax.vmap``,
+                ``jax.grad`` and the ``jax.lax`` control-flow functions) a key
+                must be passed: a call with ``key=None`` raises ``ValueError``
+                there.
 
         Returns:
             jnp.ndarray: The generated random variates.
@@ -327,7 +333,13 @@ class Distribution(eqx.Module):
             params (dict): Parameters describing the distribution. See
                 the specific distribution class or the 'example_params'
                 method for details. If None, uses stored parameters.
-            key (Array): The Key for random number generation.
+            key: JAX PRNG key. If ``None``, a new random key is taken from the
+                operating system on every call, so repeated calls return
+                different values; pass a key to make the result reproducible.
+                Inside a JAX transformation (``jax.jit``, ``jax.vmap``,
+                ``jax.grad`` and the ``jax.lax`` control-flow functions) a key
+                must be passed: a call with ``key=None`` raises ``ValueError``
+                there.
 
         Returns:
             Array: The generated random variates.
@@ -850,7 +862,13 @@ class Univariate(Distribution):
             params (dict): Parameters describing the distribution. See
                 the specific distribution class or the 'example_params'
                 method for details.
-            key (Array): The Key for random number generation.
+            key: JAX PRNG key. If ``None``, a new random key is taken from the
+                operating system on every call, so repeated calls return
+                different values; pass a key to make the result reproducible.
+                Inside a JAX transformation (``jax.jit``, ``jax.vmap``,
+                ``jax.grad`` and the ``jax.lax`` control-flow functions) a key
+                must be passed: a call with ``key=None`` raises ``ValueError``
+                there.
         """
         params = self._resolve_params(params)
         key = _resolve_key(key)
@@ -883,7 +901,13 @@ class Univariate(Distribution):
             params (dict): Parameters describing the distribution. See
                 the specific distribution class or the 'example_params'
                 method for details. If None, uses stored parameters.
-            key (Array): The Key for random number generation.
+            key: JAX PRNG key. If ``None``, a new random key is taken from the
+                operating system on every call, so repeated calls return
+                different values; pass a key to make the result reproducible.
+                Inside a JAX transformation (``jax.jit``, ``jax.vmap``,
+                ``jax.grad`` and the ``jax.lax`` control-flow functions) a key
+                must be passed: a call with ``key=None`` raises ``ValueError``
+                there.
 
         Returns:
             Array: The generated random variates.
@@ -1343,7 +1367,13 @@ class GeneralMultivariate(Distribution):
             params (dict): Parameters describing the distribution. See
                     the specific distribution class or the 'example_params'
                     method for details. If None, uses stored parameters.
-            key (Array): The Key for random number generation.
+            key: JAX PRNG key. If ``None``, a new random key is taken from the
+                operating system on every call, so repeated calls return
+                different values; pass a key to make the result reproducible.
+                Inside a JAX transformation (``jax.jit``, ``jax.vmap``,
+                ``jax.grad`` and the ``jax.lax`` control-flow functions) a key
+                must be passed: a call with ``key=None`` raises ``ValueError``
+                there.
         """
 
     # metrics

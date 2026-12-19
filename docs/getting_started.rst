@@ -73,7 +73,7 @@ Multivariate fitting
    key = jr.PRNGKey(1)
    data = jr.normal(key, shape=(500, 3))
    fitted = mvt_normal.fit(data)
-   samples = fitted.rvs(size=50)
+   samples = fitted.rvs(size=50)  # random on every call; see "Random keys"
 
 Copula fitting
 ^^^^^^^^^^^^^^
@@ -86,7 +86,7 @@ Copula fitting
    key = jr.PRNGKey(2)
    data = jr.normal(key, shape=(500, 3))
    fitted = gaussian_copula.fit(data)
-   samples = fitted.rvs(size=50)
+   samples = fitted.rvs(size=50)  # random on every call; see "Random keys"
 
 Archimedean copulas
 ^^^^^^^^^^^^^^^^^^^
@@ -96,6 +96,8 @@ Archimedean copulas
    from copulax.copulas import clayton_copula
    from copulax import get_random_key
 
+   # a fresh random key (see "Random keys" below); the same call with
+   # key=jax.random.key(seed) would make the sample reproducible
    key = get_random_key()
 
    # sample from a Clayton copula
@@ -112,6 +114,66 @@ Archimedean copulas
    # model selection with AIC / BIC
    aic = clayton_copula.aic(u, params=params)
    bic = clayton_copula.bic(u, params=params)
+
+Random keys
+^^^^^^^^^^^
+
+A call that samples (``rvs``, ``sample``, ``copula_rvs``, ``copula_sample``,
+a time-series forecast by simulation) takes an optional ``key``. With no key
+the sample is random on every call, so two calls return different values.
+Pass ``key=jax.random.key(seed)`` to make a sample reproducible: the same key
+gives the same sample. ``copulax.get_random_key()`` returns such a key made
+fresh from the operating system, for the case where the key is wanted by
+itself.
+
+.. code-block:: python
+
+   import jax
+   from copulax.univariate import normal
+
+   params = {"mu": 0.0, "sigma": 1.0}
+   a = normal.rvs(size=(100,), params=params)  # different on every call
+   b = normal.rvs(size=(100,), params=params, key=jax.random.key(0))
+   c = normal.rvs(size=(100,), params=params, key=jax.random.key(0))  # b == c
+
+Inside a JAX transformation (``jax.jit``, ``jax.vmap``, ``jax.grad`` and the
+``jax.lax`` control-flow functions) a key must be passed. A transformed
+function is traced once, and a key made inside it would be a constant of the
+recorded computation: every later call, every row of a ``vmap`` and every
+iteration of a loop would draw the same values. A call with ``key=None`` there
+raises ``ValueError``, and so does ``copulax.get_random_key()``. Make the key
+outside, pass it in, and split it where several draws are needed.
+
+.. code-block:: python
+
+   # jax.jit: the key is an argument
+   @jax.jit
+   def draw(key):
+       return normal.rvs(size=(100,), params=params, key=key)
+
+   x = draw(jax.random.key(0))
+
+.. code-block:: python
+
+   # jax.vmap: one key per batch member
+   keys = jax.random.split(jax.random.key(0), 8)
+   draws = jax.vmap(lambda k: normal.rvs(size=(100,), params=params, key=k))(keys)
+
+.. code-block:: python
+
+   # jax.lax.fori_loop (and scan, while_loop): a new key from each index
+   def step(i, total):
+       k = jax.random.fold_in(jax.random.key(0), i)
+       return total + normal.rvs(size=(100,), params=params, key=k).sum()
+
+   total = jax.lax.fori_loop(0, 5, step, 0.0)
+
+.. code-block:: python
+
+   # jax.grad: the key is made outside and closed over
+   key = jax.random.key(0)
+   g = jax.grad(lambda mu: normal.rvs(size=(100,), params={"mu": mu, "sigma": 1.0},
+                                      key=key).mean())(0.0)
 
 Preprocessing — DataScaler
 ^^^^^^^^^^^^^^^^^^^^^^^^^^

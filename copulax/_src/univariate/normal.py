@@ -195,10 +195,20 @@ class Normal(Univariate):
     ) -> Array:
         """Generate random variates from the normal distribution.
 
+        Note:
+            If you intend to jit wrap this function, ensure that ``size`` is a
+            static argument.
+
         Args:
             size: Shape of the output array.
             params: Distribution parameters. Uses stored parameters if None.
-            key: JAX PRNG key. A default key is used if None.
+            key: JAX PRNG key. If ``None``, a new random key is taken from the
+                operating system on every call, so repeated calls return
+                different values; pass a key to make the result reproducible.
+                Inside a JAX transformation (``jax.jit``, ``jax.vmap``,
+                ``jax.grad`` and the ``jax.lax`` control-flow functions) a key
+                must be passed: a call with ``key=None`` raises ``ValueError``
+                there.
 
         Returns:
             Array of random samples.

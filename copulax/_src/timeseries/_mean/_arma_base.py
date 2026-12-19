@@ -1262,8 +1262,13 @@ class ARMABase(MeanModel):
                 returns the empirical mean / variance from
                 ``n_paths`` Monte Carlo sample paths via :meth:`rvs`.
             n_paths: Required when ``method="simulation"``.
-            key: Optional PRNG key for the simulation path; resolved
-                to a deterministic default if ``None``.
+            key: JAX PRNG key for the simulated paths. If ``None``, a new random
+                key is taken from the operating system on every call, so repeated
+                calls return different values; pass a key to make the result
+                reproducible. Inside a JAX transformation (``jax.jit``,
+                ``jax.vmap``, ``jax.grad`` and the ``jax.lax`` control-flow
+                functions) a key must be passed: a call with ``key=None`` raises
+                ``ValueError`` there.
             last_state: Optional override for the carry state.
                 Defaults to ``self.terminal_state``.
 
@@ -1366,6 +1371,15 @@ class ARMABase(MeanModel):
         Note:
             If you intend to jit wrap this function, ensure that
             ``size`` is a static argument.
+
+        Args:
+            key: JAX PRNG key. If ``None``, a new random key is taken from the
+                operating system on every call, so repeated calls return
+                different values; pass a key to make the result reproducible.
+                Inside a JAX transformation (``jax.jit``, ``jax.vmap``,
+                ``jax.grad`` and the ``jax.lax`` control-flow functions) a key
+                must be passed: a call with ``key=None`` raises ``ValueError``
+                there.
         """
         self._require_fitted()
         wrapper = self._wrapper()

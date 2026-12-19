@@ -225,7 +225,13 @@ class ArchimedeanCopula(CopulaBase):
             params: Must contain 'copula' → {'theta': scalar}.  Must
                 also contain 'marginals' for dimension inference unless
                 ``dim`` is passed explicitly.
-            key: JAX random key.
+            key: JAX PRNG key. If ``None``, a new random key is taken from the
+                operating system on every call, so repeated calls return
+                different values; pass a key to make the result reproducible.
+                Inside a JAX transformation (``jax.jit``, ``jax.vmap``,
+                ``jax.grad`` and the ``jax.lax`` control-flow functions) a key
+                must be passed: a call with ``key=None`` raises ``ValueError``
+                there.
             dim: Optional explicit dimensionality.  When provided, the
                 generator is sampled in ``dim`` dimensions and no
                 ``'marginals'`` key is required (pure-uniform sampling).
@@ -968,11 +974,23 @@ class IndependenceCopula(ArchimedeanCopula):
         any dimension, so an explicit ``dim`` argument is accepted for
         pure-uniform sampling without a ``'marginals'`` key.
 
+        Note:
+            If you intend to jit wrap this function, ensure that ``size`` is a
+            static argument.
+            If you intend to jit wrap this function, ensure that ``dim`` is a
+            static argument.
+
         Args:
             size: Number of samples to generate.
             params: Copula parameters.  Must contain 'marginals' for
                 dimension inference unless ``dim`` is passed explicitly.
-            key: JAX random key.
+            key: JAX PRNG key. If ``None``, a new random key is taken from the
+                operating system on every call, so repeated calls return
+                different values; pass a key to make the result reproducible.
+                Inside a JAX transformation (``jax.jit``, ``jax.vmap``,
+                ``jax.grad`` and the ``jax.lax`` control-flow functions) a key
+                must be passed: a call with ``key=None`` raises ``ValueError``
+                there.
             dim: Optional explicit dimensionality.  When provided, no
                 ``'marginals'`` key is required.
 

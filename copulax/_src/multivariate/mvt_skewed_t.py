@@ -9,7 +9,7 @@ from jax import Array, jit, lax, random, value_and_grad
 from jax.typing import ArrayLike
 
 from copulax._src._distributions import NormalMixture
-from copulax._src._utils import _resolve_key, get_random_key
+from copulax._src._utils import _resolve_key
 from copulax._src.multivariate._normal_mixture import (
     forward_reparam,
     invert_gamma_to_z,
@@ -26,6 +26,10 @@ from copulax._src.univariate.skewed_t import skewed_t
 
 _NU_LDMLE_MIN = 4.0 + 1e-3
 _NU_INIT = 4.0
+
+# Seed of the fixed key from which the start values of a fit are drawn when
+# no data are given to ``_ldmle_inputs`` (see its docstring).
+_START_VALUE_KEY_SEED = 0
 
 
 class MvtSkewedT(NormalMixture):
@@ -204,10 +208,20 @@ class MvtSkewedT(NormalMixture):
     ) -> Array:
         """Generate random samples via the normal-variance mixture.
 
+        Note:
+            If you intend to jit wrap this function, ensure that ``size`` is a
+            static argument.
+
         Args:
             size: Number of samples to draw.
             params: Distribution parameters.
-            key: JAX random key.
+            key: JAX PRNG key. If ``None``, a new random key is taken from the
+                operating system on every call, so repeated calls return
+                different values; pass a key to make the result reproducible.
+                Inside a JAX transformation (``jax.jit``, ``jax.vmap``,
+                ``jax.grad`` and the ``jax.lax`` control-flow functions) a key
+                must be passed: a call with ``key=None`` raises ``ValueError``
+                there.
 
         Returns:
             Array of shape (size, d).
@@ -495,6 +509,13 @@ class MvtSkewedT(NormalMixture):
         When data ``x`` is provided, nu is initialized from the average
         marginal excess kurtosis and gamma from the marginal skewness
         direction rather than random noise.
+
+        When no data are given, the start values for nu and gamma are drawn
+        from the fixed key ``jax.random.key(_START_VALUE_KEY_SEED)`` (seed
+        0), split into one key for nu and one for gamma. The draw does not
+        depend on any key a caller holds or on the operating system, so a
+        fit is a function of its inputs. The public fit always passes the
+        data, so this branch is not reached by a call a user can make.
         """
         lc = jnp.full((d + 1, 1), -jnp.inf)
         uc = jnp.full((d + 1, 1), jnp.inf)
@@ -504,13 +525,15 @@ class MvtSkewedT(NormalMixture):
         # starts in the Var[W] < infinity regime required by the moment-
         # matching reconstruction.
         nu_lower = _NU_LDMLE_MIN + 0.5
+        if x is None:
+            nu_key, gamma_key = random.split(random.key(_START_VALUE_KEY_SEED))
         if x is not None:
             kappas = jnp.array([kurtosis(x[:, j], fisher=True) for j in range(d)])
             kappa = jnp.mean(kappas)
             nu0 = jnp.clip(4.0 + 6.0 / jnp.maximum(kappa, 0.06), nu_lower, 100.0)
         else:
             nu0 = jnp.maximum(
-                _NU_INIT + jnp.abs(random.normal(get_random_key())),
+                _NU_INIT + jnp.abs(random.normal(nu_key)),
                 nu_lower,
             )
 
@@ -525,8 +548,7 @@ class MvtSkewedT(NormalMixture):
             gamma0 = skew * x_std * 0.25
             sample_cov0 = _corr._rm_incomplete(cov(x=x, method="pearson"), 1e-5)
         else:
-            key = get_random_key()
-            gamma0 = random.normal(key, (d,))
+            gamma0 = random.normal(gamma_key, (d,))
             sample_cov0 = jnp.eye(d)
 
         L0 = jnp.linalg.cholesky(sample_cov0)

@@ -223,6 +223,25 @@ class CopulaBase(GeneralMultivariate):
         Archimedean families accept an explicit ``dim`` (their
         generator is dimension-agnostic) so pure-uniform sampling does
         not require a ``'marginals'`` key.
+
+        Note:
+            If you intend to jit wrap this function, ensure that ``size`` is a
+            static argument.
+            If you intend to jit wrap this function, ensure that ``dim`` is a
+            static argument.
+
+        Args:
+            size: Number of samples to generate.
+            params: Distribution parameters. Uses stored parameters if None.
+            key: JAX PRNG key. If ``None``, a new random key is taken from the
+                operating system on every call, so repeated calls return
+                different values; pass a key to make the result reproducible.
+                Inside a JAX transformation (``jax.jit``, ``jax.vmap``,
+                ``jax.grad`` and the ``jax.lax`` control-flow functions) a key
+                must be passed: a call with ``key=None`` raises ``ValueError``
+                there.
+            dim: Dimension of the sample for Archimedean copulas; families that
+                infer it from the correlation matrix ignore it.
         """
 
     def copula_sample(
@@ -232,7 +251,27 @@ class CopulaBase(GeneralMultivariate):
         key: Array | None = None,
         dim: int | None = None,
     ) -> Array:
-        r"""Alias for copula_rvs."""
+        r"""Alias for copula_rvs.
+
+        Note:
+            If you intend to jit wrap this function, ensure that ``size`` is a
+            static argument.
+            If you intend to jit wrap this function, ensure that ``dim`` is a
+            static argument.
+
+        Args:
+            size: Number of samples to generate.
+            params: Distribution parameters. Uses stored parameters if None.
+            key: JAX PRNG key. If ``None``, a new random key is taken from the
+                operating system on every call, so repeated calls return
+                different values; pass a key to make the result reproducible.
+                Inside a JAX transformation (``jax.jit``, ``jax.vmap``,
+                ``jax.grad`` and the ``jax.lax`` control-flow functions) a key
+                must be passed: a call with ``key=None`` raises ``ValueError``
+                there.
+            dim: Dimension of the sample for Archimedean copulas; families that
+                infer it from the correlation matrix ignore it.
+        """
         return self.copula_rvs(size=size, params=params, key=key, dim=dim)
 
     # --- joint distribution (Sklar's theorem) ---
@@ -278,10 +317,24 @@ class CopulaBase(GeneralMultivariate):
         1. Sample u from copula
         2. Transform u to x via marginal PPFs
 
+        Note:
+            If you intend to jit wrap this function, ensure that ``size`` is a
+            static argument.
+            If you intend to jit wrap this function, ensure that ``brent`` is a
+            static argument.
+            If you intend to jit wrap this function, ensure that ``nodes`` is a
+            static argument.
+
         Args:
             size: Number of samples.
             params: Distribution parameters.
-            key: JAX random key.
+            key: JAX PRNG key. If ``None``, a new random key is taken from the
+                operating system on every call, so repeated calls return
+                different values; pass a key to make the result reproducible.
+                Inside a JAX transformation (``jax.jit``, ``jax.vmap``,
+                ``jax.grad`` and the ``jax.lax`` control-flow functions) a key
+                must be passed: a call with ``key=None`` raises ``ValueError``
+                there.
             brent: Forwarded to the marginal :py:meth:`Univariate.ppf`.
                 ``False`` (default) uses the analytical inverse CDF
                 when available and otherwise the Chebyshev cubic

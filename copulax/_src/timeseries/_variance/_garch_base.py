@@ -1493,8 +1493,14 @@ class GARCHBase(VarianceModel):
             method: ``'analytical'`` or ``'simulation'``.
             n_paths: Number of Monte Carlo paths for
                 ``method='simulation'`` when ``u`` is not supplied.
-            key: JAX random key for internal simulation sampling
-                (ignored when ``u`` is supplied).
+            key: JAX PRNG key for the simulated paths. If ``None``, a new random
+                key is taken from the operating system on every call, so repeated
+                calls return different values; pass a key to make the result
+                reproducible. Inside a JAX transformation (``jax.jit``,
+                ``jax.vmap``, ``jax.grad`` and the ``jax.lax`` control-flow
+                functions) a key must be passed: a call with ``key=None`` raises
+                ``ValueError`` there.
+                The key is ignored when ``u`` is supplied.
             u: Optional pre-drawn uniform ``(0, 1)`` samples for
                 ``method='simulation'``.  When provided, the uniforms
                 are forwarded through the identical ppf path as
@@ -1565,6 +1571,15 @@ class GARCHBase(VarianceModel):
         Note:
             If you intend to jit wrap this function, ensure that
             ``size`` is a static argument.
+
+        Args:
+            key: JAX PRNG key. If ``None``, a new random key is taken from the
+                operating system on every call, so repeated calls return
+                different values; pass a key to make the result reproducible.
+                Inside a JAX transformation (``jax.jit``, ``jax.vmap``,
+                ``jax.grad`` and the ``jax.lax`` control-flow functions) a key
+                must be passed: a call with ``key=None`` raises ``ValueError``
+                there.
         """
         self._require_fitted()
         wrapper = self._wrapper()

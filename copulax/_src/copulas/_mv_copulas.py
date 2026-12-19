@@ -595,6 +595,8 @@ class MeanVarianceCopulaBase(CopulaBase):
         Note:
             If you intend to jit wrap this function, ensure that 'size'
             is a static argument.
+            If you intend to jit wrap this function, ensure that ``dim`` is a
+            static argument.
 
         Args:
             size (int): The size of the generated output array of random
@@ -605,7 +607,13 @@ class MeanVarianceCopulaBase(CopulaBase):
                 parameters. A ``"marginals"`` key is not required; the
                 dimensionality is read from the copula correlation
                 matrix ``params["copula"]["sigma"]``.
-            key (Array): The Key for random number generation.
+            key: JAX PRNG key. If ``None``, a new random key is taken from the
+                operating system on every call, so repeated calls return
+                different values; pass a key to make the result reproducible.
+                Inside a JAX transformation (``jax.jit``, ``jax.vmap``,
+                ``jax.grad`` and the ``jax.lax`` control-flow functions) a key
+                must be passed: a call with ``key=None`` raises ``ValueError``
+                there.
             dim (int): Ignored for elliptical / mean-variance copulas;
                 the dimensionality is read from the correlation matrix.
         """
