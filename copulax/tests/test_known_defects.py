@@ -13262,6 +13262,12 @@ def _gig_mean_condition(lamb: float, chi: float, psi: float) -> float:
     return condition
 
 
+# The name under which the fits of ``gh`` and ``mvt_gh`` offer their moment-constrained
+# maximum likelihood fit, for row N-75's test. The fit's rename to "mom-mle" changes
+# this line only.
+_GH_MOMENT_CONSTRAINED_FIT = "ldmle"
+
+
 @known_defect("N-75")
 @pytest.mark.heavy
 @pytest.mark.parametrize(
@@ -13269,9 +13275,9 @@ def _gig_mean_condition(lamb: float, chi: float, psi: float) -> float:
     [
         ("gh", "em"),
         ("gh", "mle"),
-        ("gh", "ldmle"),
+        ("gh", _GH_MOMENT_CONSTRAINED_FIT),
         ("mvt_gh", "em"),
-        ("mvt_gh", "ldmle"),
+        ("mvt_gh", _GH_MOMENT_CONSTRAINED_FIT),
     ],
 )
 def test_n_75_gh_fit_mixing_mean(family, method):
