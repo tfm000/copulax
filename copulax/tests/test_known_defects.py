@@ -1910,18 +1910,25 @@ def test_d_4a_14a_brent_quantile_beyond_clamp(dist, params, reference, q):
     correct values are scipy's quantiles: −1389.2276 at q = 1e-8 and −220.1734 at
     q = 1e-6 for the Student-t law with ν = 2.5, where the library returns
     −87.643 (the quantile at 1e-5) for both, and −5.6120 at q = 1e-8 for the
-    standard normal law, where the library returns −4.2649. Relative tolerance
-    1e-6: inside the clamp the root-finder agrees with scipy to 2e-12 for both
-    laws.
+    standard normal law, where the library returns −4.2649. Tolerance: the
+    precision rule of ``_agrees_to_precision``, with κ = q/(|x|·f(x)) from scipy's
+    density, 0.40 for the Student-t law and 0.031 for the normal law, so 7.1e-15
+    relative: the quantile in all but the last one or two digits of float64. scipy's
+    values equal −√(ν(1/b − 1)), b = I⁻¹(ν/2, ½; 2q), and √2 times
+    −(P⁻¹(½, 2q))^{1/2} (``gammainccinv``) to 1.3e-16 relative. A repair that
+    removes the clamp but keeps the map x = tan(πt/2) of the Brent path cannot meet
+    it at the two Student-t quantiles: the tangents of float64 angles there lie
+    3.1e-13 and 4.9e-14 apart relative, and the nearest lies 5.7 and 2.4 times the
+    tolerance from the quantile (N-86), so this test also asks for that repair.
     """
     observed = _brent_quantile(dist, q, params)
-    expected = reference.ppf(q)
+    expected = float(reference.ppf(q))
     _require_finite(expected, "scipy's quantile")
-    np.testing.assert_allclose(
-        observed,
-        expected,
-        rtol=1e-6,
-        err_msg=f"ppf(brent=True) of {dist.name} {params} at q = {q}",
+    condition = q / (abs(expected) * float(reference.pdf(expected)))
+    agree, tolerance = _agrees_to_precision(observed, expected, condition)
+    assert bool(agree), (
+        f"ppf(brent=True) of {dist.name} {params} at q = {q}: observed {observed!r}, "
+        f"not within {float(tolerance):.3g} of {expected!r}"
     )
 
 
@@ -2690,18 +2697,22 @@ def test_b2_4_gamma_lower_tail_quantile():
     B2-4: ``gamma.ppf`` returns 2.2e-308, the smallest normal float64, at
     q = 1e-20 and q = 1e-17. For shape α = 1 and rate β = 1, the exponential law,
     the quantile is −log(1 − q), which is q to working precision; the reference is
-    ``scipy.stats.gamma.ppf``. Relative tolerance 1e-6, that of B2-1.
+    ``scipy.stats.gamma.ppf``, within 3.3e-15 relative of that closed form. Tolerance:
+    the precision rule of ``_agrees_to_precision``, with κ = q/(|x|·f(x)) = 1.00
+    from scipy's density, so 7.1e-15 relative: the quantile in all but the last one
+    or two digits of float64.
     """
     q = np.array([1e-20, 1e-17])
     params = {"alpha": 1.0, "beta": 1.0}
     observed = np.asarray(gamma.ppf(jnp.asarray(q), params=params), dtype=float)
     expected = scipy.stats.gamma.ppf(q, 1.0, scale=1.0)
     _require_finite(expected, "scipy's quantiles")
-    np.testing.assert_allclose(
-        observed.ravel(),
-        expected,
-        rtol=1e-6,
-        err_msg="gamma(α = 1, β = 1) ppf at q = 1e-20 and 1e-17",
+    condition = q / (np.abs(expected) * scipy.stats.gamma.pdf(expected, 1.0, scale=1.0))
+    agree, tolerance = _agrees_to_precision(observed.ravel(), expected, condition)
+    assert bool(np.all(agree)), (
+        f"gamma(α = 1, β = 1) ppf at q = 1e-20 and 1e-17: observed "
+        f"{observed.ravel().tolist()}, expected "
+        f"{expected.tolist()}, relative tolerance {tolerance.tolist()}"
     )
 
 
@@ -2712,18 +2723,24 @@ def test_b2_5_ig_lower_tail_quantile():
     B2-5: ``ig.ppf`` returns 0.0 at q = 1e-20 and q = 1e-300. For shape α = 1 and
     scale β = 1 the cdf is exp(−β/x), so the quantile is β/(−log q): 0.0217147 at
     1e-20 and 0.00144765 at 1e-300; the reference is ``scipy.stats.invgamma.ppf``,
-    which agrees with that closed form. Relative tolerance 1e-6, that of B2-1.
+    which agrees with that closed form to the last digit. Tolerance: the precision
+    rule of ``_agrees_to_precision``, with κ = q/(|x|·f(x)) = 1/(−log q), 0.022 and
+    0.0014, from scipy's density, so 7.1e-15 relative: the quantile in all but the
+    last one or two digits of float64.
     """
     q = np.array([1e-20, 1e-300])
     params = {"alpha": 1.0, "beta": 1.0}
     observed = np.asarray(ig.ppf(jnp.asarray(q), params=params), dtype=float)
     expected = scipy.stats.invgamma.ppf(q, 1.0, scale=1.0)
     _require_finite(expected, "scipy's quantiles")
-    np.testing.assert_allclose(
-        observed.ravel(),
-        expected,
-        rtol=1e-6,
-        err_msg="inverse gamma (α = 1, β = 1) ppf at q = 1e-20 and 1e-300",
+    condition = q / (
+        np.abs(expected) * scipy.stats.invgamma.pdf(expected, 1.0, scale=1.0)
+    )
+    agree, tolerance = _agrees_to_precision(observed.ravel(), expected, condition)
+    assert bool(np.all(agree)), (
+        f"inverse gamma (α = 1, β = 1) ppf at q = 1e-20 and 1e-300: observed "
+        f"{observed.ravel().tolist()}, expected "
+        f"{expected.tolist()}, relative tolerance {tolerance.tolist()}"
     )
 
 
@@ -2734,18 +2751,25 @@ def test_b2_6_gen_normal_tail_quantile():
     B2-6: ``gen_normal.ppf`` returns −inf below about q = 1e-16 in float64. The
     correct value is finite: the quantile of the law, from
     ``scipy.stats.gennorm.ppf``, −6.00602 at q = 1e-17 and −6.54946 at q = 1e-20
-    for μ = 0, α = 1, β = 2. Relative tolerance 1e-6, that of B2-1.
+    for μ = 0, α = 1, β = 2, equal to the last digit to −(P⁻¹(½, 2q))^{1/2} with
+    P⁻¹ the inverse of the regularised upper incomplete gamma function. Tolerance:
+    the precision rule of ``_agrees_to_precision``, with κ = q/(|x|·f(x)), 0.014
+    and 0.012, from scipy's density, so 7.1e-15 relative: the quantile in all but
+    the last one or two digits of float64.
     """
     q = np.array([1e-17, 1e-20])
     params = {"mu": 0.0, "alpha": 1.0, "beta": 2.0}
     observed = np.asarray(gen_normal.ppf(jnp.asarray(q), params=params), dtype=float)
     expected = scipy.stats.gennorm.ppf(q, 2.0, loc=0.0, scale=1.0)
     _require_finite(expected, "scipy's quantiles")
-    np.testing.assert_allclose(
-        observed.ravel(),
-        expected,
-        rtol=1e-6,
-        err_msg="gen_normal(μ = 0, α = 1, β = 2) ppf at q = 1e-17 and 1e-20",
+    condition = q / (
+        np.abs(expected) * scipy.stats.gennorm.pdf(expected, 2.0, loc=0.0, scale=1.0)
+    )
+    agree, tolerance = _agrees_to_precision(observed.ravel(), expected, condition)
+    assert bool(np.all(agree)), (
+        f"gen_normal(μ = 0, α = 1, β = 2) ppf at q = 1e-17 and 1e-20: observed "
+        f"{observed.ravel().tolist()}, expected "
+        f"{expected.tolist()}, relative tolerance {tolerance.tolist()}"
     )
 
 
