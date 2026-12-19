@@ -565,13 +565,16 @@ KNOWN_DEFECTS: dict[str, str] = {
     ),
     "N-26": (
         "`brent`, the root-finder of `ppf(..., brent=True)` and of several fits, in "
-        "float32: The derivative of a root is 0, because its slope is a central "
-        "difference of step 1e-8, below the spacing of float32 numbers."
+        "float32: The derivative of a root is 0, or another wrong value where the "
+        "two evaluations of its slope are compiled differently (±0.394 for the root "
+        "of v² − c at c = 2), because the slope is a central difference of step "
+        "1e-8, below the spacing of float32 numbers."
     ),
     "N-27": (
         '`gen_normal.fit` (default method "mle"): One pass of an alternating scheme '
         "(β at the median, then μ, then α) is returned as the maximum likelihood "
-        "estimate; it ends up to 0.13 below the maximum on a normal sample."
+        "estimate; it ends up to 0.13 below the maximum over 200 normal samples of "
+        "500, and 0.232 below on another such sample."
     ),
     "N-28": (
         '`gen_normal.fit(method="mom")`: Documented as a closed-form method of '
@@ -2936,15 +2939,17 @@ def test_b3_3_gig_cdf_import_order():
     64-bit mode is enabled afterwards, and ``gig.cdf`` carries their error. The
     correct value is the cdf in float64, from ``scipy.stats.geninvgauss``; for
     GIG(λ = 1, χ = 2, ψ = 3) on 30 points from 0.2 to 6 the library is within
-    7.2e-14 of it when 64-bit mode is enabled first, and 8.9e-9 away when it is
+    7.21e-14 of it when 64-bit mode is enabled first, and 8.9e-9 away when it is
     enabled after the import. Absolute tolerance 1e-11.
 
     SciPy integrates the density numerically for this cdf, at the default tolerance
     of its quadrature, 1.5e-8, far looser than the test's. The test therefore ties
     scipy's values to a second integral of the closed-form density,
     ``quadax.quadgk`` from 0 to each point at tolerances 1e-15, in the test's own
-    process: they agree to 7.2e-14 and must agree to 1e-12, so that an oracle that
-    has lost its accuracy fails the test as an error.
+    process: they agree to 7.17e-14 and must agree to 1e-12, so that an oracle that
+    has lost its accuracy fails the test as an error. The two figures are close
+    because both are SciPy's error: with 64-bit mode enabled first, the library is
+    within 5.6e-16 of that integral (a run of 19 December 2026).
     """
     code = _snippet(
         "import copulax\nfrom copulax.univariate import gig\nFUNCTION = 'cdf'\n",
@@ -4505,7 +4510,8 @@ def test_d_4b_2a_frank_cdf_large_theta(theta):
     agrees with 60-digit decimal arithmetic to 2.2e-16 at the three points. The
     tolerance is relative 1e-9. Today the library gives 0.996187 at θ = 30, where C
     is 0.996113; 1.001213 at θ = 36, where C is 0.996134; and inf at θ = 40, where C
-    is 0.996148. The status audit of December 2026 gives 0.996116 for C at θ = 30.
+    is 0.996148. The status audit of December 2026 gave 0.996116 for C at θ = 30;
+    the form above gives 0.9961132.
     """
     u = np.array([[0.998, 0.998]])
     log_bracket = _frank_log_bracket(u[:, 0], u[:, 1], theta)
@@ -7923,8 +7929,9 @@ def test_n_1_garch_m_level_shift(shift):
     ω / (1 − α − β), the mean of (y − μ)²) move that value by at most 0.27, while
     the library's values at c = 3 and c = 10 lie 5.07 and 38.87 below its value at
     c = 0, so the tie accepts a difference up to 0.5. Absolute tolerance 1e-6 on the
-    shifted value: the outside recursion gives the same value at c = 3 and c = 10
-    to 1e-12.
+    shifted value: the recursion of :func:`_garch_m_loglik`, which fixes μ = 0.05,
+    run with μ + c on y + c gives the same value at c = 3 and c = 10 to 9.1e-13 (a
+    run of 19 December 2026).
     """
     y = _garch_m_series()
 
@@ -8044,10 +8051,12 @@ def test_n_3_fit_unlisted_method(family):
     ``mvt_skewed_t`` do through their check of the method, and as the univariate
     families that check it do (``asym_gen_normal``, ``gen_normal``, ``gh``,
     ``nig``, ``skewed_t`` and ``student_t``, whose message names the methods they
-    list). Measured on 13 December 2026 with ``method="no-such-method"`` on the
-    univariate sample below: the five return a fitted object, the six raise
-    ``ValueError``, and ``gamma``, ``gig`` and ``ig``, whose ``fit`` has no
-    ``method`` argument, raise ``TypeError``.
+    list). Measured on 13 December 2026 with ``method="no-such-method"``, a name no
+    family lists, on the univariate sample below: the five return a fitted object,
+    the six raise ``ValueError``, and ``gamma``, ``gig`` and ``ig``, whose ``fit``
+    has no ``method`` argument, raise ``TypeError``. The test passes ``"em"``, the
+    default method of ``gh`` and ``skewed_t`` and a name none of the six cases
+    lists; with it every case returns its default fit today.
 
     Data: for ``mvt_normal`` 200 draws of three independent standard normals of
     NumPy's generator with seed 0; for the univariate families 200 draws of the
@@ -11687,7 +11696,7 @@ def test_n_49_garch_scaled_fit_converged():
     ``ConvergenceWarning`` that a fit reporting converged False would emit. Not a
     case: ``ARMA(1, 1)`` on a series times 10,000 reports converged True with σ̂
     0.85 % off the mapped fit, but only 0.041 below the reference. Tolerance 0.1, as
-    in D-4a-22; today's fit ends 8.4 times further below.
+    in D-4a-22; today's fit ends 8.5 times further below.
     """
     scale = 1000.0
     z = np.random.default_rng(1).standard_normal(4500)
@@ -12161,9 +12170,10 @@ def test_n_55_gumbel_sampler_upper_corner(theta, q, corner_bound):
     41.80; today 199) and θ = 1.05 in float32 at q = 0.002 (n·P = 26.70, bound 47.37;
     today 140). The case has an upper bound only; a correct sampler exceeds it with
     probability 1.87e-4 at θ = 1.001 and 1.30e-4 at θ = 1.05 (exact binomial tails
-    with n = 200,000 and the test's P, ``scipy.stats.binom``), 5.9 and 4.0 times the
-    normal law's 3.17e-5, since the count is skewed. At q = 0.01 the float32 excess
-    would lie inside the bound, 197 for an expected 148. Control, with the same key,
+    with n = 200,000 and the test's P, ``scipy.stats.binom``), 5.9 and 4.1 times the
+    normal law's 3.17e-5, since the count is skewed. At q = 0.01 the float32 count,
+    197 for an expected 147.97, would exceed the bound, 196.63, by less than one
+    row. Control, with the same key,
     q and precision at θ = 2: the count lies within four standard errors on either
     side (1,134 against 1,177.4 in float64; 210 against 234.5 in float32), which a
     correct sampler leaves with probability 4.12e-5 above and 2.26e-5 below in
@@ -13039,7 +13049,7 @@ def test_n_69_gig_variance_large_omega(scale, rtol):
     Bessel ratios of ``scipy.special.kve`` (relative 1e-13). Today: 9.8720217556e-8
     where it is 1.0000002e-7 (float64, ω = 1e7), and 1.04022e-3 where it is 1.002e-3
     (float32, ω = 1e3). Tolerance: relative 1e-8 in float64 and 1e-4 in float32, with
-    ``atol=0.0``; today's errors are 1.2e6 and 380 times as large. Not asserted: the
+    ``atol=0.0``; today's errors are 1.3e6 and 380 times as large. Not asserted: the
     ``gh`` variance, which takes Var(W) from here and follows its repair.
     """
     omega_check = 10.0
@@ -13311,7 +13321,10 @@ def _scaled_bessel_k(order: float, x: float, step: float) -> float:
     integral summed with 50-digit decimal arithmetic, which agrees with the closed
     forms of K at the orders 1/2, 3/2 and 5/2 to 5e-49, this value is within 0.82
     eps for orders from −3 to 3.5 and arguments from 0.05 to 50, at the steps of
-    :func:`_bessel_k_step`.
+    :func:`_bessel_k_step`. Below 0.05, against the sum carried out with 60-digit
+    decimal arithmetic, which agrees with those closed forms to 5e-59 at arguments
+    from 1.2e-6 to 50, it is within 0.69 eps for the same orders and arguments from
+    1e-7 to 0.05 (eleven arguments, a run of 19 December 2026).
 
     Parameters
     ----------
@@ -14960,24 +14973,26 @@ def test_n_87_log_kv_small_argument(case):
     Gauss-Legendre quadrature ``_log_kv_legendre`` (``special.py:272``) from there to
     max(40, 2v² + 20). Both miss float64 precision at small argument. Over the orders
     |v| = 0, 0.125, …, 3 and 32 arguments from 1e-7 to 0.3, 398 of the 800 values
-    miss the tolerance below, by up to 2.8e-7 in log K_v(x), 1.0e7 times the
-    tolerance, at (0.25, 5.3e-6); order 0 misses nowhere, and for x from 0.3 to 6
-    every order from −3 to 2.5 agrees within 6 eps. Row N-66 is the same quadrature
-    at orders from 10 to 15, and row N-79 the series' branch for orders below 1e-4.
+    miss the tolerance below, the largest error on that grid 2.8e-7 in log K_v(x),
+    1.0e7 times the tolerance, at (0.25, 5.3e-6); at the test's own case
+    (0.25, 5e-6), off the grid, it is 3.1e-7. Order 0 misses nowhere, and for x
+    from 0.3 to 6 every order from −3 to 2.5 agrees within 6 eps. Row N-66 is the
+    same quadrature at orders from 10 to 15, and row N-79 the series' branch for
+    orders below 1e-4.
 
     Correct: log K_v(x) to float64 precision, by the project's rule of 18 and 19
     December 2026 that every value agree with its reference to working precision.
     The references are constants (``_N_87_POINTS``): log K_v(x) is the sum of
     :func:`_scaled_bessel_k` carried out in 60-digit decimal arithmetic, which
     halving the step moves by less than 1e-57 and which agrees with the closed forms
-    of K at the orders 1/2, 3/2 and 5/2 to 5e-49, rounded to float64; κ is the
-    relative condition number of log K_v(x) in (v, x), from central differences of
-    the same sum. A guard ties each constant to the float64 sum of
-    :func:`_scaled_bessel_k` (within 0.9 eps today). SciPy's ``kv`` is within 5.1 eps
-    of the constants at these points but 132 eps off at the control point, so it is
-    not the reference. The control, (−0.75, 1.821), on the quadrature, where the
-    library agrees within 0.7 eps, checks that the session's constants are at
-    float64 accuracy (row B3-1).
+    of K at the orders 1/2, 3/2 and 5/2 to 5e-59 at arguments from 1.2e-6 to 50,
+    rounded to float64; κ is the relative condition number of log K_v(x) in (v, x),
+    from central differences of the same sum. A guard ties each constant to the
+    float64 sum of :func:`_scaled_bessel_k` (within 0.9 eps today). SciPy's ``kv``
+    is within 5.1 eps of the constants at these points but 132 eps off at the
+    control point, so it is not the reference. The control, (−0.75, 1.821), on the
+    quadrature, where the library agrees within 0.7 eps, checks that the session's
+    constants are at float64 accuracy (row B3-1).
 
     Today (the error in log K_v(x), and its multiple of the tolerance):
     1.3e-13 (571 eps, 6.45 times) at (−0.75, 0.05), 4.4e-11 (1,090 times) at
