@@ -37,6 +37,7 @@ import importlib
 import importlib.util
 import inspect
 import json
+import math
 import os
 import re
 import shutil
@@ -4921,8 +4922,8 @@ def test_b7_8_gh_copula_identified():
     parameters (λ, ᾱ, γ, P), which this test asserted until then; the scaling now
     leaves the copula unchanged by design, and the fit names the member. The test
     asserts that member, as row N-75's test does for ``gh`` and ``mvt_gh``: the
-    fitted parameters are the six, and E[W] at the fitted (λ, χ, ψ), from SciPy
-    (:func:`_gig_mean`), is 1.
+    fitted parameters are the six, and E[W] at the fitted (λ, χ, ψ), computed to
+    float64 precision without the library (:func:`_gig_mean`), is 1.
 
     The fit is the default one with ``maxiter=0``, so that it costs about 5 s and
     not the 170 s of the default 200 steps; a fit that runs in (λ, ᾱ) and maps back
@@ -4936,9 +4937,10 @@ def test_b7_8_gh_copula_identified():
     Tolerance: E[W] agrees with 1 in all but the last one or two digits of float64
     (:func:`_agrees_to_precision`), κ its condition number in (λ, χ, ψ)
     (:func:`_gig_mean_condition`, 1.00 at today's start), since the fitted
-    parameters are rounded to float64. A map back computed with the library's own
-    Bessel function may need that function at working precision as well, as row
-    N-75's test says. Not asserted: how near the fit comes to the maximum of the
+    parameters are rounded to float64. The library's own E[W],
+    ``gig.stats()["mean"]``, is 3.2 eps from the exact value at today's start, so a
+    map back computed with it passes there (3.5 eps of 32). Not asserted: how near
+    the fit comes to the maximum of the
     likelihood (row B7-9); and ``gh_copula.example_params``, which are the start's
     values, E[W] = 1.42963, since the decision admits every member as an input and
     names the member with E[W] = 1 as the result of a fit only.
@@ -13245,11 +13247,94 @@ def _gh_innovation_invariance() -> tuple[float, ...]:
     )
 
 
-def _gig_mean(lamb: float, chi: float, psi: float) -> float:
-    """Return E[W] for W from the GIG law (λ, χ, ψ), from SciPy.
+def _bessel_k_step(x: float) -> float:
+    """Return the step of :func:`_scaled_bessel_k` at the argument x.
 
-    E[W] = √(χ/ψ)·K_{λ+1}(ω)/K_λ(ω) with ω = √(χψ), computed with
-    ``scipy.special.kve``, whose exponential factors cancel in the ratio.
+    2⁻ᵐ with m = max(5, ⌈log₂(4√x)⌉): at most 1/32, and at most 1/(4√x), so that
+    the peak of the integrand, about 1/√x wide for large x, holds at least four
+    nodes.
+
+    Parameters
+    ----------
+    x : float
+        The argument, positive.
+
+    Returns
+    -------
+    float
+        The step.
+    """
+    return 2.0 ** -max(5, math.ceil(math.log2(4.0 * math.sqrt(x))))
+
+
+def _scaled_bessel_k(order: float, x: float, step: float) -> float:
+    """Return K_v(x)·eˣ, the scaled modified Bessel function of the second kind.
+
+    K_v(x)·eˣ = ∫₀^∞ exp(−2x·sinh²(t/2))·cosh(vt) dt (DLMF 10.32.9, with
+    cosh t − 1 = 2·sinh²(t/2)), summed by the trapezoid rule on the nodes t = i·step,
+    the node t = 0 at half weight, in float64, with :func:`math.fsum` for the sum.
+    The integrand is even in t and analytic in the strip |Im t| < π/2, so the sum
+    converges geometrically as the step shrinks. It stops at the first node past
+    the peak (x·sinh t > |v|) where −2x·sinh²(t/2) + |v|·t, a bound of the log of
+    the terms that is concave in t, is below −750; every later term is smaller.
+    Every term is positive, so the sum carries no cancellation. Against the same
+    integral summed with 50-digit decimal arithmetic, which agrees with the closed
+    forms of K at the orders 1/2, 3/2 and 5/2 to 5e-49, this value is within 0.82
+    eps for orders from −3 to 3.5 and arguments from 0.05 to 50, at the steps of
+    :func:`_bessel_k_step`.
+
+    Parameters
+    ----------
+    order : float
+        v.
+    x : float
+        The argument, positive and finite.
+    step : float
+        The step of the rule.
+
+    Returns
+    -------
+    float
+        K_v(x)·eˣ.
+
+    Raises
+    ------
+    RuntimeError
+        If v or x is not finite, or x is not positive.
+    """
+    _require(
+        math.isfinite(order) and math.isfinite(x) and x > 0.0,
+        f"K_v(x) at v = {order!r}, x = {x!r}: v must be finite and x finite and "
+        "positive",
+    )
+    order = abs(order)
+    terms = [0.5]
+    node = 0
+    while True:
+        node += 1
+        t = node * step
+        half_sinh = math.sinh(0.5 * t)
+        exponent = 2.0 * x * half_sinh * half_sinh
+        if order * t - exponent < -750.0 and x * math.sinh(t) > order:
+            break
+        terms.append(math.exp(-exponent) * math.cosh(order * t))
+    return step * math.fsum(terms)
+
+
+def _gig_mean(lamb: float, chi: float, psi: float) -> float:
+    """Return E[W] for W from the GIG law (λ, χ, ψ), to float64 precision.
+
+    E[W] = √(χ/ψ)·K_{λ+1}(ω)/K_λ(ω) with ω = √(χψ), each K from
+    :func:`_scaled_bessel_k`, whose factors e^ω cancel in the ratio. The ratio is
+    computed at the step of :func:`_bessel_k_step` and at half of it, and the two
+    must agree within 4 eps, an eighth of the smallest tolerance of
+    :func:`_agrees_to_precision`, so that the reference shows its own accuracy at
+    every point it is asked for. At the fitted parameters of today's fits in rows
+    N-75 and B7-8, E[W] from here is within 0.63 eps of the same expression
+    evaluated with 50-digit decimal arithmetic, ω and √(χ/ψ) included. The ratio of
+    ``scipy.special.kve``, the reference of those rows until 19 December 2026, is
+    up to 161 eps off at the same points (``mvt_gh`` ``ldmle``), more than their
+    tolerances.
 
     Parameters
     ----------
@@ -13260,13 +13345,34 @@ def _gig_mean(lamb: float, chi: float, psi: float) -> float:
     -------
     float
         E[W].
+
+    Raises
+    ------
+    RuntimeError
+        If λ, χ or ψ is not finite, χ or ψ is not positive, or the ratios at the
+        two steps differ by more than 4 eps.
     """
-    omega = np.sqrt(chi * psi)
-    return float(
-        np.sqrt(chi / psi)
-        * scipy.special.kve(lamb + 1.0, omega)
-        / scipy.special.kve(lamb, omega)
+    lamb, chi, psi = float(lamb), float(chi), float(psi)
+    _require(
+        all(math.isfinite(value) for value in (lamb, chi, psi))
+        and chi > 0.0
+        and psi > 0.0,
+        f"E[W] of the GIG law at λ = {lamb!r}, χ = {chi!r}, ψ = {psi!r}: λ must be "
+        "finite and χ and ψ finite and positive",
     )
+    omega = math.sqrt(chi * psi)
+    step = _bessel_k_step(omega)
+    ratios = [
+        _scaled_bessel_k(lamb + 1.0, omega, h) / _scaled_bessel_k(lamb, omega, h)
+        for h in (step, step / 2.0)
+    ]
+    eps = float(np.finfo(np.float64).eps)
+    _require(
+        abs(ratios[0] / ratios[1] - 1.0) <= 4.0 * eps,
+        f"E[W] of the GIG law at λ = {lamb!r}, ω = {omega!r}: the Bessel ratio is "
+        f"{ratios[0]!r} at the step {step!r} and {ratios[1]!r} at half of it",
+    )
+    return math.sqrt(chi / psi) * ratios[1]
 
 
 def _gig_mean_condition(lamb: float, chi: float, psi: float) -> float:
@@ -13330,8 +13436,8 @@ def test_n_75_gh_fit_mixing_mean(family, method):
     which: six public parameters (λ, χ, ψ, μ, σ or Σ, γ), every fit run in
     (λ, ᾱ, μ, σ or Σ, γ) with ᾱ = √(χψ) and mapped back to the member with
     E[W] = 1, as the R package ghyp does. The test asserts that member: the fitted
-    parameters are the six, and E[W] at the fitted (λ, χ, ψ), from SciPy
-    (:func:`_gig_mean`), is 1.
+    parameters are the six, and E[W] at the fitted (λ, χ, ψ), computed to float64
+    precision without the library (:func:`_gig_mean`), is 1.
 
     The data: 500 draws of the one-dimensional law of :func:`_gh_sample` (seed 0)
     for ``gh`` and of its three-dimensional law (seed 1) for ``mvt_gh``. Today E[W]
@@ -13341,15 +13447,15 @@ def test_n_75_gh_fit_mixing_mean(family, method):
     (:func:`_agrees_to_precision`), κ its condition number in (λ, χ, ψ)
     (:func:`_gig_mean_condition`, 1.0 to 1.8 at today's fits), since the fitted
     parameters are rounded to float64. The library computes E[W] with its own
-    Bessel function, and ``gig.stats()["mean"]`` at today's fitted (λ, √(χψ)),
-    which the map back leaves unchanged, is 16, 49, 8, 4 and 160 eps from SciPy's
-    in the order of the cases, so a map back computed with it today would leave the
-    ``gh`` ``mle`` and ``mvt_gh`` ``ldmle`` cases above their tolerances, 48 and 49
-    eps, at those points (a repaired fit may end at others): they also need that
-    Bessel ratio to working precision, by the project's rule of 18 and 19 December
-    2026 that every value agree with its reference to working precision. Not
-    asserted here: ``gh_copula``, whose fit row B7-8's test holds to the same
-    member; the counts of free parameters, rows N-76 and N-80.
+    Bessel function: ``gig.stats()["mean"]`` at today's fitted (λ, χ, ψ) is 0.8,
+    1.9, 4.9, 2.8 and 1.6 eps from the exact value in the order of the cases, so a
+    map back computed with it passes at those points (0 to 6 eps against tolerances
+    of 32 to 57; a repaired fit may end at others). The reference is not
+    ``scipy.special.kve``, whose ratio is 15, 47, 3, 1 and 161 eps from the exact
+    value there: an exact map back would leave the ``mvt_gh`` ``ldmle`` case at 161
+    eps against its tolerance of 49. Not asserted here: ``gh_copula``, whose fit
+    row B7-8's test holds to the same member; the counts of free parameters, rows
+    N-76 and N-80.
     """
     if family == "gh":
         data = jnp.asarray(_gh_sample(500, 1, 0))
