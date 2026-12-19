@@ -1,10 +1,9 @@
 """CopulAX implementation of the Normal-Inverse Gaussian distribution."""
 
-from copy import deepcopy
 from typing import Any
 
 import jax.numpy as jnp
-from jax import Array, custom_vjp, lax, random
+from jax import Array, lax, random
 from jax.typing import ArrayLike
 
 from copulax._src._distributions import Univariate
@@ -12,7 +11,7 @@ from copulax._src._utils import _resolve_key
 from copulax._src.optimize import projected_gradient
 from copulax._src.stats import kurtosis, skew
 from copulax._src.typing import Scalar
-from copulax._src.univariate._cdf import _cdf, _cdf_fwd, cdf_bwd
+from copulax._src.univariate._cdf import _make_cdf_rule
 from copulax._src.univariate._utils import _univariate_input
 from copulax._src.univariate.wald import wald
 from copulax.special import log_kv
@@ -468,27 +467,13 @@ class NIG(Univariate):
         return jnp.asarray(delta).reshape((1,))
 
     def cdf(self, x: ArrayLike, params: dict | None = None) -> Array:
-        """Compute the CDF via numerical integration with a custom VJP."""
+        """Compute the CDF by numerical integration, with a forward-mode rule."""
         params = self._resolve_params(params)
-        cdf_vals = _vjp_cdf(x=x, params=params)
+        cdf_vals = _cdf_rule(x, params)
         return self._enforce_support_on_cdf(x=x, cdf=cdf_vals, params=params)
 
 
 nig = NIG("NIG")
 
 
-def _vjp_cdf(x: ArrayLike, params: dict) -> Array:
-    params = NIG._args_transform(params)
-    return _cdf(dist=nig, x=x, params=params)
-
-
-_vjp_cdf_copy = deepcopy(_vjp_cdf)
-_vjp_cdf = custom_vjp(_vjp_cdf)
-
-
-def cdf_fwd(x: ArrayLike, params: dict) -> tuple[Array, tuple]:
-    params = NIG._args_transform(params)
-    return _cdf_fwd(dist=nig, cdf_func=_vjp_cdf_copy, x=x, params=params)
-
-
-_vjp_cdf.defvjp(cdf_fwd, cdf_bwd)
+_cdf_rule = _make_cdf_rule(nig)

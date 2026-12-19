@@ -2,18 +2,17 @@
 Gaussian distribution."""
 
 from collections.abc import Sequence
-from copy import deepcopy
 from typing import Any, cast
 
 import jax.numpy as jnp
-from jax import Array, custom_vjp, jit, lax, random
+from jax import Array, jit, lax, random
 from jax.typing import ArrayLike
 
 from copulax._src._distributions import Univariate
 from copulax._src._utils import _resolve_key
 from copulax._src.optimize import projected_gradient
 from copulax._src.typing import Scalar
-from copulax._src.univariate._cdf import _cdf, _cdf_fwd, cdf_bwd
+from copulax._src.univariate._cdf import _make_cdf_rule
 from copulax._src.univariate._utils import _univariate_input
 from copulax.special import log_kv
 
@@ -418,27 +417,13 @@ class GIG(Univariate):
         return jnp.asarray(GIG._mode(params)).reshape((1,))
 
     def cdf(self, x: ArrayLike, params: dict | None = None) -> Array:
-        """Compute the CDF via numerical integration with a custom VJP."""
+        """Compute the CDF by numerical integration, with a forward-mode rule."""
         params = self._resolve_params(params)
-        cdf = _vjp_cdf(x=x, params=params)
+        cdf = _cdf_rule(x, params)
         return self._enforce_support_on_cdf(x=x, cdf=cdf, params=params)
 
 
 gig = GIG("GIG")
 
 
-def _vjp_cdf(x: ArrayLike, params: dict) -> Array:
-    params = GIG._args_transform(params)
-    return _cdf(dist=gig, x=x, params=params)
-
-
-_vjp_cdf_copy = deepcopy(_vjp_cdf)
-_vjp_cdf = custom_vjp(_vjp_cdf)
-
-
-def cdf_fwd(x: ArrayLike, params: dict) -> tuple[Array, tuple]:
-    params = GIG._args_transform(params)
-    return _cdf_fwd(dist=gig, cdf_func=_vjp_cdf_copy, x=x, params=params)
-
-
-_vjp_cdf.defvjp(cdf_fwd, cdf_bwd)
+_cdf_rule = _make_cdf_rule(gig)
