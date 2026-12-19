@@ -95,7 +95,6 @@ from copulax.tests._r_reference.arma_garch_reference_data import RUGARCH_REFEREN
 from copulax.tests._r_reference.garch_standalone_reference_data import (
     GARCH_STANDALONE_REFERENCE,
 )
-from copulax.tests.conftest import require_oracle
 from copulax.timeseries import (
     AR,
     ARMA,
@@ -12976,6 +12975,10 @@ def test_n_78_kpss_extrapolated_p_value(regression, phi, seed, side):
     ``test_armagarch_summary_snapshot`` (``test_timeseries_summary.py``: statistic
     0.03, p-value 0.6781).
     """
+    # Imported here, not at the top: snippets that run in an interpreter of their own
+    # import this module after copulax, and conftest refuses to load after copulax.
+    from copulax.tests.conftest import require_oracle
+
     unitroot = require_oracle("arch.unitroot.unitroot")
     lowest, highest = {"c": (0.347, 0.739), "ct": (0.119, 0.216)}[regression]
     arch_highest = float(np.max(unitroot.kpss_critical_values[regression][:, 1]))
