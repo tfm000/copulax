@@ -7,8 +7,10 @@ call therefore never matches the cache, and every call compiles the whole
 graph again, at about two seconds a call.  These tests count the compilations
 of a call from the log records JAX writes under ``jax.log_compiles`` and ask
 for none on a second call with the same options and the same input shape, for
-none on a call with other data of that shape, and for a compilation, and the
-right answer, on a call with a new shape.
+none on a call with other data of that shape or another significance level,
+for no new fitting graph on a call with other distributions, and for a
+compilation, and the right answer, on a call with a new shape, a new metric
+or a new goodness-of-fit test.
 
 They also check that the largest parameter count, which pads every branch's
 parameter array to one length, is not computed when the library is imported.
@@ -24,7 +26,12 @@ import pytest
 from jax import Array
 
 from copulax.tests._isolated import run_isolated
-from copulax.univariate import batch_univariate_fitter, univariate_fitter
+from copulax.univariate import (
+    batch_univariate_fitter,
+    cvm_test,
+    normal,
+    univariate_fitter,
+)
 
 # Measured cost, not category: a test here compiles the fitter's graph, which
 # takes about two seconds, more than once, so none of them is light.
@@ -35,25 +42,63 @@ pytestmark = pytest.mark.heavy
 #: write "Finished XLA compilation of <name> in <time> sec" for each one.
 _COMPILATION_MARKER = "Finished XLA compilation"
 
+#: The fragments of the messages that name the fitter's two compiled cores:
+#: JAX names a jitted function ``jit(<name>)`` in its compilation records.
+_CORE_MARKERS = {
+    "single": "jit(_jit_core)",
+    "batch": "jit(_batched_jit_core)",
+}
+
 
 class _CompilationCounter(logging.Handler):
-    """A logging handler that counts the records of finished XLA compilations."""
+    """A logging handler that keeps the messages of finished XLA compilations."""
 
     def __init__(self) -> None:
         super().__init__(logging.DEBUG)
-        self.count = 0
+        self.messages: list[str] = []
 
     def emit(self, record: logging.LogRecord) -> None:
-        if _COMPILATION_MARKER in record.getMessage():
-            self.count += 1
+        message = record.getMessage()
+        if _COMPILATION_MARKER in message:
+            self.messages.append(message)
+
+
+def _run_recording(fn: Callable[[], Any]) -> tuple[list[str], Any]:
+    """Call ``fn`` and keep the message of each XLA compilation it triggers.
+
+    A handler is attached to the ``jax`` logger and ``jax.log_compiles`` is on
+    while ``fn`` runs.  The logger's level is set to WARNING, the level at
+    which ``jax.log_compiles`` makes JAX write its compilation records, so
+    that no record of a lower level is made meanwhile.  The handler and the
+    logger's level are put back afterwards, whether or not ``fn`` raises.
+
+    Parameters
+    ----------
+    fn : callable
+        A function of no arguments.
+
+    Returns
+    -------
+    tuple of (list of str, object)
+        The messages of the compilations that finished during the call, each
+        naming the compiled function, and what ``fn`` returned.
+    """
+    counter = _CompilationCounter()
+    logger = logging.getLogger("jax")
+    level = logger.level
+    logger.addHandler(counter)
+    logger.setLevel(logging.WARNING)
+    try:
+        with jax.log_compiles():
+            result = fn()
+    finally:
+        logger.removeHandler(counter)
+        logger.setLevel(level)
+    return counter.messages, result
 
 
 def _run_counting(fn: Callable[[], Any]) -> tuple[int, Any]:
     """Call ``fn`` and count the XLA compilations it triggers.
-
-    A handler is attached to the ``jax`` logger and ``jax.log_compiles`` is on
-    while ``fn`` runs; the handler and the logger's level are put back
-    afterwards, whether or not ``fn`` raises.
 
     Parameters
     ----------
@@ -66,18 +111,8 @@ def _run_counting(fn: Callable[[], Any]) -> tuple[int, Any]:
         The number of compilations that finished during the call, and what
         ``fn`` returned.
     """
-    counter = _CompilationCounter()
-    logger = logging.getLogger("jax")
-    level = logger.level
-    logger.addHandler(counter)
-    logger.setLevel(logging.DEBUG)
-    try:
-        with jax.log_compiles():
-            result = fn()
-    finally:
-        logger.removeHandler(counter)
-        logger.setLevel(level)
-    return counter.count, result
+    messages, result = _run_recording(fn)
+    return len(messages), result
 
 
 def _compiles(fn: Callable[[], Any]) -> int:
@@ -230,7 +265,11 @@ def test_new_shape_compiles_and_is_right() -> None:
     After a call at n = 200, a call at n = 250 needs a graph of its own; a
     second call at n = 250 must find it, and return the first call's arrays
     bit for bit.  No other test of this file uses n = 250, so the first call
-    below compiles whatever order the tests run in.
+    below compiles whatever order the tests run in.  Nor does any other test
+    of the suite call the fitter with its default options at n = 250
+    (``test_fitter.py`` uses 30, 200, 300, 500 and 1,000); one that did, on the
+    same worker and before this test, would make the first call find the
+    graph and this test fail.
     """
     univariate_fitter(_draws(0, (200,)))
     x = _draws(0, (250,))
@@ -245,6 +284,175 @@ def test_new_shape_compiles_and_is_right() -> None:
     assert _identical(_flatten(first), _flatten(second)), (
         "the second call at n = 250 returned other arrays than the first"
     )
+
+
+#: The tolerance of a value the compiled fitter returns against the same
+#: quantity evaluated eagerly from the parameters it returned.  The formula is
+#: the same and only the order and fusion of the operations differ, which
+#: move a value by a few units in its last place: measured on these data, 0
+#: for the AIC, 2.3e-16 relative for the Cramér-von Mises statistic and 1.1e-16
+#: for its p-value.  A graph computing another metric misses by far more: the
+#: AIC and the BIC of a fit differ by k (ln n - 2), 3.3 per parameter at
+#: n = 200, about 0.6 % of these AICs.
+_EAGER_TOLERANCE = 1e-12
+
+
+@pytest.mark.parametrize("form", ["single", "batch"])
+@pytest.mark.parametrize("selection", ["normal", "all"])
+def test_new_distributions_reuse_the_fitting_graph(form: str, selection: str) -> None:
+    """A call with other *distributions* compiles no new fitting graph.
+
+    After the default call of its form, a call with ``distributions=[normal]``
+    or ``distributions="all"`` must not compile the form's core,
+    ``_jit_core`` or ``_batched_jit_core``: the records that name it are
+    counted.  It may compile a few small array operations outside the core
+    on first use (the index array of a new number of families, and the
+    like), which is what the docstrings of both fitters say.  The call must
+    return fits of the families it asked for: with ``[normal]``, one normal
+    fit per column.
+    """
+    distributions = [normal] if selection == "normal" else "all"
+    if form == "single":
+        x = _draws(0, (200,))
+        univariate_fitter(x)
+        messages, (_best, fitted) = _run_recording(
+            lambda: univariate_fitter(x, distributions=distributions)
+        )
+        columns = [fitted]
+    else:
+        series = _draws(0, (200, 3))
+        batch_univariate_fitter(series)
+        messages, results = _run_recording(
+            lambda: batch_univariate_fitter(series, distributions=distributions)
+        )
+        columns = [fitted for _best, fitted in results]
+        assert len(columns) == 3
+    core = [message for message in messages if _CORE_MARKERS[form] in message]
+    assert core == [], (
+        f"a {form} call with distributions={selection!r} compiled the fitting "
+        f"graph: {core}"
+    )
+    for fitted in columns:
+        names = [entry["dist"].name for entry in fitted]
+        if selection == "normal":
+            assert names == [normal.name], names
+        else:
+            assert normal.name in names, names
+
+
+def test_new_significance_level_compiles_nothing() -> None:
+    """With ``gof_test="ks"``, a new *significance_level* compiles nothing at all.
+
+    The level reaches the compiled graph as an array, so after a call at the
+    default level a call at another one must find the graph and compile no
+    operation, not even a small one.  The level must also be used: it is set
+    halfway between the two smallest p-values of the first call's fits, so
+    that the second call must drop the fit with the smallest p-value and
+    return the others, in the first call's order and with its arrays.
+    """
+    x = _draws(0, (200,))
+    _best, first = univariate_fitter(x, gof_test="ks")
+    p_values = sorted(float(entry["gof"]["p_value"]) for entry in first)
+    assert len(p_values) >= 2 and p_values[0] < p_values[1], p_values
+    level = 0.5 * (p_values[0] + p_values[1])
+
+    compiled, second = _run_counting(
+        lambda: univariate_fitter(x, gof_test="ks", significance_level=level)
+    )
+    assert compiled == 0, f"a call at a new significance level compiled {compiled}"
+    kept = tuple(entry for entry in first if float(entry["gof"]["p_value"]) >= level)
+    assert len(kept) == len(first) - 1
+    assert _identical(_flatten(second), _flatten((0, kept))), (
+        "the call at the new level did not return the first call's fits that pass it"
+    )
+
+
+def test_new_metric_compiles_once_and_is_right() -> None:
+    """A new metric compiles its own graph once, and that graph computes it.
+
+    After the default call (``metric="bic"``), a call with ``metric="aic"``
+    must compile, and a second one must compile nothing and return the
+    first's arrays bit for bit.  A cache keyed on too little would serve the
+    BIC graph again, so each fit's metric must differ from its BIC and equal
+    its AIC evaluated eagerly from the parameters the call returned,
+    ``dist.aic(x=x, params=params)``, to the relative tolerance
+    :data:`_EAGER_TOLERANCE`.  The same families must be returned as by the
+    default call.  No other test of the suite calls the fitter with
+    ``metric="aic"`` at n = 200 (``test_fitter.py`` uses it at n = 500); one
+    that did, on the same worker and before this test, would make the first
+    aic call find the graph and this test fail.
+    """
+    x = _draws(0, (200,))
+    _best, bic = univariate_fitter(x)
+    compiled_first, first = _run_counting(lambda: univariate_fitter(x, metric="aic"))
+    assert compiled_first >= 1, "a call with a new metric compiled nothing"
+    compiled_second, second = _run_counting(lambda: univariate_fitter(x, metric="aic"))
+    assert compiled_second == 0, f"the second aic call compiled {compiled_second}"
+    assert _identical(_flatten(first), _flatten(second)), (
+        "the second aic call returned other arrays than the first"
+    )
+
+    bic_metric = {entry["dist"].name: float(entry["metric"]) for entry in bic}
+    _best, fitted = first
+    assert {entry["dist"].name for entry in fitted} == set(bic_metric)
+    for entry in fitted:
+        dist, params = entry["dist"], entry["params"]
+        value = float(entry["metric"])
+        eager = float(dist.aic(x=x, params=params))
+        np.testing.assert_allclose(
+            value, eager, rtol=_EAGER_TOLERANCE, atol=0, err_msg=dist.name
+        )
+        assert abs(value - bic_metric[dist.name]) > 1.0, (
+            f"{dist.name}: the aic call returned {value}, its BIC is "
+            f"{bic_metric[dist.name]}"
+        )
+
+
+def test_new_gof_test_compiles_once_and_is_right() -> None:
+    """A new goodness-of-fit test compiles its own graph once, and that graph runs it.
+
+    After the default call (no test), a call with ``gof_test="cvm"`` must
+    compile, and a second one must compile nothing and return the first's
+    arrays bit for bit.  Every fit it returns must carry the Cramér-von Mises
+    statistic and p-value of its parameters, as ``cvm_test`` gives them
+    eagerly, to the tolerance :data:`_EAGER_TOLERANCE` (relative for the
+    statistic, absolute for the p-value), and a p-value of at least the
+    default level 0.05.  No other test of the suite calls the fitter with
+    ``gof_test="cvm"``.
+    """
+    x = _draws(0, (200,))
+    univariate_fitter(x)
+    compiled_first, first = _run_counting(lambda: univariate_fitter(x, gof_test="cvm"))
+    assert compiled_first >= 1, "a call with a new test compiled nothing"
+    compiled_second, second = _run_counting(
+        lambda: univariate_fitter(x, gof_test="cvm")
+    )
+    assert compiled_second == 0, f"the second cvm call compiled {compiled_second}"
+    assert _identical(_flatten(first), _flatten(second)), (
+        "the second cvm call returned other arrays than the first"
+    )
+
+    _best, fitted = first
+    assert fitted, "no fit passed the Cramér-von Mises test"
+    for entry in fitted:
+        dist, params, gof = entry["dist"], entry["params"], entry["gof"]
+        assert set(gof) == {"statistic", "p_value"}
+        eager = cvm_test(x=x, dist=dist, params=params)
+        np.testing.assert_allclose(
+            float(gof["statistic"]),
+            float(eager["statistic"]),
+            rtol=_EAGER_TOLERANCE,
+            atol=0,
+            err_msg=dist.name,
+        )
+        np.testing.assert_allclose(
+            float(gof["p_value"]),
+            float(eager["p_value"]),
+            rtol=0,
+            atol=_EAGER_TOLERANCE,
+            err_msg=dist.name,
+        )
+        assert float(gof["p_value"]) >= 0.05, dist.name
 
 
 #: Source of the snippet of ``test_max_params_is_not_computed_at_import``: the

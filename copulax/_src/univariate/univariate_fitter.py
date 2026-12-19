@@ -276,11 +276,14 @@ def univariate_fitter(
     computes the chosen metric, optionally applies a goodness-of-fit
     filter, and sorts the results — all on-device in one XLA graph.
     The graph is compiled once for each combination of metric,
-    goodness-of-fit test and input shape, and reused afterwards: a later
-    call with the same metric, test and shape (whatever its data, its
-    *distributions* or its *significance_level*) compiles nothing, so calls
-    in a loop (e.g. once per marginal variable in a copula) execute at
-    near-zero Python overhead.
+    goodness-of-fit test and input shape, and reused by every later call
+    with that combination, whatever its data, its *distributions* or its
+    *significance_level*.  A call that differs from an earlier one only in
+    its data or its *significance_level* compiles nothing; a call with new
+    *distributions* may also compile a few small array operations outside
+    the graph, once each, on first use.  Calls in a loop (e.g. once per
+    marginal variable in a copula) therefore execute at near-zero Python
+    overhead.
 
     Note:
         If you intend to jit wrap this function, ensure that ``metric``,
@@ -401,7 +404,10 @@ def batch_univariate_fitter(
     which is significantly faster for multi-dimensional data.  As in
     :func:`univariate_fitter`, the graph is compiled once for each
     combination of metric, goodness-of-fit test and input shape, and reused
-    afterwards.
+    by every later call with that combination, whatever its data, its
+    *distributions* or its *significance_level*; a call with new
+    *distributions* may also compile a few small array operations outside
+    the graph, once each, on first use.
 
     Note:
         If you intend to jit wrap this function, ensure that ``metric``,
