@@ -3,8 +3,8 @@
 Design summary:
 
 * **Piecewise GL32 on a bounded domain**: the public ``_cdf`` maps
-  the entire support to ``[-1, 1]`` via quadax's ``map_interval``,
-  transforming the integrand ``pdf(x)`` into
+  the entire support to ``[-1, 1]`` via the interval maps of
+  ``_interval_maps``, transforming the integrand ``pdf(x)`` into
   ``pdf(x(t)) * (dx/dt) * sgn``. All user query points and breakpoints
   are mapped through the matching inverse transform. Integration
   happens piecewise on segments of the bounded domain using fixed
@@ -32,8 +32,8 @@ import numpy as np
 from jax import Array, lax, numpy as jnp, value_and_grad, vmap
 from jax.typing import ArrayLike
 from quadax import quadgk
-from quadax.utils import MAPFUNS, MAPFUNS_INV
 
+from copulax._src._interval_maps import MAPFUNS, MAPFUNS_INV
 from copulax._src.univariate._utils import _univariate_input
 
 # Tight tolerances for the scalar adaptive path (used by the custom VJP).
@@ -43,9 +43,9 @@ from copulax._src.univariate._utils import _univariate_input
 _EPSABS = 1e-12
 _EPSREL = 1e-10
 
-# Tiny offset from the open boundaries of [-1, 1]. The quadax infinite-
-# interval maps have 1/(1-t)^2-style divergences at t = +/-1, so we
-# stay strictly inside. The value must be representable in the working
+# Tiny offset from the open boundaries of [-1, 1]. The infinite-interval
+# maps of _interval_maps have 1/(1-t)^2-style divergences at t = +/-1, so
+# we stay strictly inside. The value must be representable in the working
 # dtype and large enough that (1 - t)^2 doesn't underflow; float32 has
 # eps ~ 1.19e-7 so anything smaller than ~1e-7 collapses to the
 # boundary exactly. 1e-6 gives a safety margin while truncating at an
@@ -137,11 +137,11 @@ def _piecewise_cdf_tspace(
     upper: Array,
     params_array: Array,
 ) -> Array:
-    r"""Piecewise GL32 CDF in quadax-transformed t-space.
+    r"""Piecewise GL32 CDF in the interval-mapped t-space.
 
     Steps:
       1. Compute the bitmask / scale / sign for the support ``[lower, upper]``
-         (same logic as quadax's ``map_interval``).
+         (the dispatch index of the maps of ``_interval_maps``).
       2. Map user x and breakpoints to t in ``[-1, 1]`` via ``MAPFUNS_INV``.
          ``xi = +/-inf`` lands cleanly at ``t = +/-1``.
       3. Augment t_aug with left/right sentinel endpoints at
@@ -156,9 +156,8 @@ def _piecewise_cdf_tspace(
     """
     n = x_flat.shape[0]
 
-    # Step 1: reproduce quadax's mapping setup directly (no reliance on
-    # the _MappedFunction class; we only need the scalar a, b, bitmask
-    # so we can forward-map x via MAPFUNS_INV and compute the
+    # Step 1: set up the mapping directly (we only need the scalar a, b,
+    # bitmask so we can forward-map x via MAPFUNS_INV and compute the
     # transformed integrand ourselves).
     a = lower
     b = upper
@@ -245,7 +244,7 @@ def _cdf(dist: Any, x: ArrayLike, params: dict) -> Array:
 
     Single code path — no gated fallback, no scalar vmap branch.
     Handles ``xi`` at arbitrary extremes (including ``+/-inf``) by
-    construction because the quadax transform maps the full support
+    construction because the interval maps send the full support
     to the bounded ``[-1, 1]``. Assumes the PDF is analytically
     normalised (integrates to 1).
     """

@@ -427,8 +427,9 @@ def gjr_simplex(
         (s w)_{2p+1:2p+q}  &= \\beta.
 
     ``κ`` is computed elsewhere (typically inside the fit objective
-    via ``quadax.quadgk`` integrating ``z^2 · pdf_std(z)`` over
-    :math:`(-\\infty, 0)`); gradients flow through ``κ`` into the
+    as the 100-point Gauss-Legendre sum of ``z^2 · pdf_std(z)`` over
+    :math:`(-\\infty, 0)` that ``expected_z2_negative`` of the residual
+    law returns); gradients flow through ``κ`` into the
     residual's shape parameters automatically.  ``κ`` is floored at
     :data:`_BOUNDARY_EPS` to keep the division defined when the
     optimiser briefly visits a degenerate-residual configuration.
@@ -514,8 +515,9 @@ def tgarch_simplex(
 
     Under symmetric residuals :math:`\\mathbb{E}[z^{+}] =
     \\mathbb{E}[z^{-}] = \\mathbb{E}[|z|] / 2`; under skew they
-    differ.  Both are computed via ``quadax`` integrals against the
-    standardised-residual PDF.
+    differ.  Both are computed as 100-point Gauss-Legendre sums
+    against the standardised-residual PDF (``expected_z_pos`` and
+    ``expected_z_neg`` of the residual law).
 
     Reference:
         Zakoian, J.M. (1994). *Threshold heteroskedastic models*.

@@ -17,10 +17,11 @@ where :math:`f` is the PDF.  The gradient path is identical regardless
 of which forward solver is used, so ``brent`` selects purely the
 forward algorithm and not the differentiation strategy.
 
-Both solvers operate in **t-space** — the same quadax-transformed
+Both solvers operate in **t-space** — the same interval-mapped
 coordinate system used by :py:mod:`_cdf`.  The full support (possibly
-infinite) is mapped to ``t \in [-1, 1]`` via ``quadax.utils.MAPFUNS``,
-and both solvers bracket the solve inside ``[-1 + _T_EPS, 1 - _T_EPS]``.
+infinite) is mapped to ``t \in [-1, 1]`` via ``MAPFUNS`` of
+:py:mod:`_interval_maps`, and both solvers bracket the solve inside
+``[-1 + _T_EPS, 1 - _T_EPS]``.
 
 - **Default path — Chebyshev cubic** (:py:func:`_cubic_ppf_solve`,
   ``brent=False``): evaluates the CDF on a Chebyshev-Lobatto grid of
@@ -51,8 +52,8 @@ import jax.numpy as jnp
 from interpax import Interpolator1D
 from jax import Array, lax, vmap
 from jax.typing import ArrayLike
-from quadax.utils import MAPFUNS
 
+from copulax._src._interval_maps import MAPFUNS
 from copulax._src.optimize import brent
 from copulax._src.typing import Scalar
 from copulax._src.univariate._cdf import _T_EPS, _piecewise_cdf_tspace
@@ -69,7 +70,7 @@ _EPS = 1e-5
 
 
 def _support_bitmask(lower: Scalar, upper: Scalar) -> Array:
-    """Return the quadax MAPFUNS/MAPFUNS_INV dispatch index for a support.
+    """Return the MAPFUNS/MAPFUNS_INV dispatch index for a support.
 
     0: finite/finite.  1: (-inf, b).  2: (a, +inf).  3: (-inf, +inf).
     """
@@ -77,7 +78,7 @@ def _support_bitmask(lower: Scalar, upper: Scalar) -> Array:
 
 
 def _tspace_to_x(t: Scalar, bitmask: Scalar, lower: Scalar, upper: Scalar) -> Array:
-    """Map a t-space value back to x-space via the quadax forward transform."""
+    """Map a t-space value back to x-space via the forward interval map."""
     x_val, _w = lax.switch(bitmask, MAPFUNS, t, lower, upper)
     return x_val
 
@@ -149,7 +150,7 @@ def _ppf_brent_solve(
     r"""Per-quantile Brent root-finding of ``CDF(MAPFUNS(t)) - q`` in t-space.
 
     The full support ``(lower, upper)`` is mapped to ``t \in [-1, 1]``
-    via ``quadax.utils.MAPFUNS``; Brent brackets the solve inside
+    via ``MAPFUNS``; Brent brackets the solve inside
     ``[-1 + _T_EPS, 1 - _T_EPS]``.  No bound-expansion ``lax.scan`` is
     needed because the t-bracket covers the entire support by
     construction.

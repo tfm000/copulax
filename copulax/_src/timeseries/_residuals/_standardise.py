@@ -50,9 +50,9 @@ import jax.numpy as jnp
 import numpy as np
 from jax import Array
 from jax.typing import ArrayLike
-from quadax.utils import MAPFUNS
 
 from copulax._src._distributions import Univariate
+from copulax._src._interval_maps import MAPFUNS
 from copulax._src.timeseries._residuals._registry import (
     _ALLOWED_RESIDUAL_DISTS,
     _RESIDUAL_DEFAULT_SHAPE_PARAMS,
@@ -66,7 +66,8 @@ from copulax._src.timeseries._residuals._registry import (
 # ``E[z\,\mathbf{1}\{z>0\}]``, ``E[z\,\mathbf{1}\{z<0\}]``) live on
 # half-lines :math:`(-\infty, 0]` and :math:`[0, \infty)`.  Rather than
 # truncate at a finite cutoff, each integral is compactified onto
-# :math:`[-1, 1]` via the matching ``quadax`` mapping function:
+# :math:`[-1, 1]` via the matching interval map of
+# :mod:`copulax._src._interval_maps`:
 #
 # * ``MAPFUNS[1]`` — :math:`(-\infty, b] \mapsto [-1, 1]` for the
 #   negative-half integrals (``b = 0``).
@@ -86,9 +87,9 @@ _GL_NODES_JAX = jnp.asarray(_GL_NODES, dtype=float)
 _GL_WEIGHTS_JAX = jnp.asarray(_GL_WEIGHTS, dtype=float)
 
 # Tiny offset from the open boundaries of [-1, 1].  The infinite-
-# interval maps in ``quadax.utils.MAPFUNS`` have ``1/(1\pm t)^2``
-# Jacobians at :math:`t = \pm 1`, so we stay strictly inside.  Matches
-# ``copulax/_src/univariate/_cdf.py``'s ``_T_EPS``.
+# interval maps in ``copulax._src._interval_maps.MAPFUNS`` have
+# ``1/(1\pm t)^2`` Jacobians at :math:`t = \pm 1`, so we stay strictly
+# inside.  Matches ``copulax/_src/univariate/_cdf.py``'s ``_T_EPS``.
 _T_EPS: float = 1e-6
 _GL_NODES_INTERIOR_JAX = jnp.clip(_GL_NODES_JAX, -1.0 + _T_EPS, 1.0 - _T_EPS)
 
