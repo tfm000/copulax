@@ -82,7 +82,7 @@ import jax
 jax.config.update("jax_enable_x64", True)
 ```
 
-CopulAX holds no array made when it is imported, so its constants follow the precision of the session at the time of each call, and it does not matter whether this line comes before or after `import copulax`. Inputs keep the dtype they are given: the library does not convert them to the session's precision, and JAX's usual type promotion applies where they meet its constants.
+CopulAX holds no array made when it is imported, so its constants follow the precision of the session at the time of each call, and it does not matter whether this line comes before or after `import copulax`. Inputs are converted to the session's floating dtype when a function is called, so a `float32` array passed to a 64-bit session gives `float64` results.
 
 ## Quick Start
 
