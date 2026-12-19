@@ -2603,6 +2603,12 @@ def test_b2_2_quantile_beyond_solver_reach(dist, params, reference, q):
     normal law, with P⁻¹ the inverse of the regularised upper incomplete gamma
     function (``scipy.special.gammainccinv``).
 
+    The two cases at ν = 5 and σ = 1e6 accept the true value only, never NaN: their
+    probabilities, 0.25 and 0.75, are quartiles, ordinary quantiles of the law, and
+    by the project's decision of 18 December 2026 every value agrees with its
+    reference to working precision, so a NaN there is a wrong answer. Every other
+    case lies in the far tail and accepts NaN or the true value.
+
     The first three cases show once the clip is removed. Today the library returns
     −87.643, −4.2649 and −3.0157 for them, the quantiles at q = 1e-5, because the
     Brent path clips q to [1e-5, 1 − 1e-5] before it solves (D-4a-14a). Without the
@@ -2670,9 +2676,11 @@ def test_b2_2_quantile_beyond_solver_reach(dist, params, reference, q):
     _require_finite(expected, "scipy's quantile")
     condition = q / (abs(expected) * float(reference.pdf(expected)))
     agree, tolerance = _agrees_to_precision(observed, expected, condition)
-    assert np.isnan(observed) or bool(agree), (
+    nan_accepted = q not in (0.25, 0.75)
+    accepted = "neither NaN nor" if nan_accepted else "not"
+    assert (nan_accepted and np.isnan(observed)) or bool(agree), (
         f"ppf(brent=True) of {dist.name} {params} at q = {q!r}: observed "
-        f"{observed!r}, neither NaN nor within {float(tolerance):.3g} of {expected!r}"
+        f"{observed!r}, {accepted} within {float(tolerance):.3g} of {expected!r}"
     )
 
 
@@ -2717,17 +2725,17 @@ def test_b2_4_gamma_lower_tail_quantile():
     B2-4: ``gamma.ppf`` returns 2.2e-308, the smallest normal float64, at
     q = 1e-20 and q = 1e-17. For shape α = 1 and rate β = 1, the exponential law,
     the quantile is −log(1 − q), which is q to working precision; the reference is
-    ``scipy.stats.gamma.ppf``, within 3.3e-15 relative of that closed form. Tolerance:
-    the precision rule of ``_agrees_to_precision``, with κ = q/(|x|·f(x)) = 1.00
-    from scipy's density, so 7.1e-15 relative: the quantile in all but the last one
-    or two digits of float64.
+    that closed form, computed as ``-np.log1p(-q)``. Tolerance: the precision rule
+    of ``_agrees_to_precision``, with κ = q/(|x|·f(x)) = q/(x·(1 − q)) = 1.00 from
+    the closed form's density f(x) = exp(−x) = 1 − q, so 7.1e-15 relative: the
+    quantile in all but the last one or two digits of float64.
     """
     q = np.array([1e-20, 1e-17])
     params = {"alpha": 1.0, "beta": 1.0}
     observed = np.asarray(gamma.ppf(jnp.asarray(q), params=params), dtype=float)
-    expected = scipy.stats.gamma.ppf(q, 1.0, scale=1.0)
-    _require_finite(expected, "scipy's quantiles")
-    condition = q / (np.abs(expected) * scipy.stats.gamma.pdf(expected, 1.0, scale=1.0))
+    expected = -np.log1p(-q)
+    _require_finite(expected, "the closed-form quantiles")
+    condition = q / (np.abs(expected) * (1.0 - q))
     agree, tolerance = _agrees_to_precision(observed.ravel(), expected, condition)
     assert bool(np.all(agree)), (
         f"gamma(α = 1, β = 1) ppf at q = 1e-20 and 1e-17: observed "
@@ -12907,9 +12915,12 @@ def test_n_66_log_kv_quadrature_accuracy():
     that the session's constants are at float64 accuracy (row B3-1), as in N-39's
     test.
 
-    Today: 156.71951717508 where log K_14.5(2e-4) = 156.71955405404. Tolerance:
-    relative 1e-10 with ``atol=0.0``, five times the quadrature's error at (8, 1e-4);
-    today's error is 2,300 times as large.
+    Today: 156.71951717508 where log K_14.5(2e-4) = 156.71955405404. SciPy's value
+    is the float64 rounding of the integral of :func:`_scaled_bessel_k` summed with
+    60-digit decimal arithmetic, which halving the step does not move. Tolerance:
+    :func:`_agrees_to_precision`, with κ = 1.19, the relative condition number of
+    log K_v(x) in (v, x) from central differences of SciPy's value, so 8.4e-15
+    relative; today's error, 2.35e-7 relative, is 2.8e7 times the tolerance.
     """
     v, x = 14.5, 2e-4
     control = float(log_kv(jnp.asarray(3.2), jnp.asarray(10.0)))
@@ -12930,13 +12941,22 @@ def test_n_66_log_kv_quadrature_accuracy():
         np.isfinite(expected) and abs(expected / series - 1.0) <= 1e-12,
         f"SciPy's log K_{v}({x}) = {expected!r} against the series {series!r}",
     )
+    condition = 0.0
+    for i, value in enumerate((v, x)):
+        step = 1e-6 * value
+        shift = np.array([step, 0.0]) if i == 0 else np.array([0.0, step])
+        upper, lower = np.array([v, x]) + shift, np.array([v, x]) - shift
+        slope = (
+            float(np.log(scipy.special.kve(*upper)) - upper[1])
+            - float(np.log(scipy.special.kve(*lower)) - lower[1])
+        ) / (2.0 * step)
+        condition += abs(value * slope / expected)
     observed = float(log_kv(jnp.asarray(v), jnp.asarray(x)))
-    np.testing.assert_allclose(
-        observed,
-        expected,
-        rtol=1e-10,
-        atol=0.0,
-        err_msg=f"log_kv({v}, {x}) = {observed!r}, where log K_v(x) = {expected!r}",
+    agree, tolerance = _agrees_to_precision(observed, expected, condition)
+    assert bool(agree), (
+        f"log_kv({v}, {x}) = {observed!r}, where log K_v(x) = {expected!r}: relative "
+        f"error {abs(observed / expected - 1.0):.3g}, tolerance {float(tolerance):.3g} "
+        f"(κ = {condition:.3g})"
     )
 
 
