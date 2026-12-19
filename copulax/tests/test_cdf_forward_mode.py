@@ -1,9 +1,9 @@
 """Forward-mode derivatives of the numerically integrated cdfs.
 
-The cdfs of ``gh``, ``skewed_t``, ``gig`` and ``nig`` are computed by
-quadrature, and their derivatives come from a rule of their own rather than
-from differentiating the quadrature: ``F'(x) = f(x)`` in ``x``, and in each
-parameter the derivative of the adaptive integral at each point, with a NaN
+The cdfs of ``gh``, ``skewed_t``, ``gig`` and ``nig`` are computed by a
+fixed-node Gauss-Legendre rule, and their derivatives come from a rule of
+their own: ``F'(x) = f(x)`` in ``x``, and in each parameter the forward-mode
+derivative of the same Gauss-Legendre rule that gives the value, with a NaN
 replaced by zero. The rule is a forward-mode rule, so ``jax.jvp`` and
 ``jax.jacfwd`` work on ``cdf`` and ``logcdf``, and reverse mode
 (``jax.grad``, ``jax.jacrev``) is derived from it by transposition.
@@ -15,9 +15,9 @@ order), they must agree within four units of the working precision, relative,
 and the largest difference is printed. When this file was written every
 comparison was bit-identical and none needed the bound.
 
-Every case takes more than five seconds (the Jacobians are taken eagerly and
-under ``jax.jit``, each through nine adaptive integrals per parameter), so
-the file is marked ``heavy``.
+The forward-mode cases take more than five seconds (the Jacobians are taken
+eagerly and under ``jax.jit``, and each compilation is long), so the file is
+marked ``heavy``.
 
 The checks run at ``example_params()`` of each family and at the nine points
 whose cdf values are ``1e-6``, ``0.01``, ``0.1``, ``0.25``, ``0.5``, ``0.75``,
@@ -27,7 +27,12 @@ whose cdf values are ``1e-6``, ``0.01``, ``0.1``, ``0.25``, ``0.5``, ``0.75``,
   and by ``jax.jacrev``, eagerly and under ``jax.jit``, are finite and equal;
 * ``jax.jvp`` with a unit tangent in one point of ``x`` or in one parameter
   returns the matching column of the forward Jacobian;
-* the Jacobians of ``logcdf`` by the two modes are equal in the same way.
+* the Jacobians of ``logcdf`` by the two modes are equal in the same way;
+* the parameter derivative at the five inner points is the central finite
+  difference of the plain cdf (a check that the derivative is that of the
+  value returned, not a check of its accuracy);
+* the value returned under differentiation is the plain cdf, bit for bit;
+* the Hessian of ``gig``'s cdf in its parameters is symmetric.
 
 The quantile functions of these families still carry reverse-mode rules only;
 the last test records that ``jax.jacfwd`` of ``ppf`` raises ``TypeError``.
@@ -53,6 +58,25 @@ QUANTILES = (1e-6, 0.01, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99, 1.0 - 1e-6)
 # mode be rounded in another order, the two may differ by a few units in the
 # last place, and by no more than this many.
 ULP_BOUND = 4
+
+# The five inner points of QUANTILES (cdf values 0.1 to 0.9), where a central
+# difference of the plain cdf resolves the parameter derivative.
+INNER = slice(2, 7)
+
+# Relative step of those central differences: h = FD_STEP * max(|theta|, 1).
+# Their truncation error, of order h**2, is near 1e-10 relative, and their
+# rounding error near eps / h.
+FD_STEP = 1e-5
+
+# Relative agreement asked of the derivative and the central difference.
+FD_RTOL = 1e-7
+
+# The three points of the Hessian check (cdf values 0.1, 0.5 and 0.9).
+HESSIAN_POINTS = (2, 4, 6)
+
+# Largest absolute asymmetry allowed in that Hessian, whose entries are of
+# order 1e-2 to 1: a thousand times the rounding of a float64 entry of 1.
+HESSIAN_ATOL = 1e-12
 
 
 def _points(dist) -> tuple[dict, jnp.ndarray]:
@@ -166,6 +190,94 @@ def test_logcdf_forward_mode(dist):
         jax.jacrev(logcdf_of_params)(params),
         f"{dist.name} d logcdf / d theta",
     )
+
+
+@pytest.mark.parametrize("dist", DISTRIBUTIONS, ids=IDS)
+def test_derivative_is_the_rules_own(dist):
+    """The parameter derivative of ``cdf`` is the derivative of the value it returns.
+
+    At the five inner points, the forward-mode derivative in each parameter
+    must equal the central finite difference of the plain cdf (called without
+    differentiation) to ``FD_RTOL`` relative. This is a check of the code, not
+    of accuracy: it shows that the derivative is taken from the same rule as
+    the value, so it is only as accurate as that value. The accuracy of both
+    against independent references is measured outside the test suite.
+
+    A derivative that vanishes by symmetry (``gh`` at its symmetric example
+    parameters, at the median) has no relative error to speak of, and a central
+    difference resolves it only to its own rounding error; the bound therefore
+    adds that rounding error, ``10 eps / h``, to the relative term.
+    """
+    params, x = _points(dist)
+    x = x[INNER]
+    jac = jax.jacfwd(lambda params_: dist.cdf(x, params_))(params)
+    eps = np.finfo(np.asarray(x).dtype).eps
+    for key, value in params.items():
+        h = FD_STEP * max(abs(float(value)), 1.0)
+        up = {**params, key: value + h}
+        down = {**params, key: value - h}
+        fd = (np.asarray(dist.cdf(x, up)) - np.asarray(dist.cdf(x, down))) / (2 * h)
+        ad = np.asarray(jac[key])
+        assert np.all(np.isfinite(ad)), f"{dist.name} d cdf / d {key}: {ad}"
+        diff = np.abs(ad - fd)
+        bound = FD_RTOL * np.abs(fd) + 10 * eps / h
+        assert np.all(diff <= bound), (
+            f"{dist.name} d cdf / d {key}: derivative {ad}, central difference "
+            f"{fd}, largest excess {np.max(diff - bound):.3e}"
+        )
+
+
+@pytest.mark.parametrize("dist", DISTRIBUTIONS, ids=IDS)
+def test_value_under_differentiation_is_the_plain_value(dist):
+    """The value returned while differentiating ``cdf`` is the plain cdf, bit for bit.
+
+    ``jax.value_and_grad`` of the summed cdf returns the same value as the
+    summed plain cdf, and the primal outputs of ``jax.vjp`` and ``jax.jvp`` are
+    the plain cdf at each of the nine points. Both sums are taken by JAX: a
+    NumPy sum adds in another order and can differ in the last bit.
+    """
+    params, x = _points(dist)
+
+    def cdf_of_params(params_):
+        return dist.cdf(x, params_)
+
+    plain_jax = cdf_of_params(params)
+    plain = np.asarray(plain_jax)
+    plain_sum = np.asarray(plain_jax.sum())
+    value, _ = jax.value_and_grad(lambda params_: cdf_of_params(params_).sum())(params)
+    assert np.array_equal(np.asarray(value), plain_sum), (
+        f"{dist.name}: value_and_grad gave {value!r}, the plain cdf sums to "
+        f"{plain_sum!r}"
+    )
+    vjp_primal, _ = jax.vjp(cdf_of_params, params)
+    assert np.array_equal(np.asarray(vjp_primal), plain), (
+        f"{dist.name}: vjp primal minus plain cdf {np.asarray(vjp_primal) - plain}"
+    )
+    ones = jax.tree_util.tree_map(jnp.ones_like, params)
+    jvp_primal, _ = jax.jvp(cdf_of_params, (params,), (ones,))
+    assert np.array_equal(np.asarray(jvp_primal), plain), (
+        f"{dist.name}: jvp primal minus plain cdf {np.asarray(jvp_primal) - plain}"
+    )
+
+
+def test_gig_hessian_is_symmetric():
+    """``jax.hessian`` of ``gig``'s cdf in its parameters is finite and symmetric.
+
+    At the three points whose cdf values are 0.1, 0.5 and 0.9, the mixed
+    second derivatives taken in the two orders agree to ``HESSIAN_ATOL``.
+    """
+    params, x = _points(gig)
+    x = x[jnp.asarray(HESSIAN_POINTS)]
+    hessian = jax.hessian(lambda params_: gig.cdf(x, params_))(params)
+    for a in params:
+        for b in params:
+            h_ab = np.asarray(hessian[a][b])
+            h_ba = np.asarray(hessian[b][a])
+            assert h_ab.shape == (len(HESSIAN_POINTS),), (a, b, h_ab.shape)
+            assert np.all(np.isfinite(h_ab)), f"d2 cdf / d {a} d {b}: {h_ab}"
+            assert np.max(np.abs(h_ab - h_ba)) <= HESSIAN_ATOL, (
+                f"d2 cdf / d {a} d {b} = {h_ab}, d2 cdf / d {b} d {a} = {h_ba}"
+            )
 
 
 @pytest.mark.parametrize("dist", DISTRIBUTIONS, ids=IDS)

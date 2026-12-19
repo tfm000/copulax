@@ -14,39 +14,27 @@ Design summary:
   runs as a single forward path regardless of how extreme the query
   points are.
 
-* **Per-xi scalar path** (``_cdf_single_x``): used by
-  ``_cdf_param_derivatives`` for the derivatives. Adapts the
-  shorter-tail switch and passes all breakpoints to ``quadgk`` as
-  subdivisions, so gradient cost stays O(N adaptive scans) under vmap.
-
 * **Forward-mode rule** (``_make_cdf_rule``): each family whose cdf is
   integrated numerically builds its differentiable cdf as a
-  ``jax.custom_jvp`` function. ``_cdf_param_derivatives`` calls
-  ``_cdf_single_x`` per xi under vmap for the parameter derivatives and
-  uses ``F'(xi) = pdf(xi)`` for the derivative in ``x``; the rule's
-  tangent is linear in the tangents, so reverse mode follows by
-  transposition. The derivative path bypasses the piecewise machinery.
+  ``jax.custom_jvp`` function. ``_cdf_param_derivatives`` gives it the
+  value ``_cdf``, the derivative ``F'(x) = pdf(x)`` in ``x``, and the
+  derivatives in the parameters as the forward-mode Jacobian of the same
+  piecewise GL32 rule, so the derivative is that of the value returned.
+  The rule's tangent is linear in the tangents, so reverse mode follows
+  by transposition.
 """
 
 from collections.abc import Callable
 from typing import Any, cast
 
 import numpy as np
-from jax import Array, custom_jvp, jvp, lax, numpy as jnp, value_and_grad, vmap
+from jax import Array, custom_jvp, jacfwd, jvp, lax, numpy as jnp, vmap
 from jax.custom_derivatives import SymbolicZero
 from jax.typing import ArrayLike
-from quadax import quadgk
 
 from copulax._src._constants import as_working_float
 from copulax._src._interval_maps import MAPFUNS, MAPFUNS_INV
 from copulax._src.univariate._utils import _univariate_input
-
-# Tight tolerances for the scalar adaptive path (used for the derivatives).
-# The quadax default of sqrt(eps) ~ 1.5e-8 is too loose for CDF tail
-# probabilities below 1e-8; 1e-12 abs / 1e-10 rel hits machine precision
-# for every distribution in this library.
-_EPSABS = 1e-12
-_EPSREL = 1e-10
 
 # Tiny offset from the open boundaries of [-1, 1]. The infinite-interval
 # maps of _interval_maps have 1/(1-t)^2-style divergences at t = +/-1, so
@@ -60,75 +48,14 @@ _EPSREL = 1e-10
 _T_EPS = 1e-6
 
 
-# Gauss-Legendre nodes and weights on [-1, 1], computed once in NumPy
-# float64 and converted to the session's floating dtype where they are read
-# (``copulax._src._constants``), so they follow 64-bit mode whether it is
-# switched on before or after the import.
-#
-# GL16 (31st-order): used by the PPF cubic-spline builder in
-# ``_cdf_grid_piecewise``, which feeds a dense monotonic grid where
-# each segment is narrow and GL16 is sufficient.
-#
-# GL32 (63rd-order): used by the public ``_cdf`` piecewise path in
-# t-space. Its denser node set resolves the transformed integrand's
-# endpoint behaviour cleanly for every support type.
-_GL16_NODES_SRC, _GL16_WEIGHTS_SRC = np.polynomial.legendre.leggauss(16)
-
+# Gauss-Legendre nodes and weights on [-1, 1] (GL32, 63rd-order), computed
+# once in NumPy float64 and converted to the session's floating dtype where
+# they are read (``copulax._src._constants``), so they follow 64-bit mode
+# whether it is switched on before or after the import. They are used by the
+# piecewise path in t-space, whose value and parameter derivatives both come
+# from them; the dense node set resolves the transformed integrand's endpoint
+# behaviour cleanly for every support type.
 _GL32_NODES_SRC, _GL32_WEIGHTS_SRC = np.polynomial.legendre.leggauss(32)
-
-
-def _cdf_single_x(
-    pdf_func: Callable,
-    lower: Array,
-    upper: Array,
-    bps: Array,
-    xi: Array,
-    params_array: Array,
-) -> Array:
-    r"""Scalar CDF at ``xi`` via shorter-tail switch + K-breakpoint subdivision.
-
-    Used by ``_cdf_param_derivatives`` to compute per-xi values +
-    parameter gradients. The public array CDF path uses the t-space
-    piecewise routine below instead.
-
-    The integration form is chosen per xi:
-
-    * ``xi <= bps[-1]``: integrate ``[lower, xi]`` (lower-tail form).
-    * ``xi >  bps[-1]``: integrate ``[xi, upper]`` and return
-      ``1 - integral`` (upper-tail form).
-
-    All K breakpoints are passed as interior subdivisions; quadax
-    auto-collapses those outside ``[start, end]`` to zero-length
-    segments. Boundary cases ``xi <= lower`` and ``xi >= upper``
-    short-circuit to 0 / 1 respectively, also avoiding the zero-length
-    interval that quadgk otherwise returns as NaN.
-    """
-    at_lower = (xi <= lower) & jnp.isfinite(lower)
-    at_upper = (xi >= upper) & jnp.isfinite(upper)
-    eps_nudge = 1e-30
-    xi_safe = jnp.where(
-        at_lower,
-        lower + eps_nudge,
-        jnp.where(at_upper, upper - eps_nudge, xi),
-    )
-
-    use_upper = xi_safe > bps[-1]
-    start = jnp.where(use_upper, xi_safe, lower)
-    end = jnp.where(use_upper, upper, xi_safe)
-    interval = jnp.concatenate([jnp.array([start]), bps, jnp.array([end])])
-    result, _info = quadgk(
-        pdf_func,
-        interval=interval,
-        # ``args`` is splatted into the integrand, so the flat parameter
-        # array is a valid argument sequence even though quadax spells
-        # the parameter as a tuple.
-        args=cast(tuple, params_array),
-        epsabs=_EPSABS,
-        epsrel=_EPSREL,
-    )
-    cdf_quad = jnp.where(use_upper, 1.0 - result, result)
-    cdf = jnp.where(at_lower, 0.0, jnp.where(at_upper, 1.0, cdf_quad))
-    return cdf.reshape(())
 
 
 def _piecewise_cdf_tspace(
@@ -270,57 +197,19 @@ def _cdf(dist: Any, x: ArrayLike, params: dict) -> Array:
     return jnp.clip(cdf_raw, 0.0, 1.0).reshape(xshape)
 
 
-def _cdf_grid_piecewise(dist: Any, x_grid: ArrayLike, params: dict) -> Array:
-    r"""Compute the CDF at a dense sorted grid via piecewise GL16.
-
-    Used by the cubic-spline PPF builder, which passes a dense sorted
-    grid spanning the distribution's bulk. The grid's density
-    guarantees each segment is narrow enough that 16-point
-    Gauss-Legendre resolves the PDF decay within each segment to
-    float32 machine precision.
-    """
-    x_grid = jnp.asarray(x_grid).flatten()
-
-    lower, upper = dist._support_bounds(params)
-    bps = jnp.asarray(dist._cdf_breakpoints(params)).flatten()
-    params_array: Array = dist._params_to_array(params)
-
-    # Tail integral to the leftmost grid point via the shorter-tail-
-    # switched scalar adaptive call (one quadgk scan regardless of
-    # grid size).
-    tail = _cdf_single_x(dist._pdf_for_cdf, lower, upper, bps, x_grid[0], params_array)
-
-    # Batched GL16 segment integrals.
-    a = x_grid[:-1]
-    b = x_grid[1:]
-    half = (b - a) / 2.0
-    mid = (a + b) / 2.0
-    eval_points = (
-        mid[:, None] + half[:, None] * as_working_float(_GL16_NODES_SRC)[None, :]
-    )
-    pdf_at = vmap(vmap(lambda xi: dist._pdf_for_cdf(xi, params_array)))(eval_points)
-    segment_integrals = (pdf_at * as_working_float(_GL16_WEIGHTS_SRC)[None, :]).sum(
-        axis=1
-    ) * half
-
-    cdf_values = jnp.concatenate(
-        [jnp.array([tail]), tail + jnp.cumsum(segment_integrals)]
-    )
-    return jnp.clip(cdf_values, 0.0, 1.0)
-
-
 def _cdf_param_derivatives(
     dist: Any, x: ArrayLike, params: dict
 ) -> tuple[Array, Array, dict[str, Array]]:
     r"""The cdf and its derivatives in ``x`` and in each parameter, at each ``x``.
 
-    Calls ``_cdf_single_x`` directly per point under ``vmap`` and takes the
-    value and the parameter gradient of each adaptive integral with
-    ``value_and_grad``. The t-space piecewise ``_cdf`` is bypassed: each
-    point needs its own adaptive integral for the parameter derivatives
-    anyway. The support bounds and the breakpoints are computed once from
-    ``params`` and held fixed, so the parameters reach the integral only
-    through the integrand.
+    The value and the parameter derivatives come from one rule, the
+    piecewise GL32 rule of ``_cdf``: the value is ``_cdf`` itself, and the
+    derivatives in the parameters are its forward-mode Jacobian
+    (``jax.jacfwd``) in each parameter. The parameters reach that rule
+    through the integrand and through the support bounds and breakpoints
+    that place its segments, and the Jacobian follows all of them, so it is
+    the exact derivative of the value the cdf returns, discretisation error
+    included. The derivative in ``x`` is the density, ``F'(x) = f(x)``.
 
     Args:
         dist: The distribution object; it supplies ``_support_bounds``,
@@ -334,31 +223,23 @@ def _cdf_param_derivatives(
         A tuple ``(value, x_derivative, param_derivatives)``, each array of
         the shape of ``x``:
 
-        * ``value``: the cdf at each point, from the adaptive integral
-          (unclipped). It is the value the cdf takes under differentiation.
+        * ``value``: ``_cdf`` at each point, the value the cdf returns
+          without differentiation. It is also the value the cdf takes
+          under differentiation.
         * ``x_derivative``: ``dist.pdf`` at each point, since ``F'(x) = f(x)``.
         * ``param_derivatives``: for each parameter name, the derivative of
-          the adaptive integral in that parameter at each point. It can be
-          NaN or infinite; the rule of ``_make_cdf_rule`` replaces those.
+          ``_cdf`` in that parameter at each point. It can be NaN or
+          infinite; the rule of ``_make_cdf_rule`` replaces those.
     """
-    x_in, xshape = _univariate_input(x)
+    _, xshape = _univariate_input(x)
 
-    lower, upper = dist._support_bounds(params)
-    bps = jnp.asarray(dist._cdf_breakpoints(params)).flatten()
+    def cdf_of_params(params_: dict) -> Array:
+        return _cdf(dist=dist, x=x, params=params_)
 
-    def cdf_single_of_params(xi: Array, params: dict) -> Array:
-        # Rebuild params_array inside this closure so the autodiff
-        # chain flows through to the original params dict entries.
-        pa = dist._params_to_array(params)
-        return _cdf_single_x(dist._pdf_for_cdf, lower, upper, bps, xi, pa)
-
-    _val_and_grad = value_and_grad(cdf_single_of_params, argnums=1)
-    _val_and_grad_vec = vmap(lambda xi: _val_and_grad(xi, params))
-
-    cdf_values, param_grads = _val_and_grad_vec(x_in.flatten())
-    pdf_values = dist.pdf(x=x, params=params).reshape(xshape)
-    param_derivatives = {key: val.reshape(xshape) for key, val in param_grads.items()}
-    return cdf_values.reshape(xshape), pdf_values, param_derivatives
+    value = cdf_of_params(params)
+    param_derivatives: dict[str, Array] = jacfwd(cdf_of_params)(params)
+    x_derivative = dist.pdf(x=x, params=params).reshape(xshape)
+    return value, x_derivative, param_derivatives
 
 
 def _make_cdf_rule(dist: Any) -> Callable[[ArrayLike, dict], Array]:

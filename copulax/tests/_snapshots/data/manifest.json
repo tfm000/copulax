@@ -2981,13 +2981,13 @@
     },
     "float32/copulas.gh_copula/grad/copula_logpdf/d2/grad.chi": {
       "dtype": "float32",
-      "hash": "24fd072d1ac0825f9a887e3683c2fd50550f7a5d7526257bcd926440eb86e969",
+      "hash": "1bb3156873d99255d3d87e88f7fcba0b27ad42be4f120258d175bc0ccc2dfed3",
       "portable": true,
       "shape": []
     },
     "float32/copulas.gh_copula/grad/copula_logpdf/d2/grad.gamma": {
       "dtype": "float32",
-      "hash": "3a32221bf13873afae63fab1727a1e2b6e49096738586e1fc54ffdd9a640ff5f",
+      "hash": "5ada50b49dc119cb62d7f3588c90db136006bd6ffa6bf9c9d1ab470eda0913a2",
       "portable": true,
       "shape": [
         2,
@@ -2996,7 +2996,7 @@
     },
     "float32/copulas.gh_copula/grad/copula_logpdf/d2/grad.lamb": {
       "dtype": "float32",
-      "hash": "6a6c00b1269dda77605eaa4f95d2d3c9ec21e36cc4950d3180b0be6b82a812fa",
+      "hash": "abd4561b090cfca90ac7cd264ce9fe4d2fd77693a62940a0f484ba353925c421",
       "portable": true,
       "shape": []
     },
@@ -3011,7 +3011,7 @@
     },
     "float32/copulas.gh_copula/grad/copula_logpdf/d2/grad.psi": {
       "dtype": "float32",
-      "hash": "e6c17b74c9a522fb3befbb2fbd85f8ed9b1db1a0dd2d54a8999c9adc4a3223a2",
+      "hash": "dc10b82a81dc9257cb217e335f598f36ff066ac9768771f5230253545e94546f",
       "portable": true,
       "shape": []
     },
@@ -3026,13 +3026,13 @@
     },
     "float32/copulas.gh_copula/grad/copula_logpdf/d5/grad.chi": {
       "dtype": "float32",
-      "hash": "06ae93b51cc9d04c918af9266ee8be298b9d437e61858eab3ecae942fc266896",
+      "hash": "bd5c0eeed3c8fc690a6962d48d27521c1a2926a872b9d5037a078c2507cdfdcd",
       "portable": true,
       "shape": []
     },
     "float32/copulas.gh_copula/grad/copula_logpdf/d5/grad.gamma": {
       "dtype": "float32",
-      "hash": "39743f00f2da4f1b3e896ada89b36dfca831214f7b434e0e91db01b854d20526",
+      "hash": "d9a7a9634260990fb8e79ae81838153bbbea2481cd2ab86d71cdf85b232ab9c1",
       "portable": true,
       "shape": [
         5,
@@ -3041,7 +3041,7 @@
     },
     "float32/copulas.gh_copula/grad/copula_logpdf/d5/grad.lamb": {
       "dtype": "float32",
-      "hash": "07cf4d5d356bbbe7df3c5a7a09ae0b32c0e05e65e06eb9d8479d83a1a490800e",
+      "hash": "cac9dbbeff8b4bd0fdd36ecb957984551fc23021623233fc42a10b7b62a86aac",
       "portable": true,
       "shape": []
     },
@@ -3056,7 +3056,7 @@
     },
     "float32/copulas.gh_copula/grad/copula_logpdf/d5/grad.psi": {
       "dtype": "float32",
-      "hash": "1b7778ade409d6572067e06b8155a1ac9cfba880ba1897b3fa3b857ad35ae41a",
+      "hash": "f2731b21371b00dc561335cf2f0b9c0cbb8b8bc5e3786ec5524771f480a5f3ec",
       "portable": true,
       "shape": []
     },
@@ -5192,7 +5192,7 @@
     },
     "float32/copulas.skewed_t_copula/grad/copula_logpdf/d2/grad.gamma": {
       "dtype": "float32",
-      "hash": "388c9e52578756a60f0dd57513cbe0b406d38dfb7a732f1c0b937c3dc5e7dc93",
+      "hash": "ce6cdeb6907faad31fb2904621433f16ecfa0b349d1d1d27efc54a604bf84ea3",
       "portable": true,
       "shape": [
         2,
@@ -5210,7 +5210,7 @@
     },
     "float32/copulas.skewed_t_copula/grad/copula_logpdf/d2/grad.nu": {
       "dtype": "float32",
-      "hash": "9c5b4a40a523e0d09899e31ce727d6569a3bd9b8a64bd5e19dd4c2e288dd98ca",
+      "hash": "9dacdd90f5db07864c3091f4015b89ffac55f686ab26e9b7e2fae4bcd5ce7343",
       "portable": true,
       "shape": []
     },
@@ -5225,7 +5225,7 @@
     },
     "float32/copulas.skewed_t_copula/grad/copula_logpdf/d5/grad.gamma": {
       "dtype": "float32",
-      "hash": "58ecd5b8bf1f36b1962c49d27c04e8536dc08f3d10e9fcf0ad41015705e9c9ad",
+      "hash": "ab5e0c64a9896ce3fe0244736cd8d15b94257b57b2bfaad735b16ea2228d714b",
       "portable": true,
       "shape": [
         5,
@@ -5243,7 +5243,7 @@
     },
     "float32/copulas.skewed_t_copula/grad/copula_logpdf/d5/grad.nu": {
       "dtype": "float32",
-      "hash": "52b4f8be7d2c5974618a03fa024fb9e58aae9dc99daa08b3e66544b8aaefaf39",
+      "hash": "da186d91adfa292272dcf298ad7970eb657bb526e259bd94430cdebb342bd4d0",
       "portable": true,
       "shape": []
     },
@@ -30385,109 +30385,109 @@
     },
     "float32/univariate.gh/grad/cdf/p0/grad.chi": {
       "dtype": "float32",
-      "hash": "365c1b22a0c5115a3fb0f7937eea727a39a3e63073d7f67f399ec76ffdaf9e89",
+      "hash": "b9f6bb3e975d004fd5cbeb0c59e425c4f8db620cff5c3adede2adddae0910e75",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/cdf/p0/grad.gamma": {
       "dtype": "float32",
-      "hash": "8060d51a674ed268552fe317fc90b3bc7034e5f654c703eeee4e1a11ad225b19",
+      "hash": "193359a7a50b57cf199e6f03ceba4c86cbd68cbdbdd6ab53ea6b62afce68a7a3",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/cdf/p0/grad.lamb": {
       "dtype": "float32",
-      "hash": "a21c3bfa60de53ab670d237b6784a8183d8015af1795743e4bba574ba665e0f3",
+      "hash": "a2855c0760e519493147d751eee3981ca990eef616763760d5dbd50693949dd1",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/cdf/p0/grad.mu": {
       "dtype": "float32",
-      "hash": "849752ed4702c190fae53d9c5abef636e32e7e8d6e856391d3860600d5c1c3e0",
+      "hash": "accc52e9e50a404fc5aeebb5042c8c0f978954755fbdf42b84a166980aaa4809",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/cdf/p0/grad.psi": {
       "dtype": "float32",
-      "hash": "fd5942265ad001f9dd4a027b2e39d7dafab8d739ba99b69bbb0cb38f5598b3d9",
+      "hash": "f20c2622bf9d36e67125b49f773dfb0a95ce6c77064b73aa3611262f25a2cca2",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/cdf/p0/grad.sigma": {
       "dtype": "float32",
-      "hash": "617aa1ca8266c815c8ce78dd2fa38e9ede47820e2a049953bc8b53ad8d872162",
+      "hash": "05fb6b7addf618a4fcf6f00d8184a0ca7c59cca26a1538838cec6aaad9e3320a",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/cdf/p1/grad.chi": {
       "dtype": "float32",
-      "hash": "3ed9d10ac6ec3ea5164e25acf304687cfba4d0b1a867c8e161d7a9760704d9f6",
+      "hash": "b0c4f23cdca880ed0c5b7ed395695cf38135b15adad92831eb078e92ab959453",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/cdf/p1/grad.gamma": {
       "dtype": "float32",
-      "hash": "78864910b550198570e5fd92a1a37515b38c20576671f3401289a6bc2a47442d",
+      "hash": "36baf40544381039c9baa4eb6289b8aaee1395bbbb74ff3d82fcc3b991ebe9a5",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/cdf/p1/grad.lamb": {
       "dtype": "float32",
-      "hash": "6eecadc23b6c1871d7b21b689ab73cb945e366bffe860204068713294bdc30ef",
+      "hash": "be4244363c719a93428733982e966de6963594250ebb4dd6ac110d0dc76fa8a6",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/cdf/p1/grad.mu": {
       "dtype": "float32",
-      "hash": "e26f64cf28b74e32d2b42d9199a8cca6057e44648f96fe8a38bc3ee078153f5c",
+      "hash": "786443a750dd99ece0f45e3cb04b57393fe355418bd55197be85cd3dfb3bdd91",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/cdf/p1/grad.psi": {
       "dtype": "float32",
-      "hash": "bbb76fc8e2fabddab4a090dc830fda08af9ed48c63cd909080a35c9d9be9d095",
+      "hash": "758d762af625a21cd2790510c6e8371bf14f3fb4828f7fbcd6eb5e2d386f6992",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/cdf/p1/grad.sigma": {
       "dtype": "float32",
-      "hash": "7ae4927a128ff95bdba402372a3028caf5359c5760c687047258fa5f11422af1",
+      "hash": "c1f1b7984f1a11f5b31994c3fdc50000ee6c288b1823342b40cf112fa1b2d13f",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/cdf/p2/grad.chi": {
       "dtype": "float32",
-      "hash": "acea1f4e53b45808c970e42dfbf481553a821aaea10ebd1d2e4749c3d7d47d86",
+      "hash": "c2dd2ddb14459105dd066f6f41501a7098baf0408d1a3173c227042c27e59a5c",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/cdf/p2/grad.gamma": {
       "dtype": "float32",
-      "hash": "5e1ecbb1041334ff910ab82cb3b1373a976f16b4f87c2eb3f6eb9c1757ffaa64",
+      "hash": "b9225f1043f63734c441bb92bf1846fa219e89ddb3f53c45d0512cd3d863b107",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/cdf/p2/grad.lamb": {
       "dtype": "float32",
-      "hash": "e67235239ed8c85c4eacbf6d3e2b431033f7c74f5e8629d7981b49b1bcccde8d",
+      "hash": "09839b0022b7be93cd9984a5b2cfbed4e3f478e702a7dc3c18f7b20a8d6222b4",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/cdf/p2/grad.mu": {
       "dtype": "float32",
-      "hash": "11791bcf88ae8006c374688dc5fee25c1e1b4ad324b8c40d277c05546a9fae93",
+      "hash": "5f01c7a1eb75d96747bbbc30d6e18ba81d9035f6bb2b958bb803ba7046d62911",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/cdf/p2/grad.psi": {
       "dtype": "float32",
-      "hash": "bbad6128ee066e04f540709a6da895fa7f5b259776ae6144629256ebd51f0cb9",
+      "hash": "f4772b46d7b1c5c1ae1e7b4b42dcfc088d3c8fe849f3ad3060c9ec093b6c2a08",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/cdf/p2/grad.sigma": {
       "dtype": "float32",
-      "hash": "d910235f3b477bb65f6144ebb8106f64f62a5bc2002b357c7b4b776847e76d23",
+      "hash": "656ed5d21520d49106751f91ab3bf1c78fcbbab637cef15a29f799be5ee7dbdf",
       "portable": true,
       "shape": []
     },
@@ -30601,109 +30601,109 @@
     },
     "float32/univariate.gh/grad/ppf/p0/grad.chi": {
       "dtype": "float32",
-      "hash": "24cb3bd236baccd9e6ee9e1764d3e8554d0f4f02c3705b1d569fbad87274a747",
+      "hash": "77220b6e51bd3e540441a3fbfb731f104e6fda72f5db4aea3d7bbc2eff790ee8",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/ppf/p0/grad.gamma": {
       "dtype": "float32",
-      "hash": "4981c8479a593e9bf41f95f291dbad657e618e8d21926ad2141cac404633d095",
+      "hash": "6062bf7ce5fcb6a903a70dc7a3a5c4af8e6e08df45db936853d918a7d9dca4b1",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/ppf/p0/grad.lamb": {
       "dtype": "float32",
-      "hash": "fd65c57f9258e4ee7480ede7be209b8b4dea92de726f87462a854d06a85fb5ed",
+      "hash": "c734ce67aee2b78375592838785302fe74db1daf568158983bfdc6d8ad3520c5",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/ppf/p0/grad.mu": {
       "dtype": "float32",
-      "hash": "6a38d46e3583c25ce3a0ea0a6e2586af1e86e7b581214c2e1811f2684ff99bfd",
+      "hash": "caf5fe3865c36515a45435273c0d98dfc8b2b833d619c9b9eb991a516546b877",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/ppf/p0/grad.psi": {
       "dtype": "float32",
-      "hash": "d58950a8f3bc9f6a199c0bb253ef65169038ba5e593b6585b83fcf99600499b2",
+      "hash": "a0cbff86fbae5b2aa2574385c1f7a0940650c2d50d312e78ce33566f0474ddf7",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/ppf/p0/grad.sigma": {
       "dtype": "float32",
-      "hash": "1264de8874b89ec5b9738d2a843b0978cbe4f54c3f8871aab09f45f0f866998b",
+      "hash": "790d27da022ef133a99e81dc420ab4ad855cea22b1822740c9915fc46ef1b338",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/ppf/p1/grad.chi": {
       "dtype": "float32",
-      "hash": "d498bd631976e37205eb26351f93696d58613f97c6e65c552d2e9992730d8899",
+      "hash": "31326a14cd5f8ec875e274899522e08acce59f0f57eb72a87d2c0c201a2a22c2",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/ppf/p1/grad.gamma": {
       "dtype": "float32",
-      "hash": "107f345ca6cf99eb45157a73a3b0523b0025b6bdec800760614f7407b013f3c6",
+      "hash": "4d103cb28c0b55aa2f4643de68cd3bd65eedd2a8fb80520398483192751a2fa2",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/ppf/p1/grad.lamb": {
       "dtype": "float32",
-      "hash": "631fdd3e95a4e4e6260f5243a10b930142816c6a11ecb026915e3d3401204b0d",
+      "hash": "dea2104db481e93fc0c50997cbb2c677d6721433f91ce7e0b6c772ad19fb8714",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/ppf/p1/grad.mu": {
       "dtype": "float32",
-      "hash": "21d1d759bb7629c0aa57eca27bdefcd364de10ffb67d38e7506e6ffc474f84e6",
+      "hash": "37964a817da630f65d2326c8f74af1a90e6f46f956ab2f360dbe5ad7dc7829da",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/ppf/p1/grad.psi": {
       "dtype": "float32",
-      "hash": "f862f2abc1dec1877d5e986fceeded3fbc1d75e111dda7a3dce2c4e4547ae016",
+      "hash": "e1c299b1c9bb83f36da1022d9366720ee4e3e495ce726378bbb0dc3605e51707",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/ppf/p1/grad.sigma": {
       "dtype": "float32",
-      "hash": "f01212a9bda11468d604cb73401ae6644558cf210055a735c35414d27abf6c7d",
+      "hash": "3fa466c20e78df4a09513b2db89c723096bb850d0699716601d5674bb93561e7",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/ppf/p2/grad.chi": {
       "dtype": "float32",
-      "hash": "3e49c00775909c05adcc4e2e441ce8f0a5883036fc0fce8dab67a95fce5c6009",
+      "hash": "5887a3f4415ee5921d8443dd3f4cff73d01a8c5466fa86b224b9334a7f8599bc",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/ppf/p2/grad.gamma": {
       "dtype": "float32",
-      "hash": "58db1ec69bb747e80cc24edd5d280ef09b89f4a30d5c4a458cbda7a89b4156eb",
+      "hash": "caf08b35d429ef6813c4ac912f8d721d6d393f468c00afcf2a0b1c0545d70faf",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/ppf/p2/grad.lamb": {
       "dtype": "float32",
-      "hash": "8fa933d7eeed5698f3268bcdad10e6923e73fcdf1f512971e8cc54f3c648b2ba",
+      "hash": "4c05bc87b32e496dc7faa145de4485b538f879be5656e2327b48110cec2ef272",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/ppf/p2/grad.mu": {
       "dtype": "float32",
-      "hash": "3db015f45058620c65e412a1617a33cd1877a0ad3315d817c128b65faec9e6e2",
+      "hash": "d690db0c58691a6ff63b0782dce1b97ea960eb07f0dd7ad9fcbb93cd8ef49a45",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/ppf/p2/grad.psi": {
       "dtype": "float32",
-      "hash": "92a6ce2528e590ddd24e3c16ffef8d8983c583b7e8474cc2a35a5aa4696f46c4",
+      "hash": "1fea63eda274fe755a511c4af934094bb8bed3462782802ae88faff6d400e165",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gh/grad/ppf/p2/grad.sigma": {
       "dtype": "float32",
-      "hash": "9d58b3259bf0a96e906998793759530d41fbe775b7bbfc15fb8083234b7af8a1",
+      "hash": "990cf061b574a4670745bfff6d5ee3893a4c7396962089495051f027f91d38b6",
       "portable": true,
       "shape": []
     },
@@ -31267,55 +31267,55 @@
     },
     "float32/univariate.gig/grad/cdf/p0/grad.chi": {
       "dtype": "float32",
-      "hash": "a5ff9a8e1e77401abd509b5f17212781e365086af2d9cbb85ac40ed6ac52a113",
+      "hash": "21c00de6e22ba4996c9c4fdb2666998a9af68c37115e3291d3c7c12ea923584f",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gig/grad/cdf/p0/grad.lamb": {
       "dtype": "float32",
-      "hash": "402eea8b67b322a1d9a1b4b7615ce9e6dea11372d65c6c249fd0245624fe753e",
+      "hash": "6411a2ae5009194180be095903161aafd2422faf06daa867d16f021fcdbcfbab",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gig/grad/cdf/p0/grad.psi": {
       "dtype": "float32",
-      "hash": "d8650e5f1fe47171a6fea08c04e8338cfc27cbfafd132b7aff312725dc8959d9",
+      "hash": "0b067aed582a9cbd3ce9a387b6654f0fa9af9ebff37842aff794dc476cffc91a",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gig/grad/cdf/p1/grad.chi": {
       "dtype": "float32",
-      "hash": "911ed5fd1a6aa2bb5f59353dcf7b9157e68594d889a25dd326b00fb57838eaa4",
+      "hash": "1423db795c9c92a54454153d43df76cf9017685450459884e2e281ee8a5b0f6e",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gig/grad/cdf/p1/grad.lamb": {
       "dtype": "float32",
-      "hash": "4fd9701f5ecb7cda87962266e6e38794a32f4e379a1632d4914ce93752a9bdf6",
+      "hash": "bf7265796a8818ace86326e885920a5c67ccb981a615717ad5eef3002bfcef78",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gig/grad/cdf/p1/grad.psi": {
       "dtype": "float32",
-      "hash": "18219488d1ce6cce780938b4ee6d56e04b8e5d373db366121ec402fefc05fe91",
+      "hash": "232636d0fec4ece29022f969ddeab375529cffdd010dc2081c3f11d899838412",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gig/grad/cdf/p2/grad.chi": {
       "dtype": "float32",
-      "hash": "def4aec064384384994de6f9e73ea0ea8063267b5af31945f502dd246a1b7bbf",
+      "hash": "b8cd8aaad3882215bf3f69f0e08bf686fb405c83f315556a4e28670033e8a9fa",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gig/grad/cdf/p2/grad.lamb": {
       "dtype": "float32",
-      "hash": "6eb617d19bb5e5d4ed4ed46020e8845ee67f22784041fef4601d30b72adb6fcc",
+      "hash": "d089f1120394fc720a6aa24ff8e8768095126fb9d3150ae5b2fdc9f44a00de21",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gig/grad/cdf/p2/grad.psi": {
       "dtype": "float32",
-      "hash": "c219913a8973dc5212eebc6b0420a448a6aa5dc1ed1123806a1cf3900f3c5faf",
+      "hash": "568acd108612e5a186e3bb479898eaa83ef63cbee7483dc939c5848b3c82638f",
       "portable": true,
       "shape": []
     },
@@ -31375,55 +31375,55 @@
     },
     "float32/univariate.gig/grad/ppf/p0/grad.chi": {
       "dtype": "float32",
-      "hash": "89bbb576432a522d8e43b8afc6abd14ca7410688aa8ad075064b4248ac541dff",
+      "hash": "fb7e70bee0f43c1b73549ac788e9dfb45fa93ebf8e5cc09d5f2f2046984d830c",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gig/grad/ppf/p0/grad.lamb": {
       "dtype": "float32",
-      "hash": "16cca0e437fdf81c8f44adb618b1d2a5a2d05c7ffc23685efc94ed7d9389536e",
+      "hash": "0fde54f3e478b57c3e26a4b77c17b67889da37dd399db3405dd36b7da2f67040",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gig/grad/ppf/p0/grad.psi": {
       "dtype": "float32",
-      "hash": "547c6d72182545918cdc9f184c88f413ac27e2de1ee3cbf28ac391d856691f36",
+      "hash": "611fedaa352439fb524d2de0cec9ae1d0ef146f0bba33e1253ee9d9adc7e0270",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gig/grad/ppf/p1/grad.chi": {
       "dtype": "float32",
-      "hash": "934ecb879576d0a34e03c8570d1393a93933982b8b444d0052b293f23bcf5b8f",
+      "hash": "0e15a49507e7fdb9a50f7c0f0fe16d43020386ca029e7919d4b188c07abe1e71",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gig/grad/ppf/p1/grad.lamb": {
       "dtype": "float32",
-      "hash": "252d3f886f1a5d7ea31dea4c31b2cec4a188951044a8ada4ee42f86a13256d95",
+      "hash": "54e29b558f460ef98e65a624d77fb741be6c6ecfb341c541f32e390d29f7a4e3",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gig/grad/ppf/p1/grad.psi": {
       "dtype": "float32",
-      "hash": "c400d091688b4b5a987c9f2ab7ffc80896b799fe0ef869322ca423c8a97a4086",
+      "hash": "e8059c54c52b3f86ca7d0b362c77f2653d0e22d2cf1b5b7c1e7b33e3c0d6c434",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gig/grad/ppf/p2/grad.chi": {
       "dtype": "float32",
-      "hash": "d58950a8f3bc9f6a199c0bb253ef65169038ba5e593b6585b83fcf99600499b2",
+      "hash": "49bfd08f74b41c3942a06aaa3147b0268dfbdeaceedf2b78268cf5ab15f9600a",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gig/grad/ppf/p2/grad.lamb": {
       "dtype": "float32",
-      "hash": "d58950a8f3bc9f6a199c0bb253ef65169038ba5e593b6585b83fcf99600499b2",
+      "hash": "876be97241cbf59d8d993dc36022d10d0d95f9a9a2667074cb07fe09fd1138e3",
       "portable": true,
       "shape": []
     },
     "float32/univariate.gig/grad/ppf/p2/grad.psi": {
       "dtype": "float32",
-      "hash": "db573a257d30cd7eb7708517b65d58e9e083c75ad808eae4a6486d80e85689fa",
+      "hash": "8a3baca688d8edc9298d8372c5c816abc0072d4403ef36e783572ac7b00f5a70",
       "portable": true,
       "shape": []
     },
@@ -33535,73 +33535,73 @@
     },
     "float32/univariate.nig/grad/cdf/p0/grad.alpha": {
       "dtype": "float32",
-      "hash": "66e1ec94661d8ccdfb16de1239bf0439306bb9eb6a8fd36fc8c90980ca50cb72",
+      "hash": "f6cfc2784b3bf5eb3fd675e9afb35c00b59367ad4318d63bf059dea569cfe29f",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/cdf/p0/grad.beta": {
       "dtype": "float32",
-      "hash": "848cfb7935dc6a1c5ce5dc0fc9b2aeb7b62ee2ff2e91e030b5ab517b80d1e854",
+      "hash": "120a9f29c2fd1d4f13c8acee06edb7b493c1ac3afc75d696e2029970bd7aa4f7",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/cdf/p0/grad.delta": {
       "dtype": "float32",
-      "hash": "d8b77fdc4c3cf0a9fe9f2e0d98aa98bbb99a257e8e7f318277dc91e84aec99b1",
+      "hash": "fd22eb8b1188df906f1bebac4f1f8cb27f5cf28f1f092709c1cb3bd2eec77353",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/cdf/p0/grad.mu": {
       "dtype": "float32",
-      "hash": "a02420c451dd837689f810f8c9093f8b0094921ec4e7053cc2008261f02cb52b",
+      "hash": "83b985743fed167eba3d5ed6ff07e61222c263b4849aadcb61ab5c1d3f70346a",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/cdf/p1/grad.alpha": {
       "dtype": "float32",
-      "hash": "8546ceda2a81e2b8ed753d066269df5fa4ebd64cf57f34e65d1b170680faacc9",
+      "hash": "5305c3d13da98826fbbaf5f58279ed8287e89adfd7fcc45410bb4f25d3224a76",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/cdf/p1/grad.beta": {
       "dtype": "float32",
-      "hash": "0eb53f1e61a38daf8a15f5efa85926b9302870dbafb37ee3305de52b72dc6259",
+      "hash": "9a19094e01b8e33ea83ddef45e6f30c3f52e8a71814b635e141708f7f16159ba",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/cdf/p1/grad.delta": {
       "dtype": "float32",
-      "hash": "85b24ad05092318a519422935a1e3b68a671eede98e087ddaba20cd1e79094e0",
+      "hash": "498895832c04d81af620fbbb7221df79d71f7aa9f58b4cbf86576fc799ad0aab",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/cdf/p1/grad.mu": {
       "dtype": "float32",
-      "hash": "a1225e1f21db85fb57d50e38a10b088a796110d62da536f60eb24cc0c5aaab1f",
+      "hash": "55f8a09449742aa771e066040fe1a63e39eb9bc2e7b94b0c3b4933aaa45618cd",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/cdf/p2/grad.alpha": {
       "dtype": "float32",
-      "hash": "2185d2520508517b1589aa561f2b561a31b40a9e32f954d56de4d418440580d2",
+      "hash": "1345b58f4d49b2cc19cb6c4ae3d5bab4fa4d7a18425004f3202e29bbe9c89da0",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/cdf/p2/grad.beta": {
       "dtype": "float32",
-      "hash": "a60f1e0eda9f310a9ab1a414517f34ef018e4bf05ba7af9518c8f12b59a95a84",
+      "hash": "45799eaeaf464d302f9472bf760892cc8a85fb00748ef86f96074bcaf103f740",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/cdf/p2/grad.delta": {
       "dtype": "float32",
-      "hash": "e5bb50705444379a44e9df25386d539d69b08c62000ad054ce57a49e5d9989d5",
+      "hash": "a2dbc81318ff48199e0ef537f48d4ef84417d6bd2c43a57bc1ea5876b6e47892",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/cdf/p2/grad.mu": {
       "dtype": "float32",
-      "hash": "532cf646c21228d1bbcb5d117663b51faa82e223ac92778b8bb315a2a1d72db5",
+      "hash": "245d128fdd4ed24fd0c7dcc6929fd1408d033a6486d8fbf5cae32f68fbc6334b",
       "portable": true,
       "shape": []
     },
@@ -33679,73 +33679,73 @@
     },
     "float32/univariate.nig/grad/ppf/p0/grad.alpha": {
       "dtype": "float32",
-      "hash": "267bb232d2ca7785f6b761673c765f4f94940cead5db754b4fc112f5aec3b5db",
+      "hash": "5a8844a38f7fd7553a1954a3febb2571fa57ca4c879c52caa91ff6d3120be0ce",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/ppf/p0/grad.beta": {
       "dtype": "float32",
-      "hash": "6eef40a77a610ec20e6def683e14e1199866411baeaa32bf14bb343dc444492f",
+      "hash": "c8afdec3b1de4f84035099a63a1a926560a754f75b16f147281d58400a728db8",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/ppf/p0/grad.delta": {
       "dtype": "float32",
-      "hash": "220d4e562447129cb0d5d9ff95a94125580d110f3225060dac4dbc63a89e9151",
+      "hash": "e9192abbbf26fffb21f99e20bc19e8958a5f5ef5a0ec726a79710fa229c7c203",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/ppf/p0/grad.mu": {
       "dtype": "float32",
-      "hash": "98951f44063ad547220cd16c03310799dd20d596f2cb895f35be840a9397a271",
+      "hash": "fde2f9864517ca75a28b25b321dca138e1c8be63518b1c36213bc599cb004631",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/ppf/p1/grad.alpha": {
       "dtype": "float32",
-      "hash": "c4d3b49e51be4153cdeb478b69f6ca9d57043764df21d6f6d69833112d77f430",
+      "hash": "6089af326d97701afb1e6ac04c245398884eaf4475d9876f4293b4443b9306ee",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/ppf/p1/grad.beta": {
       "dtype": "float32",
-      "hash": "e6bbbee2e3aeb32163f66f224177c7b91c99020d64b71d8b7ca490ce57216e99",
+      "hash": "2f0c0e2eb6586df527d50dcdcb882feb5fa1d9797196434e18f26e792abdee24",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/ppf/p1/grad.delta": {
       "dtype": "float32",
-      "hash": "85ff575fc95f52ef3bf31833f1658feb95dcb282a717305abe29cdae949cefcf",
+      "hash": "83ac076115ec2e8c3b138fb3405a71715f7ccde6cb39d698c99e81296142c5f3",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/ppf/p1/grad.mu": {
       "dtype": "float32",
-      "hash": "ecb84dc3e10095a2a0ee3e3791a9c447d988eb747b21e45ae6120bc6f6f52685",
+      "hash": "9f125b09278ae3bc66ed5bb43cb2be9ca2a75e404c7bd57feb138ac0a8a1b5bb",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/ppf/p2/grad.alpha": {
       "dtype": "float32",
-      "hash": "5871ceaad5b4739216184d9e580d07cc98ed355a0160f8c628ce737eae2d92b0",
+      "hash": "e8fdd1d7d0b59168209fc9279382f918b787db05b3a1b09d8c1501d25bd46fa1",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/ppf/p2/grad.beta": {
       "dtype": "float32",
-      "hash": "8a72ac5c8dfe1036dd61f08aeeddf2c73ee56f01250dd93f44d7c1a01dfbbd2a",
+      "hash": "8b7c2812e3d5e5c7f4413ab2cd5bdfad6d82a9e10804bdf0512d2e7fada23be4",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/ppf/p2/grad.delta": {
       "dtype": "float32",
-      "hash": "ba16f292fc2d0dff00affb137cd0bf7d6f624e637183bbbefefb8d4ad6e7bb51",
+      "hash": "4cdb3ff5a554e01ef8c7815cdb018045f203741a03b87b09b8e911f03d0c742a",
       "portable": true,
       "shape": []
     },
     "float32/univariate.nig/grad/ppf/p2/grad.mu": {
       "dtype": "float32",
-      "hash": "5209ed4d731af8974e0bd25288c4496ec96fc0bf859e839ed31bf1c8040145bf",
+      "hash": "cf878d03f29494b39a6a9671cb74ca12aa8c48ebd0f743186a6ecea5284adcd3",
       "portable": true,
       "shape": []
     },
@@ -35125,73 +35125,73 @@
     },
     "float32/univariate.skewed_t/grad/cdf/p0/grad.gamma": {
       "dtype": "float32",
-      "hash": "8fd82644c04ff9652bd209d7637a9368e3d0185319e44a969ea6b0b44f9b4b91",
+      "hash": "1e1afa9a210146e038409b32b5f2a09d256c6f5004ef818bb222903b58dea1e6",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/cdf/p0/grad.mu": {
       "dtype": "float32",
-      "hash": "9039e301c34f43bba6f6a56b3d3424dcbf560668eddc97b17448da1941d80203",
+      "hash": "e0d006faa4792d3d9e2447189800b3a6edf0778b235ff4b8482b6a14b2879245",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/cdf/p0/grad.nu": {
       "dtype": "float32",
-      "hash": "c130e4982831e92826856478c190d9325a479692d1f926f5dad6fdaa9fc7d52a",
+      "hash": "150042cd1ee692694471475def7432889bf04a86afbf8c983daea88368a3476c",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/cdf/p0/grad.sigma": {
       "dtype": "float32",
-      "hash": "ea69f79bf150dbe15b8f36e248d011399cef230b41f8bfb2f09eaf25aa7e8c90",
+      "hash": "833bb33e78856dcebf04d652e2631c1cfba4df5b49d616ab685648a4e2fb96d2",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/cdf/p1/grad.gamma": {
       "dtype": "float32",
-      "hash": "47ec16629d22745005e81fc3bf623e42d5b6ec5b1269872b28bc4d93585efa30",
+      "hash": "a6f73a14ffceeb1083b8daed3a6a33ae603fe819576098370d25155e26486e9a",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/cdf/p1/grad.mu": {
       "dtype": "float32",
-      "hash": "6173e20ebd3e632602cdb8251dfa486af798905bfdff477aad15ecca001ffb6c",
+      "hash": "f4f9e2547741f7f75ce5761b32ca43c4058d509d7da360050debc1ac18a7811d",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/cdf/p1/grad.nu": {
       "dtype": "float32",
-      "hash": "2a63fc0aa2e64bb708c8fef5fd518c8650e737e76934f2fc59ebfbb2f1a43e9f",
+      "hash": "552743fb8f1b0b8b8a358a5662772cc760d504cb6bbad672814f1d245b76e364",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/cdf/p1/grad.sigma": {
       "dtype": "float32",
-      "hash": "7cc14e56f9c2b7f0d602610513fcaa1f0f2c2cd7aa1d6249c1ff1773880eb450",
+      "hash": "9f42d6fa41bbea0145b5395579d4e93a85d976be8322bd0c985b36662f4585c6",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/cdf/p2/grad.gamma": {
       "dtype": "float32",
-      "hash": "b1c8c0beb5915eccf6c05f20a28eb8806e2fb45e27140c01787d32842da9cdb6",
+      "hash": "2b806987a1e045e0242743a8faed87127b19f8f81daea988993f356b052f70e7",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/cdf/p2/grad.mu": {
       "dtype": "float32",
-      "hash": "2214042b203a540604f5e8a6b35b3b66da14ebe09a6878e7e5e197d6e0310e26",
+      "hash": "c0d38c9df09b1e3790d53c804f5ec36a97a77a5f2994d1c88692eb198b28f469",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/cdf/p2/grad.nu": {
       "dtype": "float32",
-      "hash": "3f15c6d619325a24df7025589eec7495485b7c9e3f3970db391c9d18072157c5",
+      "hash": "3987a47f557249a7065d5d3898337216b079d424155a0c4690bd3fe68b18cfd4",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/cdf/p2/grad.sigma": {
       "dtype": "float32",
-      "hash": "dc0b320f69ab6bacdce836587b464ffb1f3536b89e642339c3a6fa6508e6c831",
+      "hash": "a095a994ce8d9a0fc7220b1c15d28a395d84a1b5ea86738104fce2fc9317a5e6",
       "portable": true,
       "shape": []
     },
@@ -35269,73 +35269,73 @@
     },
     "float32/univariate.skewed_t/grad/ppf/p0/grad.gamma": {
       "dtype": "float32",
-      "hash": "ffbb4d844112c9539536480b4583e055ceedd8fed0ac556ae80a7b1c81ec28f7",
+      "hash": "0c21b043e8c3a7d79c13f0b5a7e71a61d607600770fb67a56c12d5383ee959b7",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/ppf/p0/grad.mu": {
       "dtype": "float32",
-      "hash": "4c6b8b39e743d33695dfb68d016a01b010109eeb047a87a395d25d75ea237aa9",
+      "hash": "65517619fdbb1c2a493ff118e831ffc6fbe94581dfd6a1bcbccbbfb2198f5342",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/ppf/p0/grad.nu": {
       "dtype": "float32",
-      "hash": "332446d3705aba317edb8bbe106c73f8e93ab8002f9833e613e3272e3a2cb55d",
+      "hash": "a5ed4e92b1d233175cc3de5870564f5e23658837b56835567a4d76aa423cd0f9",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/ppf/p0/grad.sigma": {
       "dtype": "float32",
-      "hash": "cbe946778d5e7821b467da8135d96cb6ef68b32b941efb33cfd752ae3eaec5fd",
+      "hash": "f72ed070e1cf9e8e306f066e1ea8eee7fe5424ac1d69a4a3e6d78a7b87de70a6",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/ppf/p1/grad.gamma": {
       "dtype": "float32",
-      "hash": "4c38953de4398404eaf022eb7381a66f0e6cba5ac4dba0e077719ae27deab3b6",
+      "hash": "ee08b5d489dd0e502e43a612a40e91dd55587cfe25c907e9a1711b564554e0dd",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/ppf/p1/grad.mu": {
       "dtype": "float32",
-      "hash": "7b8ddee72b59d079c88d323fd04edab04a76acace8a9222d70524c337a5f7fd9",
+      "hash": "4b83d480a8fa2c5b4c31b144ba8c214014769ab3c4f4e9f190279bf102000512",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/ppf/p1/grad.nu": {
       "dtype": "float32",
-      "hash": "6c1e8c0213935aed8097ef396e752708b4750469fa3b00843d82d98077c5c5ed",
+      "hash": "6d25f6ad1f8504b6daa29754bdc5072165883d9a2bc04ad06b94961dfafef8f7",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/ppf/p1/grad.sigma": {
       "dtype": "float32",
-      "hash": "19e3814929211d53006e4ce9a8050f39076bfdfc8886e2145ec9fe67ac44e60b",
+      "hash": "5333b474a84e9c95d8d2ae0fc2a626302cf6c940a1353d7eb994602738f71556",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/ppf/p2/grad.gamma": {
       "dtype": "float32",
-      "hash": "8be19c26ac47757a5143301e00255eeff77e091b5c3a8e615ddcdd231d7beb4b",
+      "hash": "58ceac7950340913315ca041cab5822e75934515a81146759a419bb37672662f",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/ppf/p2/grad.mu": {
       "dtype": "float32",
-      "hash": "c1e8692a4be13e39f49479fdc3fab3f179ef1371e95f18fc0cf4564dc6ab2e32",
+      "hash": "a1e32c88feaf6ed4be6181280f83552cdc33b329c666a08b2b36124ae8907139",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/ppf/p2/grad.nu": {
       "dtype": "float32",
-      "hash": "0818dd9517f54f6aaa0e967f995fc14eee71d03fcd5dbf68a3f441d78281dc26",
+      "hash": "0b6e8d3d3aaf1c1eb27bec2668c2534d946209c5ba63d62701db95d635973fe4",
       "portable": true,
       "shape": []
     },
     "float32/univariate.skewed_t/grad/ppf/p2/grad.sigma": {
       "dtype": "float32",
-      "hash": "2de2dcfabf738d6dcdf7ab05558134aeba3274db137e9fdd749f39bf59505c59",
+      "hash": "81a27e8c4372afcc364ed720025e5130153cb105885acc6f90adeef623e5d08f",
       "portable": true,
       "shape": []
     },
@@ -42268,13 +42268,13 @@
     },
     "float64/copulas.gh_copula/grad/copula_logpdf/d2/grad.chi": {
       "dtype": "float64",
-      "hash": "ccc39e3324a22cee8125e1e38873b51a51fb91b4b343ab772564116cfbd4cd91",
+      "hash": "c0fafa89052edf07a8499099f7bcee56aa295e4d8b228d3f996ac9efeaa6c499",
       "portable": true,
       "shape": []
     },
     "float64/copulas.gh_copula/grad/copula_logpdf/d2/grad.gamma": {
       "dtype": "float64",
-      "hash": "611fae1845918b647daa3da494e5da316ded76c5e1562acc651a8c72fbfdfe2e",
+      "hash": "3572bfc54dbcd7495d649af1228ae81659d7d74c12bbc7e09c8567b2f6f35313",
       "portable": true,
       "shape": [
         2,
@@ -42283,7 +42283,7 @@
     },
     "float64/copulas.gh_copula/grad/copula_logpdf/d2/grad.lamb": {
       "dtype": "float64",
-      "hash": "93882e33d6f39f6f97047881d0d6e848a1ac9a816a098a2f32d0d8ae5a33eb0c",
+      "hash": "aca4e161558ac3437036b257ce421cb101a0e220103fd66a0036c9efce51c429",
       "portable": true,
       "shape": []
     },
@@ -42298,7 +42298,7 @@
     },
     "float64/copulas.gh_copula/grad/copula_logpdf/d2/grad.psi": {
       "dtype": "float64",
-      "hash": "b241c4a8719d73ad35624629e08aa2583172f07e412f2c04e59606025ee0dce1",
+      "hash": "74e1460f7ab852976cc8bf37058c5ac0135850fd0b2b73795d8cf6390f12f209",
       "portable": true,
       "shape": []
     },
@@ -42313,13 +42313,13 @@
     },
     "float64/copulas.gh_copula/grad/copula_logpdf/d5/grad.chi": {
       "dtype": "float64",
-      "hash": "f117eaaefcb666f8f4da4ddab4f35046b5da91a722eca39ef898dc4ea95eae56",
+      "hash": "4b174039d3852f76e8b84cb9e91748c739187ab5d3566294eed5acad965796ab",
       "portable": true,
       "shape": []
     },
     "float64/copulas.gh_copula/grad/copula_logpdf/d5/grad.gamma": {
       "dtype": "float64",
-      "hash": "60919b01789b078f2b1d92ad3216dc8b3ecee26d2c3f2def947a07bdddff381c",
+      "hash": "9c1959a6837568fc8da47b61fea5ce6058c44259a3f68b02c7c1ad274d8b5bd5",
       "portable": true,
       "shape": [
         5,
@@ -42328,7 +42328,7 @@
     },
     "float64/copulas.gh_copula/grad/copula_logpdf/d5/grad.lamb": {
       "dtype": "float64",
-      "hash": "8c6c44b3938319135048619161df8abc69fb7eb28d6cb9da4514f0ecc88bffa6",
+      "hash": "a388843d486b638194777a83c76527bb203ad52d09e8ab80f0df0ac517f02cd3",
       "portable": true,
       "shape": []
     },
@@ -42343,7 +42343,7 @@
     },
     "float64/copulas.gh_copula/grad/copula_logpdf/d5/grad.psi": {
       "dtype": "float64",
-      "hash": "cb286da8cf1fdbfbc4fdf59b30693c51af98f983c1650991114558cea000ed54",
+      "hash": "4f4b886091765285bfc2e06ec377959353ee83eccb9b1c63e17897b62a9e66a9",
       "portable": true,
       "shape": []
     },
@@ -44479,7 +44479,7 @@
     },
     "float64/copulas.skewed_t_copula/grad/copula_logpdf/d2/grad.gamma": {
       "dtype": "float64",
-      "hash": "db5881354706a4eb8dd39a5095c3f5f478b74feb34b4a1486f175553a184a50c",
+      "hash": "6ecad191681de0afb1c4d892c5ef4d126a7dbf0676086457a86030b1f7927a2c",
       "portable": true,
       "shape": [
         2,
@@ -44497,7 +44497,7 @@
     },
     "float64/copulas.skewed_t_copula/grad/copula_logpdf/d2/grad.nu": {
       "dtype": "float64",
-      "hash": "f51c70cc3fd73a688935676c37104345bab90ea89517f1b39e6b8dd089fd3a25",
+      "hash": "2d76e4785c61112ca8b4e20163eba7ab2e1a10ba2f2e32205895b6cd25ce7cf2",
       "portable": true,
       "shape": []
     },
@@ -44512,7 +44512,7 @@
     },
     "float64/copulas.skewed_t_copula/grad/copula_logpdf/d5/grad.gamma": {
       "dtype": "float64",
-      "hash": "7f2409a69e5158686918c99319c62efc5b22d3109458f657e32d7558b4d3cb22",
+      "hash": "1b1bc07ba270622373731eb94ef6af6cf769efb69425ca06f3f41213ffe8e237",
       "portable": true,
       "shape": [
         5,
@@ -44530,7 +44530,7 @@
     },
     "float64/copulas.skewed_t_copula/grad/copula_logpdf/d5/grad.nu": {
       "dtype": "float64",
-      "hash": "c06ecb4e1b413b2343aedac8befafb08aedca1f3582244ee7bfb35196152dcd3",
+      "hash": "808a94d36d6169955eeeacbc978dc90d3ed255f6a181cc41e649cc206255ceeb",
       "portable": true,
       "shape": []
     },
@@ -69714,7 +69714,7 @@
     },
     "float64/univariate.gh/grad/cdf/p0/grad.chi": {
       "dtype": "float64",
-      "hash": "f33e9db21b21ddbb253c025369ea2f916f3b73b37d905b3475aa44e800de510c",
+      "hash": "163600dec12f24572836bdb4dba56c0eb9f4e108fed6adbdf166da18c2cc3387",
       "portable": true,
       "shape": []
     },
@@ -69726,97 +69726,97 @@
     },
     "float64/univariate.gh/grad/cdf/p0/grad.lamb": {
       "dtype": "float64",
-      "hash": "0d3c84022e7eef39553b6bd36f0d3be72ccb70b642c0cf29bfa65e2a9b11db8a",
+      "hash": "bcd07f283161a575910b3232e02b4d8b2126be5fdbb8dd955dc9640e21e5179d",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/cdf/p0/grad.mu": {
       "dtype": "float64",
-      "hash": "ffcabf1519ff7a677c827a711b8bc143210c3bdafd8873d3c6656f479af7b1fa",
+      "hash": "99e640c683e72d9bf6cd7bd190f329f1566889d157a113b0d0671e56b75d7210",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/cdf/p0/grad.psi": {
       "dtype": "float64",
-      "hash": "7eb3aee87ee402965fa11f008cb3d2c7c199d790b9735dc165c0b2b8653b2bf5",
+      "hash": "1930c79814a65812598c97820423e4d446e3a797fe650d11dce4cde2bf07d26b",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/cdf/p0/grad.sigma": {
       "dtype": "float64",
-      "hash": "aa48fc2dde0d718f91afb9dac0014b208d671df5b5bc0bf9f63845590a27e884",
+      "hash": "6215e73ea74b5314c0cdf0d790d044833f69bf2b28e7e3b24050021cae01f5ee",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/cdf/p1/grad.chi": {
       "dtype": "float64",
-      "hash": "e80b4dfa17e6d5e6fe6d05020c962895ca2a2c32c2e5be67213c30b53ebab72a",
+      "hash": "b155da5cedc8e11b247dac1cba63b81b9753e4f25f785b409f2e42b80b3f633c",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/cdf/p1/grad.gamma": {
       "dtype": "float64",
-      "hash": "d95b0e0248b053bd874cc85c6808d3a024030ef8a0b7d2600aecce505b88389b",
+      "hash": "1fd60542086a295aa320faabbdafb595d990b97c66c88d7b36c86747bcaecaaf",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/cdf/p1/grad.lamb": {
       "dtype": "float64",
-      "hash": "c3c424eb0079a4d3f51c9433cb1391c12413afc5849bcfad5cccd56bf8a468fc",
+      "hash": "3d262ab95ba131230fdb71336662f6c4af37776c5d2995e20af2a78edc39d138",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/cdf/p1/grad.mu": {
       "dtype": "float64",
-      "hash": "fa9d47071c9cf539588d2786ccfd089f6c91b9f35cd484a97907b608362e3fbb",
+      "hash": "89e1086677f98852b22e3e61341f45c54b879c33c57771cc4d2a671f3b16e2d1",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/cdf/p1/grad.psi": {
       "dtype": "float64",
-      "hash": "8671ef362ec0ff551881b17c235ac156d1574df40bb69c21d1c443de511a4262",
+      "hash": "5133f6a88f9f7cdc115c51d56004a5f491e56f6d632e0f5033e953fcf138ea5a",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/cdf/p1/grad.sigma": {
       "dtype": "float64",
-      "hash": "09132989dc3ba3d2a203adc986b1df7a0ac9cbba98c2d0cab49d4aa6d629ddfa",
+      "hash": "7cb41c498046d9a80685e42964e5e20bc25a2bf8f37fda848e567e43e1588b50",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/cdf/p2/grad.chi": {
       "dtype": "float64",
-      "hash": "b2597f81a640c6e02fe0261f1048b8ee698908f47c0ab77f203445164dd26e42",
+      "hash": "f23303f4babc39943722fff7856c60c0b189dd82d9b20c9fff03acdc30d00fad",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/cdf/p2/grad.gamma": {
       "dtype": "float64",
-      "hash": "5420e036a4711133a048dfe4b4d83d307bf36767a760d4941f6aea8956ed3949",
+      "hash": "3d0a10886e161898df7ba53be9173648b76f719afa1bf360182d3be9db83bb54",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/cdf/p2/grad.lamb": {
       "dtype": "float64",
-      "hash": "e3f0f406163a5620a1d1dca0826ad6527b837b04c114ad1cecf50e1b2c510f13",
+      "hash": "e9b1fd1b7aea0b3d98eb54f82143b3c12162ee58980082ccd7db8577371a9275",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/cdf/p2/grad.mu": {
       "dtype": "float64",
-      "hash": "65ba1cbe555b91b127fcb37395ab0ff24fd00a86b51fc51da3d2991f8e48ba40",
+      "hash": "c47e5ab3416862f64b949c483c126e7cacbc685fa01146074f7fe53e03b06138",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/cdf/p2/grad.psi": {
       "dtype": "float64",
-      "hash": "afacb68ca92260444b7e67b00cb96b396c20ea8ad6d2c85be73a8e9ce22f3ee5",
+      "hash": "65a428a9f3feba672f7a097e6b493068604d20c2741b5cd0239d4b978f371702",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/cdf/p2/grad.sigma": {
       "dtype": "float64",
-      "hash": "313543581cc92af065578767515ca76c89e5672c5a9effa6b70d3b00c3b9e519",
+      "hash": "aad6ed2cf0288e80be31cd15a57edda6e5361ae0c03cdc7df35ecd7a3c352921",
       "portable": true,
       "shape": []
     },
@@ -69930,109 +69930,109 @@
     },
     "float64/univariate.gh/grad/ppf/p0/grad.chi": {
       "dtype": "float64",
-      "hash": "83c18c36b9839f4288bf5cdbb7860338818faf5bb6e52449faf1da45dcc0edc9",
+      "hash": "24d46e43c0fde70e823d3b229edb8378a855cac5672b95408a8440235985d0be",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/ppf/p0/grad.gamma": {
       "dtype": "float64",
-      "hash": "1ab2800e867e766b65100bda64ff1a747bf22146c7b1621e0cabcbcef32817f4",
+      "hash": "2705b258b7796974bfd9d40b0e02a2115800ec27632fbe14c24f80b284fe2ce0",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/ppf/p0/grad.lamb": {
       "dtype": "float64",
-      "hash": "721b3d46e696df30fc6ec3605cfa9224f638bd91a55c59dd4fcaf5bc4142f62d",
+      "hash": "c7adc4977f5853120fb95ef13df2e00ce229dcfad196802dfa9e72a14637ed01",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/ppf/p0/grad.mu": {
       "dtype": "float64",
-      "hash": "a393071596f78403a55c9f19417080990849f493794ebb562e5bd8f1eeaa5b28",
+      "hash": "3b7a93e30d52f870c84647016a2975fb95fbb4ea5b972aed794ebf8c66eae6d4",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/ppf/p0/grad.psi": {
       "dtype": "float64",
-      "hash": "cc9afff7086a00f4a89b12d28af0f2c6cd7833db1df997a176480ce7de1dadcb",
+      "hash": "2ec73d3dc279138e6c974c1874ea39fa513372b778782f324e31299ab89d98a3",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/ppf/p0/grad.sigma": {
       "dtype": "float64",
-      "hash": "8e4157ae9d8ab12c5355e74fef6f072642105a542af99f62c7649376d4d14fe1",
+      "hash": "10abc7375dd952c64139a5f4e83bde7cd5dbe262057671855699dab7dfefbc00",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/ppf/p1/grad.chi": {
       "dtype": "float64",
-      "hash": "c58d69378a90b9af9069a4657b5f61a5d30f604feb6e95b98790552f03afb7fd",
+      "hash": "8db2682ae4b0dbd1722d6ab2b7953ce0c2fdd5946a1cb13157e5e23052953165",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/ppf/p1/grad.gamma": {
       "dtype": "float64",
-      "hash": "dcd00fd2fc945ab1c27bcf08a4b2c3c15ff800295ed643fee991463e60b4a7d3",
+      "hash": "24cc36ae21b3fcbf817f9a2481aa055e871d47aa4e382c9679117f850fc89195",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/ppf/p1/grad.lamb": {
       "dtype": "float64",
-      "hash": "88a7b5d16996e0418dca7569644b96a28d3eb2d1a4b102470bcb95a93fd78a55",
+      "hash": "0d2d51f91b282c3d967e858506e5733309a8e9405b7d846d9c95a0d15f6f9dfb",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/ppf/p1/grad.mu": {
       "dtype": "float64",
-      "hash": "75126704a6dcaf9ddf15fc326f050b5803a225d3454b6bea28b0e41a8532afef",
+      "hash": "2b448337367bc5c415fbcda0bccae2e5cf12b4898f6b3807270200b939910a16",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/ppf/p1/grad.psi": {
       "dtype": "float64",
-      "hash": "f7e514d938bf7a2ada11496a91953662a0eef40ec0f8d924d8aeeb3fc3d85782",
+      "hash": "24abfd9539c57c5bfbdaa4b3ba1982071b85bb0ffd5624003eac1b6ee980924c",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/ppf/p1/grad.sigma": {
       "dtype": "float64",
-      "hash": "80a1f7de8ed2db53148ef4e914686b014f451d33cabe640d82e0d10adbe41632",
+      "hash": "69948c54d28fddc26ac6d57b7de884abf64bee86c040ddd704788c951e7d73bd",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/ppf/p2/grad.chi": {
       "dtype": "float64",
-      "hash": "f470063ec6f35f20e552b4d86d7e16aa873c8f08a2d0b68c6ad16bb7f140a85c",
+      "hash": "d4d92b14898b85948664224a2a519168a07a9963a9acb9fbb4786d12d3826851",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/ppf/p2/grad.gamma": {
       "dtype": "float64",
-      "hash": "7c69d0991996c0b6cd2a10aa6886c8af5441b697379f2e978b066cba31082daa",
+      "hash": "8573d5a401aa95143fc5c0ef03455a76dfd6e5d2d654134a9a73fb7f2c982910",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/ppf/p2/grad.lamb": {
       "dtype": "float64",
-      "hash": "f8611de13ece1d05e926c03687a6daa3d555249038dffb0ebd62e7530bd3e093",
+      "hash": "0f3307f81cc667b4bc978e92c2d20e0288f617b5f9363d8a25e77ef22d522d37",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/ppf/p2/grad.mu": {
       "dtype": "float64",
-      "hash": "72312f0005ca185830f9e631e858b880417620c71f0e5e1d23fb70a9583f115c",
+      "hash": "ea0630a2f01c6fb860c671cdf337198f5d0cb3672842c1f52571f12f248511b0",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/ppf/p2/grad.psi": {
       "dtype": "float64",
-      "hash": "5c479c32f6336365819b8ae578838b0eeaa0000eda615b9b07fb4adfcdd52bd5",
+      "hash": "ea064a2394f635fb26d1668396ceb0c45d5646fc8516c5b822b9d9e142488c0c",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gh/grad/ppf/p2/grad.sigma": {
       "dtype": "float64",
-      "hash": "98d408bdfacf2eb3b6926554fa09dcfc959781c6e10585a1a83e9013ff9bc92f",
+      "hash": "0469ed2ef7af217fbb621bc4461a02685d9354010cbe3c2cc8716997f64e252a",
       "portable": true,
       "shape": []
     },
@@ -70596,49 +70596,49 @@
     },
     "float64/univariate.gig/grad/cdf/p0/grad.chi": {
       "dtype": "float64",
-      "hash": "25d8d45dc2c41366f60a5bae1142bd2ea59f0ae439b1df2066d45050aa8678af",
+      "hash": "274439543f634ed3644cdf17a135984b6d73d98e70118f4db7b50dec9778bab3",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gig/grad/cdf/p0/grad.lamb": {
       "dtype": "float64",
-      "hash": "1102d56880da2f98339af48c067de327f7d60c4239668899003ce3b82be99447",
+      "hash": "c7f8db7180b370b9487abff4c7e42f56015744583273954427cafede220fe31f",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gig/grad/cdf/p0/grad.psi": {
       "dtype": "float64",
-      "hash": "29928a171533f424743c9e6426677a8262e86956345a17b344ab61a7d797a722",
+      "hash": "76bd204a0fba60d41beadedcbb1440ac6d65363332c88fdd5c0ca9c103e2a4b3",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gig/grad/cdf/p1/grad.chi": {
       "dtype": "float64",
-      "hash": "5fa6387f209fb53468e289045b0c9eda4fadd5984345d69ba4c0a5b576ba2c18",
+      "hash": "ad68231b8381466e1272ae1f82808dbb7c71ff5f5f95ede7f8458bf5edc0cc79",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gig/grad/cdf/p1/grad.lamb": {
       "dtype": "float64",
-      "hash": "21346e073f05178380d3986bfa8a6a698ded35fe358983fe0aa4da5dda24fd8e",
+      "hash": "696a64d822db8b1cda72925c96b9bd95bc7b7eef3ed60263d1380fb9e85a69f0",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gig/grad/cdf/p1/grad.psi": {
       "dtype": "float64",
-      "hash": "82b745ff1fded090c0ba4637375cfc2328ed940b1c9bc003039fd2214422f9f7",
+      "hash": "c240f92feadf610989f45e07e7e5054d275a11be684bfda0d26292da55fa4ec0",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gig/grad/cdf/p2/grad.chi": {
       "dtype": "float64",
-      "hash": "a441b64ae135dd913fb552496f281e173da461a0822b767a23a0201d6f47976c",
+      "hash": "f56ca26dd94104cfb18ecf52fd67dafdf752739ab09b03478eea5cc12e1ea21d",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gig/grad/cdf/p2/grad.lamb": {
       "dtype": "float64",
-      "hash": "6d5eded3724b079bdfd0de40db11d7a77a0f8494fbbf2e65090da4c45aab3a1e",
+      "hash": "8377b0291628fc08b3a3621d8ed44aca669bb23811da3fd0a7abb4814011e127",
       "portable": true,
       "shape": []
     },
@@ -70704,55 +70704,55 @@
     },
     "float64/univariate.gig/grad/ppf/p0/grad.chi": {
       "dtype": "float64",
-      "hash": "fbcb95935deb428fb568a5f10332ae89010951d43cc33de93ae443c2c1531841",
+      "hash": "c5f032fbc6aa3802633ee8c6b7c3211b741466f1ece9d11669b643c0d40ebc3b",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gig/grad/ppf/p0/grad.lamb": {
       "dtype": "float64",
-      "hash": "c37fb036accd00de3e23760e0f12e55ae0a8e4e7c4bbc893c4a82187c3602de1",
+      "hash": "61c8f4feb12aa0876ed6ee7fc49d951c46614703944c270c697db197ed2a53c7",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gig/grad/ppf/p0/grad.psi": {
       "dtype": "float64",
-      "hash": "bea13a7fe731ca7e52c976a9a90fec736e1ca5e0f71dd5645d6b0163e7f172a5",
+      "hash": "8b4694d4f5962417203a400f010298a13ec304bb5d2efcd29dd77677a85a12c0",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gig/grad/ppf/p1/grad.chi": {
       "dtype": "float64",
-      "hash": "507e0008d57df2b10fcf0257b71e3e256ea7967cc0ffc7c40bbe3384e44e183e",
+      "hash": "8372d45eb96b22acda3146e9c2141b36f422dc4d79c89d1df92c6b566e0a3c1c",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gig/grad/ppf/p1/grad.lamb": {
       "dtype": "float64",
-      "hash": "4f2ac5bb93993dde5e8ddf347b39ee754fff84a000d39a3b2e30efbb63daefce",
+      "hash": "f5eeda8fd03377c5599924777c4cd0e333fa91897fc3eb92e1c4285262e19dca",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gig/grad/ppf/p1/grad.psi": {
       "dtype": "float64",
-      "hash": "27c8c6f6a22c53cbea4cca84dea0d7548eb051f0cc9386378de2d56e14f0e080",
+      "hash": "13e8ff1d17aa0dd01cf085014995cdc1f1e2442ccf0851dbb7fce6afd401b540",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gig/grad/ppf/p2/grad.chi": {
       "dtype": "float64",
-      "hash": "1573f1323c732f68678fbbfd9f4cbd52d118ee617172702eb784faf428644b65",
+      "hash": "dc96d7d60ea76110076f575ad4dbdab634f0754b331e59be6f7cab47605fa6d5",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gig/grad/ppf/p2/grad.lamb": {
       "dtype": "float64",
-      "hash": "651e79d040da09e1f12df1e03bd8a92e22113bde89ab37faf291d54083f5e4d1",
+      "hash": "6c9009de14d57ba34097a1dda53741cc4e3b205dba917efa9a8c4dcfa3b504b5",
       "portable": true,
       "shape": []
     },
     "float64/univariate.gig/grad/ppf/p2/grad.psi": {
       "dtype": "float64",
-      "hash": "d7edaa94dbf21659aa03a8ff9e360b678786205af4e940c98f2faf60a728029f",
+      "hash": "599143aad841bcd81ff19b797d64c7640394b5a6c6922fabb284ab84d7d637b2",
       "portable": true,
       "shape": []
     },
@@ -72864,73 +72864,73 @@
     },
     "float64/univariate.nig/grad/cdf/p0/grad.alpha": {
       "dtype": "float64",
-      "hash": "531c172616e8eda07f66ad37c779b332945a3274883c41ac1c19867ca4c32bbd",
+      "hash": "b27cda64c1e8fce3a1203dcb835f6ce412f7171fa856d6f9c1b606648317648a",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/cdf/p0/grad.beta": {
       "dtype": "float64",
-      "hash": "690baef0af436cede84440b78e6677435d24a2ca6761db2b9223bcdea46f6feb",
+      "hash": "353cc006f42dde4cdb1c8a44f230db068cf2da97d2bcd3dad060c5c4bff56469",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/cdf/p0/grad.delta": {
       "dtype": "float64",
-      "hash": "37f49aaa59c3cfae1fec878d74d7c02c7ebdf0500f71149c32940b96df37c3e8",
+      "hash": "aa3a9648863b9b425277ab903c696c03a78b5172016de3e421748d97ab7afd69",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/cdf/p0/grad.mu": {
       "dtype": "float64",
-      "hash": "642c0d6e4d4ae3b5501099c0e96f74973e28be3d72603ba72306c705eb5f9e2f",
+      "hash": "2d5ff6294dd432330cee7c39f7b3d471a5ab341b400d7503b791968751528eee",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/cdf/p1/grad.alpha": {
       "dtype": "float64",
-      "hash": "ee595e97d4b6191ada3dc7837deaeb1b65c9b0b0fcc5b74c661f3b540a45839c",
+      "hash": "309f71b0b2715327e31155a9b83a38abfcf693ac91675bc7bc59cb2b2de28559",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/cdf/p1/grad.beta": {
       "dtype": "float64",
-      "hash": "1939e2413dd86bc183456d3140b21ea715b74aa6282d31920c1d43fb896dde16",
+      "hash": "9f126b1a73b784aab7904e348cee0016870b80dd51c17c5bc6c32dddfec5931f",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/cdf/p1/grad.delta": {
       "dtype": "float64",
-      "hash": "18d87cb362cae075b9df018c12d3eb1f1421d66a9ceb7129e7d3dcb4c89a0290",
+      "hash": "ce786119745ddb2a56a8f50cda6a2940a595c601cc4fc575c90f5c748471aa00",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/cdf/p1/grad.mu": {
       "dtype": "float64",
-      "hash": "5a31c7d8a95c9ebc3088b198b4c059a46262d815dafdb65c057c8e60057a037a",
+      "hash": "e54695bf878d8ca9dbfd1589eda1c6bf9dd41945218f8a6c73ac2c4111a2163f",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/cdf/p2/grad.alpha": {
       "dtype": "float64",
-      "hash": "57a3349463e824bb0d2ab6f2690f4c0493b98eea71f7b295ecb5ccc8fdb26859",
+      "hash": "649186eec2bb05de19974b9554549b677ac15757fdbb3128ce061e908b49f8eb",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/cdf/p2/grad.beta": {
       "dtype": "float64",
-      "hash": "3d8016482efbe8ac9b6cb43a7ad6f32f02159a51619891a69477a28224fe06d8",
+      "hash": "597b8e56809a305c244379d10f8147eb967ee3b1f26bc9be4d05f9f2a22b5dbf",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/cdf/p2/grad.delta": {
       "dtype": "float64",
-      "hash": "b30c59a9fc67d9fb90aff1c4c0af4f24df70dc82266c1f0fb74be359fdb80a26",
+      "hash": "3df445525029388fa0d66905bf16bf97af67ec72aaf0a7875558941acff98aca",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/cdf/p2/grad.mu": {
       "dtype": "float64",
-      "hash": "3ca6954f6ceee4966610e7498a6810071bf7fb6eeb97bcf046be7e0dcb4afcd0",
+      "hash": "c158fb7453fa64b76857a4c594c8df45568b764f6868c38e615c4324e171817f",
       "portable": true,
       "shape": []
     },
@@ -73008,73 +73008,73 @@
     },
     "float64/univariate.nig/grad/ppf/p0/grad.alpha": {
       "dtype": "float64",
-      "hash": "5b4d41dedc674ed35a915a06d9a3d6590476d2454331c1f592e7dfd2d81a0c28",
+      "hash": "9969cedb7867680c5d9f8255b685660972c4c8740b9498ae640f9d75b974c7ec",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/ppf/p0/grad.beta": {
       "dtype": "float64",
-      "hash": "d5b318a3459e41de8e4a4d1051012dc1e4aa64c009617ceb867ecf26772cc328",
+      "hash": "5c19466571b2fce1021cb9829ebd922c4d25f4c9cc42cf89a8a6a68e5ea66aec",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/ppf/p0/grad.delta": {
       "dtype": "float64",
-      "hash": "87ce2729e7db782553c9660907cc39a08ec7dc871cfc6c997a20d19c9f657bc1",
+      "hash": "7c04cee1b92e047c0fbd0e6a2369fb28ff537c36978afba33d5b949dfa1dec1d",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/ppf/p0/grad.mu": {
       "dtype": "float64",
-      "hash": "3b96e9a4fff9df24ec26acaf3b0da21410e7e9a155cd17088a86df4b056fb667",
+      "hash": "6e5fb436cf3a611f1262ad184d0c0899afc9b2b83fffb950a577a76675aae03d",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/ppf/p1/grad.alpha": {
       "dtype": "float64",
-      "hash": "17c6b0d798d1626d9a758207c5c026f1ffdbfc03ce1e21172258bf6167338a2f",
+      "hash": "fb29b83ed9efa31d90f9d57e26bb56b46e56285ef5f38899430cebada24a5616",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/ppf/p1/grad.beta": {
       "dtype": "float64",
-      "hash": "53abf88190f8a84172e0a5032f137eb9cc83f332e5f8be85300ca53531199049",
+      "hash": "ae3a3bf86c4800ed4b630a8def99c90c0afd9d7886fecdacf7fbf91cbc3dd8c3",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/ppf/p1/grad.delta": {
       "dtype": "float64",
-      "hash": "092af013caf9e391d99a9d1f8b171b385828102193ffc7bdbca04214d45bfd23",
+      "hash": "0953c9af2d3fbf96ccd17e8520a941a5f75b6657483290758b77afd99468ce04",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/ppf/p1/grad.mu": {
       "dtype": "float64",
-      "hash": "c9cbb42cd64059cfc7f2f0afbbffc1db78ffbe302e4e907c10e1e79639f246b3",
+      "hash": "e5d734b854d9e2280fcb95a48222f25387b074b3257770e1857033e7e8058c31",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/ppf/p2/grad.alpha": {
       "dtype": "float64",
-      "hash": "d41ff8706d0f7289bffb7419503dcf3a9b213c0dc50e7b53e80a77e0ff648a7f",
+      "hash": "1126554196fec3a08355dec3ad50e0985162d45a35efb561abfe0ab00e71a9e5",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/ppf/p2/grad.beta": {
       "dtype": "float64",
-      "hash": "39ae153e72e9844e12928f959c01faa54cdf13fc018209da818a2a166edcc145",
+      "hash": "c32561cfb0c5738b56905b9523f53c4beca19c8b3da8f6a2b924c8059caf0c12",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/ppf/p2/grad.delta": {
       "dtype": "float64",
-      "hash": "311fc3a710152dd6d3549d0a25d757a98bce052fd276291b447b98df53d0a184",
+      "hash": "01beb90a02bf868e947f9041baeec86e31b77a82f832de60c2b03c8ecc650dbe",
       "portable": true,
       "shape": []
     },
     "float64/univariate.nig/grad/ppf/p2/grad.mu": {
       "dtype": "float64",
-      "hash": "b999111b8aa36276b953f7300ccbb185d0fb90b729ba9889b07108eff8892948",
+      "hash": "5e733af7cd57e9d5e3efe2cca4495414adb90950a25cef033d08780a24c4dc55",
       "portable": true,
       "shape": []
     },
@@ -74454,73 +74454,73 @@
     },
     "float64/univariate.skewed_t/grad/cdf/p0/grad.gamma": {
       "dtype": "float64",
-      "hash": "97719b617d11968e0eb1ea6acad8437d0ac7ca6d15001760ac754fb62fe4cb4a",
+      "hash": "7be738623092a09158c176676e79e3c802c20751332dc9fcb55b82eeb96c967e",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/cdf/p0/grad.mu": {
       "dtype": "float64",
-      "hash": "f81076b35e104b575a9824f752e1f4a2b2a5d991b23c78152193133f75429f91",
+      "hash": "a5356dc1224693045a433f4de1eb43557618e8dfe4f04ab91c3dcb1099b37675",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/cdf/p0/grad.nu": {
       "dtype": "float64",
-      "hash": "207f3449be2222e5dffda25618e6faaa87086367022d6ef3ed09c5ac2d1b3bee",
+      "hash": "bb99a32a5be1c3e533cb92bd5f0f425f475625af1c8f7f4db70dd3778885cf42",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/cdf/p0/grad.sigma": {
       "dtype": "float64",
-      "hash": "07388403f3c6b7fea17f5c61c16b8c69769019acf71f9e163b73eadcaed2b0b1",
+      "hash": "a05ea3cbe184c10d6ebbeecab2827d391e1b2c92e8a3578f454157c50826f209",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/cdf/p1/grad.gamma": {
       "dtype": "float64",
-      "hash": "e9593b0b3aecafe41144aa156394680b7e6ca1516bb064470f7e4bc712da6a2a",
+      "hash": "c90de8cb73b22e1fe70d91744edc2858d43ac30da9f3a1a37beddeaf66a094da",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/cdf/p1/grad.mu": {
       "dtype": "float64",
-      "hash": "b4de5c49cf5c2ec63cc410388359b97e88ae3d8d2c33edc1b84968087dc59f6f",
+      "hash": "f5a6164b39468877273ee7e9cffd94807dcacd1f72aa3d325dbd621e862800b1",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/cdf/p1/grad.nu": {
       "dtype": "float64",
-      "hash": "e1b52b364038c1d25eb492dbd7ec2abb9cbbe7d1c76b480627d56cded82e1667",
+      "hash": "8fb643427fdba4d326851a18cf5f11e63f99be728414939b674e85de2fc923c7",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/cdf/p1/grad.sigma": {
       "dtype": "float64",
-      "hash": "dc09ae8c4974e5492b7022780ae7e6a1270843a9a5bc157ee875ace2b85ace63",
+      "hash": "14a4c5ef74ea3301f55b774dc46625245d7fded18949f74a6633256ee6a3724f",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/cdf/p2/grad.gamma": {
       "dtype": "float64",
-      "hash": "5b3c52d23e8e22d64591f5516e4e36dd923eb3cc9247371f3c1aed0f76bff77f",
+      "hash": "3a12ffe3925f5aaf7466caa6e3078418781caccf789349eb1ae65d4d89f6550d",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/cdf/p2/grad.mu": {
       "dtype": "float64",
-      "hash": "0b4de4ceb2bd54eb69374d98314402b05075d3267dbef013b1c3c421c80edc64",
+      "hash": "d7ac288e3ce764484e3dd4f7260d5a7d2ababa29ace323f4fe4394ac9faab8a6",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/cdf/p2/grad.nu": {
       "dtype": "float64",
-      "hash": "d858ee85674cbfacc374ff46580ba95c1d90964533425efdaaa4bf149af724a6",
+      "hash": "37d858ba23e7ed3b518daebaf1d6dce1080ecbeeba9533b27926a1e80ecd5c34",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/cdf/p2/grad.sigma": {
       "dtype": "float64",
-      "hash": "538fc7b6e68408967bcd351f5df9d40fd25f93e3616df5fa839f66d6249970cc",
+      "hash": "418a12e28183269981cd76f0444db1e7c114cbce7574dd70d04518be6a473578",
       "portable": true,
       "shape": []
     },
@@ -74598,73 +74598,73 @@
     },
     "float64/univariate.skewed_t/grad/ppf/p0/grad.gamma": {
       "dtype": "float64",
-      "hash": "685e430143e637bd8a9a7fe69a530a45a74d4894303e6cf6cf23869b6c887bf3",
+      "hash": "019716d21355a6dc58a494ef13e15300af0bb0daa63795cee6548ff487ad2382",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/ppf/p0/grad.mu": {
       "dtype": "float64",
-      "hash": "59cd94b02aa204fe72b2294acefbb1f5c057020b4bdabe32ada9ce463320859c",
+      "hash": "80b3b75018c5c076bdc3a3a4aa1ba073a24c17d3e07ef09712e614404e0d9955",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/ppf/p0/grad.nu": {
       "dtype": "float64",
-      "hash": "3e17c1f8b621db0ac2c5efcd9b05218de70be1362f3d2834882e122cd339f5f5",
+      "hash": "cd220c22829527b835051b63b3f9d94c0b9d0df06f9bfe3d24a0b2b4ae4b6032",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/ppf/p0/grad.sigma": {
       "dtype": "float64",
-      "hash": "09e84da97fd7b8b1e609b9c72c036b38ef947fdc53b26ea8a571d4fad2f6fef7",
+      "hash": "052250a372faddd639971e599520c844a2f9b34df96bcd87c20bd87f3df4ccba",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/ppf/p1/grad.gamma": {
       "dtype": "float64",
-      "hash": "0093011eeae906b9f745ebf1eee4388806a21903e3ffc33f0abf8f2737f914f5",
+      "hash": "d25679338068c68e7a2067ca0716040c19b8f651060882f48a9cc98be11f291f",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/ppf/p1/grad.mu": {
       "dtype": "float64",
-      "hash": "f5a737cfe3ccfb9d04b2167d36d0d2d926b34b07eb83bd764f0b455a2ef40323",
+      "hash": "997ae02050474bf8ebfd9e9de6c91074a6a13898eeb9547a2670c561fd76a543",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/ppf/p1/grad.nu": {
       "dtype": "float64",
-      "hash": "00e0b396bbeca397f5093d987ea7a5937d9d3b908c20e1013bfebc27e25ad6cb",
+      "hash": "4ee158ca2cf91512cb78d1038900292bc0b9e5f36a85f3e245f34e2055061d37",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/ppf/p1/grad.sigma": {
       "dtype": "float64",
-      "hash": "e78f6b95bcdcbae4166e237aec05722962966ea3b64caaef1653f0f6aff33d7a",
+      "hash": "5b659ff49e5c92b8ca2f39b948e9491eccae033adfb5e06daf26f2e63098daf5",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/ppf/p2/grad.gamma": {
       "dtype": "float64",
-      "hash": "3d8ffbe145829d0a64a322ccb76859985617430e45cc0a1a3582d50d85678121",
+      "hash": "b3f935da0acb22cc46c08458214f33848d8d621b7b4a97ac1ce6354da2dd4d6f",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/ppf/p2/grad.mu": {
       "dtype": "float64",
-      "hash": "4ca7b822b3f1e188193f7dd63011fb2162cb9523be38555d5a36f2747c9bd84d",
+      "hash": "e5cf074331b0436e249be76c4f6400b4aaa68a33c6dd6d4ba96dcbc618073f30",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/ppf/p2/grad.nu": {
       "dtype": "float64",
-      "hash": "78d6439a70926bb44a72f14e51cbbb8ee8c27d65b38079af62b71a04704e4663",
+      "hash": "87aee15b70863f9fbb12f14f8fc2d4531872643c88a9d12d368e2e04d1267724",
       "portable": true,
       "shape": []
     },
     "float64/univariate.skewed_t/grad/ppf/p2/grad.sigma": {
       "dtype": "float64",
-      "hash": "6ebd1e72436d461ab443059b452ff4dab60cdc1c37794487c98c4731ec269f40",
+      "hash": "7a91e0789deb858c241a496701d44878231a012c2be3f8ef327f6afc3684f59e",
       "portable": true,
       "shape": []
     },

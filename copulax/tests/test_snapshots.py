@@ -55,7 +55,7 @@ from copulax.tests._snapshots.store import (
 #: ``manifest_digest(DATA)``: the digest of the manifest's content, which holds the
 #: hash of every stored array.  A recording that changes what is stored changes it,
 #: and the new digest is set here in the commit that holds the recording.
-MANIFEST_DIGEST = "c617da02a205667c69a8fdd143f51608ad71b27e8d54250e84c4dad1b2924c0e"
+MANIFEST_DIGEST = "c7b37c1add14647737cc9a9583ff9793733751c014ff995852b587c65f70a34a"
 
 #: ``copulax`` and its public modules, by the prefix their objects have in the cases:
 #: ``"univariate"`` is ``copulax.univariate``, and ``""`` is ``copulax`` itself, whose

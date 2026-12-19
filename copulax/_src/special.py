@@ -17,40 +17,6 @@ from jax.typing import ArrayLike
 from copulax._src._constants import as_working_float
 from copulax._src.typing import Scalar
 
-# -----------------------------------------------------------------------------
-# Legacy kv implementation (adaptive quadax quadrature), retained for reference.
-# -----------------------------------------------------------------------------
-# def _kv_integrand(w: Array, v: float, x: Array) -> Array:
-#     r"""Integrand for the integral representation of $K_v(x)$.
-#
-#     Uses the substitution $w = e^t$ in the standard integral
-#     $K_v(x) = \frac{1}{2}\int_0^\infty w^{v-1} \exp(-x(w + w^{-1})/2)\,dw$.
-#     """
-#     frac = jnp.pow(w, -1)
-#     inner = -0.5 * x * (w + frac)
-#     exp = lax.exp(inner)
-#     return 0.5 * lax.pow(w, v - 1.0) * exp
-#
-#
-# def _kv_single_x(v: float, xi: float) -> float:
-#     """Evaluate $K_v$ at a single scalar point via quadrature."""
-#     from quadax import quadgk
-#
-#     kv_val, _ = quadgk(_kv_integrand, interval=(0.0, jnp.inf), args=(v, xi))
-#     return kv_val.reshape(())
-#
-#
-# def kv_legacy(v: float, x: ArrayLike) -> Array:
-#     r"""Legacy adaptive-quadrature implementation of $K_v(x)$."""
-#     v = jnp.asarray(jnp.abs(v), dtype=float)
-#     x = jnp.asarray(x, dtype=float)
-#     xshape = x.shape
-#     x_flat = x.flatten()
-#     kv_raw = vmap(lambda xi: _kv_single_x(v, xi))(x_flat)
-#     kv_adj = jnp.where(x_flat < 0, jnp.nan, kv_raw)
-#     return kv_adj.reshape(xshape)
-
-
 # ---------------------------------------------------------------------------
 # K_v(x) quadrature nodes and regime thresholds
 # ---------------------------------------------------------------------------

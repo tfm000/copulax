@@ -160,10 +160,6 @@ KNOWN_DEFECTS: dict[str, str] = {
     "D-4a-12b": (
         "`skewed_t.cdf` ν-derivative at γ=0: The cdf gradient in ν has the wrong sign."
     ),
-    "D-4a-13": (
-        "`gig.cdf` parameter gradients: In float32 the gradients in λ and χ are "
-        "exactly 0."
-    ),
     "D-4a-14a": (
         "`ppf(..., brent=True)` of every family (also default `ppf` for size<3 in the "
         "families without a closed-form quantile): A q outside [1e-5, 1−1e-5] "
@@ -986,6 +982,10 @@ FIXED: dict[str, str] = {
         "GARCH `standard_errors_` when x64 is enabled after `import copulax`: Standard "
         "errors become NaN on return-scale data."
     ),
+    "D-4a-13": (
+        "`gig.cdf` parameter gradients: In float32 the gradients in λ and χ are "
+        "exactly 0."
+    ),
 }
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
@@ -1804,7 +1804,6 @@ def test_d_4a_12b_cdf_nu_derivative():
     )
 
 
-@known_defect("D-4a-13")
 @pytest.mark.float32
 def test_d_4a_13_gig_cdf_gradients_float32():
     """The λ- and χ-derivatives of the GIG cdf in float32.
