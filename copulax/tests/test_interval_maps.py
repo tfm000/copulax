@@ -157,10 +157,6 @@ def _routes(source: str) -> dict[str, Callable]:
         """Return the ``x`` of ``lax.switch`` on the index ``i``."""
         return lax.switch(i, fwd, t, a, b)[0]
 
-    def switch_inv_t(i, x, a, b):
-        """Return ``t`` of ``lax.switch`` on the index ``i``, for ``grad``."""
-        return lax.switch(i, inv, x, a, b)
-
     def idx(k) -> jax.Array:
         """Return ``k`` as the int32 array the library switches on."""
         return jnp.asarray(k, dtype=jnp.int32)
