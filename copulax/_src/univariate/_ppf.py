@@ -49,11 +49,11 @@ from typing import Any
 
 import jax
 import jax.numpy as jnp
-from interpax import Interpolator1D
 from jax import Array, lax, vmap
 from jax.typing import ArrayLike
 
 from copulax._src._interval_maps import MAPFUNS
+from copulax._src._monotone_interp import monotone_cubic_interpolate
 from copulax._src.optimize import brent
 from copulax._src.typing import Scalar
 from copulax._src.univariate._cdf import _T_EPS, _piecewise_cdf_tspace
@@ -216,8 +216,9 @@ def _cubic_ppf_solve(
     maps to x-space via ``MAPFUNS``, populates the CDF on that grid
     (using the fast piecewise routine for numerical-CDF distributions
     and the direct ``dist.cdf`` call for closed-form ones), and
-    constructs a monotonic inverse-CDF spline.  Query quantiles are
-    interpolated on that spline.
+    constructs a monotonic inverse-CDF spline
+    (:py:func:`~copulax._src._monotone_interp.monotone_cubic_interpolate`).
+    Query quantiles are interpolated on that spline.
 
     Cosine knot spacing :math:`t_i = \cos(\pi \, (N-1-i) / (N-1))` is
     dense near ``t = +/-1`` -- exactly where the x(t) map is steep --
@@ -265,8 +266,7 @@ def _cubic_ppf_solve(
     # reversals that would break the monotonic spline.
     cdf_grid = jax.lax.cummax(jnp.clip(cdf_grid, 0.0, 1.0))
 
-    interp = Interpolator1D(x=cdf_grid, f=x_grid, method="monotonic", extrap=True)
-    x = interp(q_clipped)
+    x = monotone_cubic_interpolate(q_clipped, cdf_grid, x_grid)
     return _apply_edge_cases(q, x, lower, upper)
 
 
