@@ -696,6 +696,14 @@ KNOWN_DEFECTS: dict[str, str] = {
         "that start is 0.0509037, and a misspelt name returns values where "
         "`loglikelihood` raises."
     ),
+    "N-52": (
+        '`fit(eps, init="sample")` of `GJR_GARCH`, `EGARCH`, `TGARCH`, `QGARCH` and '
+        "`GARCH_M`, and `fit` of every variance model: The five take the pre-sample "
+        "state of the recursion from `init` as well as the optimiser's start, so the "
+        "stored log-likelihood is up to 0.045 away from `loglikelihood(eps)`, and no "
+        "`fit` has the separate argument `backcast` for the pre-sample variance that "
+        "the project decided on 19 December 2026 to add."
+    ),
     "N-53": (
         '`mvt_normal.fit(x, sigma_method="pp_kendall")` and '
         '`mvt_student_t.fit(x, cov_method="pp_kendall")`: Σ is the estimator\'s matrix '
@@ -905,16 +913,6 @@ KNOWN_DEFECTS: dict[str, str] = {
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
 # behaviour is a project decision still to be taken, so no test can assert it yet.
 UNDECIDED: dict[str, str] = {
-    "N-52": (
-        '`GJR_GARCH.fit(eps, init="sample")`, and the same call of `EGARCH`, `TGARCH`, '
-        "`QGARCH` and `GARCH_M`: The fit maximises the log-likelihood from the sample "
-        "pre-sample state, where `GARCH`, `IGARCH` and `ArmaGarch` keep the backcast "
-        "state for every start, so the five return a cached log-likelihood up to 0.045 "
-        "away from `loglikelihood(eps)` on the same series. Should `init` of `fit` "
-        "choose only the optimiser's start, as it does in the three and as a comment "
-        "in `GARCHBase.fit` states, or the pre-sample state as well, as it does in the "
-        "five and as `init` of `loglikelihood` does?"
-    ),
     "N-75": (
         "`gh.fit` and `mvt_gh.fit`: The law is unchanged under (χ, ψ, γ, σ) → "
         "(cχ, ψ/c, γ/c, σ/√c), with Σ/c for `mvt_gh`, so the six parameters name each "
@@ -11797,6 +11795,91 @@ def test_n_51_standard_errors_ignore_init(init):
     ), (
         "GARCH(1, 1) standard_errors(eps, init='sqaured') returned "
         f"{standard_errors('sqaured').tolist()}, where loglikelihood refuses the name"
+    )
+
+
+@known_defect("N-52")
+@pytest.mark.parametrize(
+    "model",
+    [
+        pytest.param("GJR_GARCH", marks=pytest.mark.heavy),
+        pytest.param("EGARCH", marks=pytest.mark.heavy),
+        pytest.param("TGARCH", marks=pytest.mark.heavy),
+        pytest.param("QGARCH", marks=pytest.mark.heavy),
+        pytest.param("GARCH_M", marks=pytest.mark.heavy),
+        "GARCH",
+        "IGARCH",
+        "ArmaGarch",
+    ],
+)
+def test_n_52_fit_init_and_backcast(model):
+    """What ``init`` names in ``fit`` of the variance models, and ``backcast``.
+
+    N-52: ``fit(init="sample")`` of GJR_GARCH, EGARCH, TGARCH, QGARCH and GARCH_M
+    takes the pre-sample state of the variance recursion from the caller's ``init``
+    as well as the optimiser's start ("The pre-sample state is keyed on the CALLER's
+    chosen init mode", ``gjr_garch.py:468-471``; ``egarch.py:497``,
+    ``tgarch.py:505``, ``qgarch.py:461``, ``garch_m.py:521``), while GARCH, IGARCH
+    and ArmaGarch keep the backcast state for every start (the comment at
+    ``_garch_base.py:1168-1171``). So after such a fit of the five the stored
+    log-likelihood, ``loglikelihood()``, is that of the sample state and differs
+    from ``loglikelihood(eps)``, whose default state is the backcast. The project
+    decided on 19 December 2026 that ``init`` of ``fit`` names the optimiser's start
+    only, and that a separate argument, ``backcast`` (arch's name), names the
+    pre-sample variance, its default today's EWMA backcast.
+
+    Two checks. Each of the eight classes' ``fit`` has an argument ``backcast``
+    (none has today). And for the five, after ``fit(init="sample")`` the stored
+    log-likelihood equals ``loglikelihood(eps)``, both at the default pre-sample
+    state, in all but the last one or two digits of float64
+    (:func:`_agrees_to_precision`, κ = 1: the two are the same sum over the same
+    series and parameters; GARCH, IGARCH and ArmaGarch give them bit for bit
+    today). The three keep only the first check, which costs no fit. The series is
+    the suite's rugarch record ``garch11_normal`` (2,000 values), each model of
+    order (1, 1) with normal innovations, ArmaGarch with an ARMA(0, 0) mean and a
+    GARCH variance. Today the stored log-likelihood less ``loglikelihood(eps)`` is
+    −1.2757e-2 (GJR_GARCH), +4.4731e-2 (EGARCH), −7.9585e-3 (TGARCH), −8.4586e-8
+    (QGARCH) and −1.5596e-2 (GARCH_M), 4.4e3 to 2.3e9 times the tolerance; QGARCH's
+    is the smallest because its fit from the sample start stops with α and β at the
+    bound 5e-7 of the constraint map (row N-24's cause), so the two states differ
+    only through that much persistence. Not asserted: that ``backcast`` sets the
+    pre-sample variance, whose form (a name or a value) is not decided; and the
+    ``init`` of ``loglikelihood`` and ``standard_errors``, row N-51's.
+    """
+    record = GARCH_STANDALONE_REFERENCE["garch11_normal"]
+    y = jnp.asarray(record["y"])
+    make = {
+        "GJR_GARCH": lambda: GJR_GARCH(p=1, q=1, residual_dist=normal),
+        "EGARCH": lambda: EGARCH(p=1, q=1, residual_dist=normal),
+        "TGARCH": lambda: TGARCH(p=1, q=1, residual_dist=normal),
+        "QGARCH": lambda: QGARCH(p=1, q=1, residual_dist=normal),
+        "GARCH_M": lambda: GARCH_M(p=1, q=1, residual_dist=normal),
+        "GARCH": lambda: GARCH(p=1, q=1, residual_dist=normal),
+        "IGARCH": lambda: IGARCH(p=1, q=1, residual_dist=normal),
+        "ArmaGarch": lambda: ArmaGarch((0, 0), GARCH, (1, 1), residual_dist=normal),
+    }[model]
+    instance = make()
+    arguments = sorted(inspect.signature(type(instance).fit).parameters)
+    has_backcast = "backcast" in arguments
+    if model in ("GARCH", "IGARCH", "ArmaGarch"):
+        assert has_backcast, (
+            f"{model}.fit has no argument backcast; its arguments are {arguments}"
+        )
+        return
+    # QGARCH's fit from the sample start stops at the bound and warns that it has
+    # not converged; whether it converges is not what this row asserts.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ConvergenceWarning)
+        fitted = jax.block_until_ready(instance.fit(y, init="sample"))
+        jax.effects_barrier()
+    stored = float(fitted.loglikelihood())
+    recomputed = float(fitted.loglikelihood(y))
+    agree, tolerance = _agrees_to_precision(stored, recomputed, 1.0)
+    assert has_backcast and bool(agree), (
+        f'{model}.fit(eps, init="sample"): stored log-likelihood {stored!r}, '
+        f"loglikelihood(eps) {recomputed!r}, difference {stored - recomputed:+.4e} "
+        f"(relative tolerance {float(tolerance):.2e}); fit has an argument "
+        f"backcast: {has_backcast}"
     )
 
 
