@@ -4870,7 +4870,9 @@ def test_b7_7_skewed_t_copula_default_fit():
     0.3863 the largest log-likelihood Nelder-Mead finds over ν and γ is 57.24, at
     ν = 5.57 and γ = (0.741, −0.073), so the default fit ends near or below that
     today; the status audit reports 38.15 at the start, 44.50 after 7 steps and
-    55.548 after 30, at 1.32 s a step. The time is not asserted.
+    55.548 after 30, at 1.32 s a step. The time is not asserted. A log-likelihood
+    at the fitted parameters that is not finite fails the test for real, not as
+    the expected failure.
     """
     u, rho = _skewed_t_copula_case()
     start = float(_skewed_t_copula_loglik(u, 5.0, (0.0, 0.0), rho))
@@ -4894,6 +4896,7 @@ def test_b7_7_skewed_t_copula_default_fit():
             float(np.asarray(fitted["sigma"])[0, 1]),
         )
     )
+    _require_finite(value, "the log-likelihood at the fitted parameters")
     assert value >= maximum - 0.01, (
         f"default skewed-t copula fit: log-likelihood {value:.4f}, "
         f"{value - maximum:+.4f} from the maximum {maximum:.4f}"
