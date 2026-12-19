@@ -118,7 +118,7 @@ Inputs
 ------
 Every array the library computes on is a stored input, built once in float64 and frozen
 in ``inputs.npz``, or comes from a fitted object of the case's own object (see Fits
-below); each object has inputs of its own, named ``"<obj>/<what>"``.
+above); each object has inputs of its own, named ``"<obj>/<what>"``.
 Options (sizes, lags, dimensions, seeds, method names, flags, and the quantile options
 of ``DataScaler``) are literals in the arguments.  :func:`input_recipes` maps the name
 of each input to its recipe, plain data that the driver carries out; a parameter

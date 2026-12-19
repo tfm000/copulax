@@ -70,17 +70,20 @@ and string arrays are compared exactly in both modes.  ``expected`` is what is s
 
 Files
 -----
-A file holds exactly the mapping it was last written with, in canonical form.  It is
-byte-identical for the same arrays (arrays identical in exact mode), whatever the time
-of day, the platform or the order of the mapping: the members are sorted by key and
-stored uncompressed, and every zip field that would carry the time or a default of the
-platform is fixed.  A file is written under a temporary name in its own folder and then
-moved into place, so an interrupted recording never leaves half a file.  Nothing is
-pickled, on writing or on reading.  The files are ordinary ``.npz`` archives that
-:func:`numpy.load` reads.  :func:`stored_objects` lists the objects stored in a
-precision and :func:`remove_outputs` deletes the file of one, so that a recording can
-remove the files of objects that no longer have a case without building a file name
-itself.
+A file holds exactly the mapping it was last written with, in canonical form.  Nothing
+in it depends on the time of day, the platform's defaults or the order of the
+mapping: the members are sorted by key and stored uncompressed, each in version 1.0
+of NumPy's format, and every zip field that would carry the time or a default of the
+platform is fixed.  Its bytes are still those that NumPy's and :mod:`zipfile`'s
+writers give, which other versions of them may lay out otherwise, so no check reads
+the bytes of an archive: :func:`verify_store` hashes the arrays it holds, and
+:func:`compare` compares them.  A file is written under a temporary name in its own
+folder and then moved into place, so an interrupted recording never leaves half a
+file.  Nothing is pickled, on writing or on reading.  The files are ordinary ``.npz``
+archives that :func:`numpy.load` reads.  :func:`stored_objects` lists the objects
+stored in a precision and :func:`remove_outputs` deletes the file of one, so that a
+recording can remove the files of objects that no longer have a case without
+building a file name itself.
 
 Manifest
 --------
@@ -95,11 +98,15 @@ or a tool.
 
 The fingerprint (:class:`Fingerprint`) names the system, the machine, the release of
 the operating system, the number of logical CPUs and the versions of Python, ``jax``,
-``jaxlib`` and ``numpy``, each as a string.  Outputs are compared bit for bit only in
-the environment that recorded them, and two machines of one system and architecture
-may still compute differently.  :func:`read_manifest` reads a store's own manifest and
-:func:`read_manifest_file` a manifest under any file name, with the same checks, so
-that two manifests given as files can be compared with :func:`diff_manifests`.
+``jaxlib`` and ``numpy``, each as a string.  The automatic mode of ``check`` compares
+outputs bit for bit when six of these fields (all but the versions of Python and
+``numpy``) equal the recording's, and within tolerance otherwise; exact mode, when it
+is asked for, compares bit for bit in any environment.  Two machines of one system
+and architecture may still compute differently, which is why the release and the
+number of CPUs are among the six.  :func:`read_manifest` reads a store's own
+manifest and :func:`read_manifest_file` a manifest under any file name, with the same
+checks, so that two manifests given as files can be compared with
+:func:`diff_manifests`.
 """
 
 import dataclasses
@@ -251,11 +258,13 @@ _WINDOWS_DEVICE_NAMES = frozenset(
 class Fingerprint:
     """The machine and the package versions a recording was made with.
 
-    Outputs are compared bit for bit only in the environment that recorded them, so
-    the fingerprint also tells apart two machines of the same system and
-    architecture: another release of the operating system brings another system
-    math library, and another number of cores another partition of the work between
-    threads.  Every field is a string.
+    The automatic mode of ``check`` compares outputs bit for bit only when six of
+    the fields (all but ``python`` and ``numpy``) equal the recording's, so the
+    fingerprint also tells apart two machines of the same system and architecture:
+    another release of the operating system brings another system math library, and
+    another number of cores another partition of the work between threads.  Exact
+    mode, when it is asked for, compares bit for bit whatever the fields say.  Every
+    field is a string.
 
     Attributes
     ----------
@@ -1314,11 +1323,13 @@ def _check_manifest(manifest: object, source: str) -> None:
         If the manifest is not version 1, its fingerprint does not have exactly the
         string fields of :class:`Fingerprint`, it has no entries (a store holds at
         least one array, and :func:`write_manifest` refuses an empty one), or an
-        entry has a malformed key, a
-        missing or unknown field, a hash that is not 64 lowercase hexadecimal digits,
-        an unknown dtype name, a shape that is not a list of integers of at least 0,
-        or a ``portable`` field that is missing (outputs), present (inputs) or not a
-        bool.
+        entry has a key that is not a string beginning with ``inputs/``,
+        ``float64/`` or ``float32/`` (only that prefix is checked here: an entry
+        whose key names no stored array is :func:`verify_store`'s ``"missing"``),
+        a missing or unknown field, a hash that is not 64 lowercase hexadecimal
+        digits, an unknown dtype name, a shape that is not a list of integers of at
+        least 0, or a ``portable`` field that is missing (outputs), present (inputs)
+        or not a bool.
     """
     if not isinstance(manifest, dict) or set(manifest) != {
         "version",

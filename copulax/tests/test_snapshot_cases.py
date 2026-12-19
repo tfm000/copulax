@@ -102,10 +102,12 @@ RANDOM_MATRIX_OBJECTS = frozenset(
     {"multivariate.random_correlation", "multivariate.random_covariance"}
 )
 
-#: The modules a process that never computes must not load.  ``__main__`` imports
-#: ``copulax`` (and so JAX), but none of the numerical subpackages, none of the six
-#: modules that build constants in the working precision at import, and not the
-#: driver.
+#: The modules a process that never computes must not load.  ``__main__``'s own
+#: imports name no numerical module (see
+#: ``test_modules_that_must_not_compute_import_no_numerics``), but importing it runs
+#: ``copulax/__init__.py``, which loads JAX through ``copulax._src._utils``; the
+#: process loads none of the numerical subpackages, none of the six modules that
+#: build constants in the working precision at import, and not the driver.
 FORBIDDEN_IN_THE_PARENT = (
     "copulax.tests._snapshots.driver",
     "copulax.univariate",
@@ -1466,7 +1468,11 @@ def test_modules_that_must_not_compute_import_no_numerics():
     ``__main__.py`` imports the standard library and four modules of the test
     package: the isolated runner, the package (for ``DATA``), the case list and the
     store; never the driver, JAX or a numerical subpackage of the library.  None of
-    them imports dynamically.
+    them imports dynamically.  These are the modules' own import statements:
+    importing any module of the package runs ``copulax/__init__.py``, which loads
+    JAX, and what the process of ``__main__`` loads in all is checked against
+    :data:`FORBIDDEN_IN_THE_PARENT` by
+    ``test_objects_resolve_and_methods_are_public_callables``.
     """
     for module in (cases, snapshots_package):
         top_level, copulax_modules, called = _imports(module)

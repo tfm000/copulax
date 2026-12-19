@@ -1217,10 +1217,13 @@ def record(
         would mix two environments; the failures of input-building children follow
         the message's first line.  A child that failed is named with what it printed,
         one that ran out of time with the limit and what it printed until then: the
-        reason of either is a first line that names the child, followed by its output
-        (a single line when a child that ran out of time printed nothing).  Among the
-        reasons given once the run children have ended, only that first line starts
-        with ``refused:``.
+        reason of either is a first line that names the child, followed by its
+        output.  For a child that failed, that output begins with a line that gives
+        its exit code, followed by its standard error and then any standard output;
+        a child that exited with 0 without a result has instead a line that says
+        so, followed by its standard error.  The reason of a child that ran out of
+        time and printed nothing is a single line.  Among the reasons given once the
+        run children have ended, only that first line starts with ``refused:``.
     """
     _check_arguments(precision, tier, jobs)
     root, timings = _resolved_paths(root, timings)

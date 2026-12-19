@@ -15,10 +15,13 @@ A child does one of two tasks:
     are not stored yet (:func:`make_inputs`), and write them to a temporary root.
 ``"run"``
     Run the selected cases of one object on the stored inputs (:func:`run_cases`),
-    hold the dtypes of the outputs to the working precision, write the outputs to a
-    temporary root, and return a summary: seconds per case, the cases that raised, the
-    warnings, the outputs outside the working precision, the leaves stored as their
-    ``repr``, the peak resident memory and the counts.
+    write the outputs to a temporary root, and return a summary: seconds per case,
+    the cases that raised, the warnings, the floating outputs outside the working
+    precision with their dtypes, the leaves stored as their ``repr``, the peak
+    resident memory and the counts.  The child records those dtypes and refuses
+    nothing on them; the parent refuses a recording whose outputs outside the
+    working precision differ from
+    :data:`~copulax.tests._snapshots.cases.EXPECTED_DTYPES`.
 
 A case calls the library the way a user does: the public method is called directly,
 not inside ``jax.jit`` or ``jax.vmap``, and a gradient is :func:`jax.grad` of a function
