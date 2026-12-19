@@ -1,10 +1,16 @@
 """Contains utility functions for the copulax package."""
 
+import functools
 import os
 import sys
+import threading
+from collections.abc import Callable
+from types import ModuleType
 from typing import Any
 
 import jax
+import jax.core
+import jax.extend.core
 import jax.numpy as jnp
 from jax import Array, random
 from jax.typing import DTypeLike
@@ -36,9 +42,12 @@ def _seed_dtype() -> DTypeLike:
 
 
 def _host_random_seed(bytestring_size: int) -> int:
-    """Host-side fresh seed: ``os.urandom`` clamped (mod) to the
-    JAX-canonical signed int range so the value survives transfer
-    through ``jax.pure_callback`` regardless of ``jax_enable_x64``."""
+    """Return a fresh seed from ``os.urandom``, reduced (mod) to the
+    JAX-canonical signed int range (int64 with x64, int32 without).
+
+    ``jax.random.key`` keeps only the low 32 bits of a larger integer when
+    x64 is off, so a seed outside the range would lose its high bytes; the
+    reduction keeps every seed in the range the key is made from."""
     byte_str: bytes = os.urandom(bytestring_size)
     seed: int = int.from_bytes(bytes=byte_str, byteorder=sys.byteorder, signed=True)
 
@@ -49,41 +58,208 @@ def _host_random_seed(bytestring_size: int) -> int:
     return seed
 
 
+_KEY_REQUIRED_MESSAGE: str = (
+    "No random key was given inside a JAX transformation (jax.jit, jax.vmap, "
+    "jax.grad or a jax.lax control-flow function). Pass "
+    "key=jax.random.key(<seed>): a key made here would be fixed when the "
+    "function is traced, and every later call would return the same draw."
+)
+
+
+def _find_get_opaque_trace_state(
+    extend_core: ModuleType, core: ModuleType, jax_version: str
+) -> Callable[[], object]:
+    """Return jax's ``get_opaque_trace_state``, wherever this jax keeps it.
+
+    The function identifies the trace the calling thread is in. Recent jax
+    releases hold it in ``jax.extend.core``; older ones (0.6.1, for one) hold
+    it in ``jax.core`` only, where it is deprecated from jax 0.10.0, served
+    with a ``DeprecationWarning``, and removed in 0.11.0. ``extend_core`` is
+    read first and ``core`` only when ``extend_core`` lacks the name, so the
+    deprecated name is never read where the current one exists.
+
+    Parameters
+    ----------
+    extend_core : ModuleType
+        The module ``jax.extend.core``.
+    core : ModuleType
+        The module ``jax.core``.
+    jax_version : str
+        The installed jax version, named in the error.
+
+    Returns
+    -------
+    Callable[[], object]
+        Called with no argument, it returns an object that compares equal to
+        another such object exactly when both were taken in the same trace.
+
+    Raises
+    ------
+    ImportError
+        If neither module holds ``get_opaque_trace_state``.
+    """
+    for module in (extend_core, core):
+        found = getattr(module, "get_opaque_trace_state", None)
+        if found is not None:
+            return found
+    raise ImportError(
+        "copulax needs jax.extend.core.get_opaque_trace_state, or "
+        "jax.core.get_opaque_trace_state in older jax releases, to tell whether "
+        f"a random key is made inside a JAX transformation; jax {jax_version} "
+        "has neither."
+    )
+
+
+_get_opaque_trace_state: Callable[[], object] = _find_get_opaque_trace_state(
+    jax.extend.core, jax.core, jax.__version__
+)
+
+
+@functools.cache
+def _top_level_trace_state() -> object:
+    """Return the trace state of a thread in which nothing is being traced.
+
+    Trace state belongs to a thread, and a new thread starts at top level
+    whatever the calling thread is doing, so the state is read in a new
+    thread, which is joined before this returns. It is taken on first use and
+    kept. It is not taken when this module is imported: copulax may first be
+    imported inside a traced function, where the importing thread's state is
+    that trace's.
+
+    Returns
+    -------
+    object
+        The value of ``get_opaque_trace_state()`` at top level.
+    """
+    states: list[object] = []
+    errors: list[Exception] = []
+
+    def read_state() -> None:
+        try:
+            states.append(_get_opaque_trace_state())
+        except Exception as error:  # re-raised in the calling thread below
+            errors.append(error)
+
+    thread = threading.Thread(target=read_state, name="copulax-top-level-state")
+    thread.start()
+    thread.join()
+    if errors:
+        raise errors[0]
+    return states[0]
+
+
+def _in_jax_transformation() -> bool:
+    """Report whether the calling thread is inside a JAX trace.
+
+    The calling thread's trace state is compared with that of a thread at top
+    level. The result is ``True`` while a function is traced: under
+    ``jax.jit``, ``jax.vmap``, ``jax.grad``, ``jax.jacfwd``, ``jax.jacrev``,
+    ``jax.checkpoint``, ``jax.export``, ``equinox.filter_jit`` and in the
+    body of a ``jax.lax`` loop or branch, and inside
+    ``jax.ensure_compile_time_eval()`` within a traced function, which folds
+    constants but keeps the trace open. It is ``False`` in plain Python,
+    under ``jax.disable_jit()``, under ``jax.ensure_compile_time_eval()`` at
+    top level, in the host function of a callback and in a thread other than
+    the one that traces.
+
+    Returns
+    -------
+    bool
+        ``True`` inside a JAX trace, ``False`` at top level.
+    """
+    return _get_opaque_trace_state() != _top_level_trace_state()
+
+
 def get_random_key(bytestring_size: int = 7) -> Array:
-    """Returns a fresh JAX PRNG key seeded from ``os.urandom``.
+    """Return a fresh JAX random key seeded from the operating system.
 
-    The hardware draw is wrapped in :func:`jax.pure_callback`, so each
-    call inside an ``@jax.jit``-compiled function receives a distinct
-    seed at runtime. Quality of randomness depends on the OS, and on
-    the ``jax_enable_x64`` setting — when x64 is disabled (JAX's
-    default), the seed is clamped to the int32 range; enable x64 for
-    the full int64 entropy budget.
+    At top level each call reads ``bytestring_size`` bytes from
+    :func:`os.urandom` and returns ``jax.random.key`` of the integer they
+    make, so every call gives a new key. The key is not reproducible: its
+    seed is not recorded anywhere. For draws that can be repeated, make the
+    key with ``jax.random.key(<seed>)`` and pass it to the sampler.
 
-    Args:
-        bytestring_size (int, optional): Length of the byte string from
-            ``os.urandom``. Out-of-range integers are reduced modulo
-            the active int range (int64 with x64, int32 without).
-            Default ``7``.
+    Inside a JAX transformation the call raises ``ValueError``. That covers
+    ``jax.jit``, ``jax.vmap``, ``jax.grad``, ``jax.jacfwd``, ``jax.jacrev``,
+    ``jax.checkpoint``, ``jax.export``, ``equinox.filter_jit`` and the body of
+    a ``jax.lax`` loop (``scan``, ``fori_loop``, ``while_loop``) or branch
+    (``cond``, ``switch``), within ``jax.ensure_compile_time_eval()`` as
+    well, since that context keeps the trace open. A transformed function is
+    traced: its Python code runs once to record the computation, and what
+    that code computes from Python values is recorded as a constant. A key
+    made there would be such a constant, so every later call of a compiled
+    function, every row of a ``vmap`` and every iteration of a loop would
+    draw the same values. A function that samples inside a transformation
+    takes a key as an argument instead, and splits it with
+    ``jax.random.split`` where it needs several.
 
-    Note:
-        Not ``vmap``-safe: ``pure_callback`` is hoisted out of ``vmap``,
-        so a vmap'd call returns identical keys across the batch.  Pass
-        an explicit ``key`` and ``jax.random.split`` it for per-leaf
-        entropy.  No autograd.
+    Top level is wherever the calling thread is not tracing: plain Python,
+    under ``jax.disable_jit()`` (where ``jax.jit`` runs the function
+    eagerly), in the host function of a ``jax.pure_callback`` and in a thread
+    other than one that is tracing.
 
-    Returns:
-        A fresh JAX PRNG key.
+    Parameters
+    ----------
+    bytestring_size : int, optional
+        Number of bytes read from :func:`os.urandom`. The integer they make
+        is reduced modulo the signed int range of the active precision:
+        int64 when ``jax_enable_x64`` is on, int32 when it is off (JAX's
+        default), which then allows at most 2**32 distinct keys. Default
+        ``7``.
+
+    Returns
+    -------
+    Array
+        A new typed JAX random key.
+
+    Raises
+    ------
+    TypeError
+        If ``bytestring_size`` is not an integer.
+    ValueError
+        If ``bytestring_size`` is not positive, or if the call is made
+        inside a JAX transformation.
+
+    Examples
+    --------
+    >>> import jax
+    >>> from copulax import get_random_key
+    >>> from copulax.univariate import normal
+    >>> params = normal.example_params()
+    >>> draws = normal.rvs(size=(3,), params=params, key=get_random_key())
+    >>> sample = jax.jit(lambda key: normal.rvs(size=(3,), params=params, key=key))
+    >>> draws = sample(jax.random.key(0))
     """
     _type_check_pos_int(bytestring_size, "bytestring_size")
-    seed = jax.pure_callback(
-        lambda: _host_random_seed(bytestring_size),
-        jax.ShapeDtypeStruct((), _seed_dtype()),
-    )
-    return random.key(seed)
+    if _in_jax_transformation():
+        raise ValueError(_KEY_REQUIRED_MESSAGE)
+    return random.key(_host_random_seed(bytestring_size))
 
 
 def _resolve_key(key: Array | None) -> Array:
-    """Resolve a random key, generating one lazily if None."""
+    """Return ``key``, or a fresh key from :func:`get_random_key` if it is
+    ``None``.
+
+    The samplers resolve their ``key`` argument here, so a sampler called
+    without a key is random on every call at top level and raises
+    ``ValueError`` inside a JAX transformation.
+
+    Parameters
+    ----------
+    key : Array or None
+        The key the caller gave, if any.
+
+    Returns
+    -------
+    Array
+        ``key`` itself when one is given, otherwise a new key.
+
+    Raises
+    ------
+    ValueError
+        If ``key`` is ``None`` and the call is made inside a JAX
+        transformation.
+    """
     if key is None:
         return get_random_key()
     return key

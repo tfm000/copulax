@@ -435,10 +435,6 @@ KNOWN_DEFECTS: dict[str, str] = {
         "residual shape parameters in ARMA, GARCH and joint fits: Shape parameters are "
         "optimised unconstrained."
     ),
-    "D-4a-15": (
-        "`rvs(key=None)` inside `lax.fori_loop`: Default keys repeat: identical draws "
-        "on every iteration."
-    ),
     "D-4b-15": (
         "`copulax.load()`: Imports any module named in the file and binds any "
         "callable, with no allow-list."
@@ -985,7 +981,12 @@ NO_TEST: dict[str, str] = {
 
 # id -> the value it had in KNOWN_DEFECTS. A defect that has been fixed; its test no
 # longer carries the mark.
-FIXED: dict[str, str] = {}
+FIXED: dict[str, str] = {
+    "D-4a-15": (
+        "`rvs(key=None)` inside `lax.fori_loop`: Default keys repeat: identical draws "
+        "on every iteration."
+    ),
+}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
@@ -994,13 +995,7 @@ REGISTER_ROWS = 174
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
 # does.
-ALLOWED: dict[str, str] = {
-    "test_export.py": (
-        "74 parametrised cases fail because a call without a key goes through a "
-        "run-time callback that cannot be exported. They stay marked until 4.0.0 makes "
-        "un-keyed sampling inside a transformation an error."
-    ),
-}
+ALLOWED: dict[str, str] = {}
 
 # id -> the functions that carry it, filled when the module is imported.
 _CARRIERS: dict[str, list[Callable[..., object]]] = {}
@@ -7611,7 +7606,6 @@ def test_d_4b_8_residual_shape_feasible(model):
 # ---------------------------------------------------------------------------
 
 
-@known_defect("D-4a-15")
 @pytest.mark.parametrize("under_jit", [False, True], ids=["eager", "jit"])
 def test_d_4a_15_unkeyed_draws_fori_loop(under_jit):
     """Draws without a key inside ``jax.lax.fori_loop``.

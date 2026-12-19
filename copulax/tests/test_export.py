@@ -2,8 +2,10 @@
 
 Probes every public method on every distribution / copula / preprocessing
 class plus every public top-level utility through
-``export → serialize → deserialize``. Passing tests act as regression
-guards; xfail tests document surfaces that currently fail.
+``export → serialize → deserialize``. The keyed samplers are also called
+after the round trip, and must return exactly what ``jax.jit`` of the same
+function returns for the same key. Sampling without a key raises inside a JAX
+transformation, so it cannot be exported.
 
 ``flatbuffers`` is required for ``Exported.serialize()`` and is not a
 runtime CopulAX dependency, so the file ``importorskip``s it.
@@ -40,20 +42,43 @@ def _round_trip(fn, *arg_specs, static_argnames=()):
     return jax.export.deserialize(blob), len(blob)
 
 
-# xfail is reserved for surfaces with a documented working alternative
-# (``rvs(key=None)`` family — pass an explicit ``key`` to bypass).
-_HOST_CB_REASON = (
-    "rvs/sample with key=None routes through jax.pure_callback; "
-    "jax.export does not yet serialise host_callbacks. "
-    "Pass an explicit `key` to bypass."
-)
-_PURE_CB_XFAIL = pytest.mark.xfail(
-    strict=True,
-    raises=NotImplementedError,
-    reason=_HOST_CB_REASON,
-)
-
 KEY_SPEC = jax.ShapeDtypeStruct((), jr.key(0).dtype)
+
+# The start of the message of the ``ValueError`` a call with no key raises
+# inside a JAX transformation.
+_NO_KEY_MATCH = "No random key was given inside a JAX transformation"
+
+
+def _ulp_distance(got: np.ndarray, want: np.ndarray) -> float:
+    """Largest difference between two float arrays in units in the last place
+    of ``want``."""
+    return float(np.max(np.abs(got - want) / np.spacing(np.abs(want))))
+
+
+def _assert_keyed_round_trip_is_bit_identical(fn) -> None:
+    """Round-trip ``fn`` of a key, call the loaded function and compare.
+
+    ``fn`` is exported for a typed key, serialised and deserialised; the loaded
+    function is called with ``jax.random.key(0)``, and its output must equal
+    that of ``jax.jit(fn)`` with the same key bit for bit: both run the same
+    program on the same machine.
+    """
+    loaded, _ = _round_trip(fn, KEY_SPEC)
+    key = jax.random.key(0)
+    got = loaded.call(key)
+    want = jax.jit(fn)(key)
+    assert jax.tree.structure(got) == jax.tree.structure(want)
+    for got_leaf, want_leaf in zip(
+        jax.tree.leaves(got), jax.tree.leaves(want), strict=True
+    ):
+        got_leaf, want_leaf = np.asarray(got_leaf), np.asarray(want_leaf)
+        assert got_leaf.shape == want_leaf.shape
+        assert got_leaf.dtype == want_leaf.dtype
+        assert np.all(np.isfinite(want_leaf)), "the direct call drew non-finite values"
+        assert np.array_equal(got_leaf, want_leaf), (
+            "the loaded function's draws differ from jax.jit's by up to "
+            f"{_ulp_distance(got_leaf, want_leaf):.3g} units in the last place"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -88,6 +113,15 @@ ARCH_COPULAS = [
     "independence_copula",
 ]
 ALL_COPULAS = MV_COPULAS + ARCH_COPULAS
+
+
+# Drawing from the GH and the skewed-t copula makes a case heavy (the suite's
+# tier rule); the other copulas' draws are light.
+_HEAVY_TO_DRAW = {"gh_copula", "skewed_t_copula"}
+COPULAS_DRAWN = [
+    pytest.param(name, marks=pytest.mark.heavy) if name in _HEAVY_TO_DRAW else name
+    for name in ALL_COPULAS
+]
 
 
 def _get_uni(name):
@@ -161,36 +195,35 @@ class TestUnivariateQuantileMethods:
 
 
 # ---------------------------------------------------------------------------
-# Univariate — random sampling (rvs, sample) with explicit key
+# Univariate — random sampling (rvs, sample), with a key and without one
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("dist_name", UNIVARIATE_DISTS)
 @pytest.mark.parametrize("method", ["rvs", "sample"])
 class TestUnivariateRvsExplicitKey:
-    """``f(size, params, key) → array`` with explicit key — bypasses callback."""
+    """``f(size, params, key) → array`` with the key as the exported input."""
 
-    def test_round_trip(self, dist_name, method):
+    def test_keyed_sampling_round_trips(self, dist_name, method):
         dist = _get_uni(dist_name)
         params = dist.example_params()
-        _round_trip(
-            lambda k: getattr(dist, method)(size=(20,), params=params, key=k),
-            KEY_SPEC,
+        _assert_keyed_round_trip_is_bit_identical(
+            lambda k: getattr(dist, method)(size=(20,), params=params, key=k)
         )
 
 
 @pytest.mark.parametrize("dist_name", UNIVARIATE_DISTS)
 @pytest.mark.parametrize("method", ["rvs", "sample"])
-class TestUnivariateRvsDefaultKey:
-    """``rvs(key=None)`` — currently xfailed (host_callback)."""
+class TestUnivariateRvsWithoutKey:
+    """``rvs(key=None)`` raises inside the trace ``jax.export`` makes."""
 
-    @_PURE_CB_XFAIL
-    def test_round_trip(self, dist_name, method):
+    def test_sampling_without_a_key_cannot_be_exported(self, dist_name, method):
         dist = _get_uni(dist_name)
         params = dist.example_params()
-        _round_trip(
-            lambda: getattr(dist, method)(size=(20,), params=params, key=None),
-        )
+        with pytest.raises(ValueError, match=_NO_KEY_MATCH):
+            _round_trip(
+                lambda: getattr(dist, method)(size=(20,), params=params, key=None),
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -278,25 +311,28 @@ class TestMultivariateDataMethods:
 @pytest.mark.parametrize("dist_name", MULTIVARIATE_DISTS)
 @pytest.mark.parametrize("method", ["rvs", "sample"])
 class TestMultivariateRvsExplicitKey:
-    def test_round_trip(self, dist_name, method):
+    """``f(size, params, key) → array`` with the key as the exported input."""
+
+    def test_keyed_sampling_round_trips(self, dist_name, method):
         dist = _get_mvt(dist_name)
         params = dist.example_params(d=3)
-        _round_trip(
-            lambda k: getattr(dist, method)(size=20, params=params, key=k),
-            KEY_SPEC,
+        _assert_keyed_round_trip_is_bit_identical(
+            lambda k: getattr(dist, method)(size=20, params=params, key=k)
         )
 
 
 @pytest.mark.parametrize("dist_name", MULTIVARIATE_DISTS)
 @pytest.mark.parametrize("method", ["rvs", "sample"])
-class TestMultivariateRvsDefaultKey:
-    @_PURE_CB_XFAIL
-    def test_round_trip(self, dist_name, method):
+class TestMultivariateRvsWithoutKey:
+    """``rvs(key=None)`` raises inside the trace ``jax.export`` makes."""
+
+    def test_sampling_without_a_key_cannot_be_exported(self, dist_name, method):
         dist = _get_mvt(dist_name)
         params = dist.example_params(d=3)
-        _round_trip(
-            lambda: getattr(dist, method)(size=20, params=params, key=None),
-        )
+        with pytest.raises(ValueError, match=_NO_KEY_MATCH):
+            _round_trip(
+                lambda: getattr(dist, method)(size=20, params=params, key=None),
+            )
 
 
 @pytest.mark.parametrize("dist_name", MULTIVARIATE_DISTS)
@@ -396,28 +432,32 @@ class TestArchimedeanCopulaCDF:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("copula_name", ALL_COPULAS)
+@pytest.mark.parametrize("copula_name", COPULAS_DRAWN)
 @pytest.mark.parametrize("method", ["rvs", "sample", "copula_rvs", "copula_sample"])
 class TestCopulaRvsExplicitKey:
-    def test_round_trip(self, copula_name, method):
+    """``f(size, params, key) → array`` with the key as the exported input."""
+
+    def test_keyed_sampling_round_trips(self, copula_name, method):
         cop = _get_copula(copula_name)
         params = cop.example_params(d=3)
-        _round_trip(
-            lambda k: getattr(cop, method)(size=20, params=params, key=k),
-            KEY_SPEC,
+        _assert_keyed_round_trip_is_bit_identical(
+            lambda k: getattr(cop, method)(size=20, params=params, key=k)
         )
 
 
 @pytest.mark.parametrize("copula_name", ALL_COPULAS)
 @pytest.mark.parametrize("method", ["rvs", "sample", "copula_rvs", "copula_sample"])
-class TestCopulaRvsDefaultKey:
-    @_PURE_CB_XFAIL
-    def test_round_trip(self, copula_name, method):
+class TestCopulaRvsWithoutKey:
+    """``rvs(key=None)`` raises inside the trace ``jax.export`` makes, before
+    anything is drawn."""
+
+    def test_sampling_without_a_key_cannot_be_exported(self, copula_name, method):
         cop = _get_copula(copula_name)
         params = cop.example_params(d=3)
-        _round_trip(
-            lambda: getattr(cop, method)(size=20, params=params, key=None),
-        )
+        with pytest.raises(ValueError, match=_NO_KEY_MATCH):
+            _round_trip(
+                lambda: getattr(cop, method)(size=20, params=params, key=None),
+            )
 
 
 # ---------------------------------------------------------------------------
