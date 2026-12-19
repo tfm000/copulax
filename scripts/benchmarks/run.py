@@ -74,7 +74,9 @@ measurement is then as many calls as that call's time fits into
 clock around them all.  ``cases.MEASUREMENTS`` measurements are planned, or
 ``cases.FITTER_MEASUREMENTS`` in a ``fitter-repeat`` case; one if the first call
 took more than :data:`SLOW_FIRST_CALL_S` seconds, and none if it took more than
-:data:`VERY_SLOW_FIRST_CALL_S`.  The record of each case holds:
+:data:`VERY_SLOW_FIRST_CALL_S`.  A case of the last kind ends without an error and
+without a measurement (``run_s`` null); it does not change the exit code, and the last
+line of the run counts and names it.  The record of each case holds:
 
 ``import_module`` and ``import_s``
     The public subpackage that holds the case's object, such as
@@ -203,13 +205,18 @@ Exit codes
     process that lists the cases failed; with ``--add-inputs``, a file could not be
     made.
 2
-    The command line or the inputs: a selection with no case to run (with
-    ``--out``), a selection with no case and no configuration not run (with
-    ``--list``), a case id contained in another, or an input file that does not
-    exist.
+    The command line, the inputs or the system: a selection with no case to run
+    (with ``--out``), a selection with no case and no configuration not run (with
+    ``--list``), a case id contained in another, an input file that does not exist,
+    or a system without the ``resource`` module or the ``ps`` command, which
+    ``--list``, ``--add-inputs`` and a run check for before anything else.
 3
     No case failed, and at least one size of a stepped case was refused on its
     extrapolated memory.
+
+A case whose first call took more than ``VERY_SLOW_FIRST_CALL_S`` seconds has no
+measurement but has not failed: it changes neither 0 nor 3, and the last line of the
+run counts and names it.
 """
 
 import argparse
@@ -1734,10 +1741,25 @@ def _run(out: Path, only: str | None) -> int:
         results["total_s"] = round(time.monotonic() - started, 1)
         _write(out, results)
     failed = sum("error" in result for result in results["cases"])
+    # A case that ended without an error and without a measurement is one whose
+    # first call took more than VERY_SLOW_FIRST_CALL_S seconds: it does not change
+    # the exit code, so the last line names it.
+    unmeasured = [
+        result["id"]
+        for result in results["cases"]
+        if "error" not in result and result["run_s"] is None
+    ]
     print(
         f"{_cases(len(results['cases']))} run, {failed} with an error, "
+        f"{len(unmeasured)} without a measurement, "
         f"{_refused(len(results['refused']))} refused, {len(results['not_run'])} "
-        f"not run in all; {results['total_s']:,.1f} s",
+        f"not run in all; {results['total_s']:,.1f} s"
+        + (
+            f"; no measurement after a first call of more than "
+            f"{VERY_SLOW_FIRST_CALL_S} s: " + ", ".join(unmeasured)
+            if unmeasured
+            else ""
+        ),
         flush=True,
     )
     if failed:
