@@ -216,6 +216,7 @@ import json
 import math
 import os
 import re
+import shlex
 import shutil
 import signal
 import statistics
@@ -1614,7 +1615,7 @@ def _empty_selection(only: str | None, not_run: int) -> int:
         )
         message = (
             f"no case to run has an id containing {only!r}; {which} not run "
-            f"(--list --only {only} prints the reasons)"
+            f"(--list --only {shlex.quote(only)} prints the reasons)"
         )
     print(message, file=sys.stderr)
     return 2
