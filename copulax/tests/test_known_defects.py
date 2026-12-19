@@ -1948,8 +1948,8 @@ def test_d_4a_14b_default_quantile_beyond_clamp():
     does (D-4a-14a), and its interpolant is not accurate in the tails beyond that
     range. The correct value is scipy's quantile of the Student-t law with
     ν = 2.5 at q = 1e-8, −1389.2276, where the library returns −86.833. Relative
-    tolerance 1e-2: the final accuracy of the default path is set by the project's
-    decision of 3 December 2026, which B2-1 states.
+    tolerance 1e-2: this test's 1e-2 only separates the tail value from today's;
+    the final accuracy of the default path is the one B2-1's test holds.
     """
     params = {"nu": 2.5, "mu": 0.0, "sigma": 1.0}
     observed = _default_path_quantile(student_t, 1e-8, params)
@@ -4283,8 +4283,8 @@ def _implied_parameter_counts(
 
 # The number of free parameters of each copula at d = 2. The GH copula's density is
 # unchanged under (χ, ψ, γ) → (χ/k, kψ, √k·γ) (B7-8), so five of its six parameters
-# are free: λ, ᾱ = √(χψ), the two of γ and the correlation, as the project's decision
-# of 3 December 2026 parametrises it.
+# are free: λ, ᾱ = √(χψ), the two of γ and the correlation, the coordinates in which
+# the fit runs under the project's decision of 19 December 2026.
 _COPULA_PARAMETER_COUNT = {
     gaussian_copula.name: 1,
     student_t_copula.name: 2,
@@ -4925,8 +4925,8 @@ def test_b7_8_gh_copula_identified():
     (λ, χ, ψ, μ, Σ, γ), Σ the correlation matrix P for the copula, every fit run in
     (λ, ᾱ, μ, Σ, γ) with ᾱ = √(χψ) and mapped back to the member with E[W] = 1, as
     the R package ghyp does. That decision replaces the one of 3 December 2026, the
-    parameters (λ, ᾱ, γ, P), which this test asserted until then; the scaling now
-    leaves the copula unchanged by design, and the fit names the member. The test
+    parameters (λ, ᾱ, γ, P); the scaling now leaves the copula unchanged by design,
+    and the fit names the member. The test
     asserts that member, as row N-75's test does for ``gh`` and ``mvt_gh``: the
     fitted parameters are the six, and E[W] at the fitted (λ, χ, ψ), computed to
     float64 precision without the library (:func:`_gig_mean`), is 1.
@@ -5104,7 +5104,7 @@ def test_d_4a_2_skewed_t_em_determinant(dim, seed):
     iterations end 322.25 and 498.09 below. The case at d = 2 therefore passes
     only once the rescaling is removed and the fit runs to its maximum, which
     BFGS and Nelder-Mead (SciPy) on the closed form place 4.02 and 9.99 above the
-    truth. That repair is the one the project approved on 19 December 2026: Σ is
+    truth. That repair is the one the project decided on 19 December 2026: Σ is
     taken as the M-step gives it, with no rescaling.
     """
     x, truth = _mvt_skewed_t_sample(dim, seed)
@@ -13946,10 +13946,10 @@ def test_n_80_gh_information_criteria_count(case):
     μ + γW + σ√W·Z = μ + (γ/c)(cW) + (σ/√c)√(cW)·Z. The family has one direction
     along which nothing changes, so it has 5 free parameters, and
     2 + 2d + d(d + 1)/2 in d dimensions (9 and 14 at d = 2 and 3), whatever names it
-    carries. Row N-75 holds the fits, where it is open which member of each class
-    they return; the count is the same under every candidate there, the one that
-    keeps six public parameters included, under which ``len(params)`` stays 6. Row
-    N-76 is the same redundancy in the count of the time-series models with GH
+    carries. Row N-75 holds the fits; the project's decision of 19 December 2026
+    keeps six public parameters, the fit returning the member with E[W] = 1, so
+    ``len(params)`` stays 6 and ``aic`` and ``bic`` must count 5 for ``gh``. Row N-76
+    is the same redundancy in the count of the time-series models with GH
     innovations, a count of its own in other code. Correct: k = 5 for ``gh`` and
     2 + 2d + d(d + 1)/2 for ``mvt_gh`` in ``aic`` and ``bic``.
 
@@ -13959,12 +13959,9 @@ def test_n_80_gh_information_criteria_count(case):
     k: 1e-6, far above the rounding of that arithmetic and far below today's excess
     of 1. The guard is the invariance at the test's own parameters, since it is what
     makes the count wrong: the log-density at five points agrees at c = 4 and 0.25
-    to 3.4e-16 (the guard requires 1e-10). The test is written in today's six
+    to 3.4e-16 (the guard requires 1e-10). The test is written in the six
     parameters, with the keys ``chi`` and ``psi`` and a guard that moves along
-    (χ, ψ, γ, σ); under N-75's candidate with five public parameters,
-    (λ, ᾱ, μ, σ or Σ, γ), that direction does not exist and the count is 5 by
-    construction (2 + 2d + d(d + 1)/2 for ``mvt_gh``), and the test is then
-    rewritten with the same expected counts. Parameters: (λ, χ, ψ, μ, γ, σ) =
+    (χ, ψ, γ, σ). Parameters: (λ, χ, ψ, μ, γ, σ) =
     (1.5, 0.8, 2.5, 0.2, 0.3, 1.2) for ``gh``; for ``mvt_gh`` the same λ, χ and ψ,
     μ = (0.2, −0.1, 0.05) and γ = (0.3, −0.2, 0.1) cut to d entries, and Σ with 1.44
     on the diagonal and 0.72 off it. Data: 200 draws of 0.2 + 1.2·N(0, 1), and 200
