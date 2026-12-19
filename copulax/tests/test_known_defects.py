@@ -669,6 +669,14 @@ KNOWN_DEFECTS: dict[str, str] = {
         "matrix of no elliptical law with that τ; on a normal sample of 500 a "
         "correlation is 0.405 where sin(πτ̂/2) is 0.594."
     ),
+    "N-48": (
+        '`cov(x, method="spearman")`, `mvt_normal.fit(x, sigma_method="spearman")` '
+        'and `gaussian_copula.fit_copula(u, corr_method="spearman")`, and `corr`: '
+        "Spearman's ρ̂_S is taken as the linear correlation, where for normal "
+        "dependence the estimate is 2·sin(πρ̂_S/6), up to 0.0181 away, and `corr` has "
+        'no method "pp_spearman" (with its "rm_" and "laloux_" variants) that applies '
+        "that inversion, which the project decided on 19 December 2026 to add."
+    ),
     # More defects across the library
     "N-49": (
         "`GARCH.fit` on a series far from unit scale: Reports converged True 0.85 "
@@ -897,17 +905,6 @@ KNOWN_DEFECTS: dict[str, str] = {
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
 # behaviour is a project decision still to be taken, so no test can assert it yet.
 UNDECIDED: dict[str, str] = {
-    "N-48": (
-        '`fit_copula(u, corr_method="spearman")` of the elliptical and normal-mixture '
-        'copulas, and `cov(x, method="spearman")`: The fit takes Spearman\'s ρ of the '
-        'pseudo-observations as the copula\'s correlation, as does `"pearson"`, since '
-        "the Pearson correlation of ranks is Spearman's ρ, and `cov` returns D·ρ̂_S·D. "
-        "For the Gaussian copula ρ_S = (6/π)·arcsin(ρ/2), so the estimate of ρ is "
-        "2·sin(πρ̂_S/6); ρ_S differs from ρ by at most 0.0181 (at ρ=0.594); for the "
-        "Student-t copula the relation depends on ν and has no closed form. Should the "
-        "Gaussian copula and `cov` apply 2·sin(πρ̂_S/6) and the other copulas refuse "
-        "the two names, or should all keep Spearman's ρ as an approximation?"
-    ),
     "N-52": (
         '`GJR_GARCH.fit(eps, init="sample")`, and the same call of `EGARCH`, `TGARCH`, '
         "`QGARCH` and `GARCH_M`: The fit maximises the log-likelihood from the sample "
@@ -11294,6 +11291,256 @@ def test_n_47_cov_kendall_correlation():
         f'cov(x, method="kendall") divided by its own standard deviations: '
         f"correlations {observed[upper].round(6).tolist()}, where sin(πτ̂/2) gives "
         f"{expected[upper].round(6).tolist()}; largest difference {difference:.4f}"
+    )
+
+
+def _denoised_correlation(
+    matrix: np.ndarray, n: int, how: str, delta: float = 1e-5
+) -> np.ndarray:
+    """Denoise a correlation matrix as ``corr`` documents it, in NumPy.
+
+    Both techniques start from the eigendecomposition of the matrix and replace
+    every eigenvalue that is not positive by ``delta``. Rousseeuw and Molenberghs
+    (``how="rm"``) stop there. Laloux et al. (``how="laloux"``) then replace every
+    eigenvalue not above the upper edge of the Marchenko-Pastur law,
+    (1 + √(d/n))², by the mean of those eigenvalues, and keep the others. The matrix
+    is rebuilt from its eigenvectors and the new eigenvalues and divided by the roots
+    of its diagonal, so that the diagonal is 1.
+
+    Parameters
+    ----------
+    matrix : numpy.ndarray
+        A symmetric matrix of shape ``(d, d)`` with unit diagonal.
+    n : int
+        The number of observations it was estimated from.
+    how : str
+        ``"rm"`` or ``"laloux"``.
+    delta : float, optional
+        The value that replaces eigenvalues that are not positive; 1e-5 by default,
+        as in ``corr``.
+
+    Returns
+    -------
+    numpy.ndarray
+        The denoised matrix.
+    """
+    values, vectors = np.linalg.eigh(np.asarray(matrix, dtype=float))
+    values = np.where(values > 0.0, values, delta)
+    if how == "laloux":
+        d = values.size
+        signal = values > (1.0 + np.sqrt(d / n)) ** 2
+        bulk = d - int(signal.sum())
+        values = np.where(signal, values, values[~signal].sum() / max(bulk, 1))
+    return _as_correlation(vectors @ np.diag(values) @ vectors.T)
+
+
+def _variance_condition(x: np.ndarray) -> np.ndarray:
+    """Return the relative condition number of each column's sample variance.
+
+    For s² = Σ(x_i − x̄)²/m, with m = n or n − 1, a relative change of the data by δ
+    changes s² relatively by at most δ·2Σ|x_i(x_i − x̄)|/Σ(x_i − x̄)², the κ of
+    :func:`_agrees_to_precision` for a variance.
+
+    Parameters
+    ----------
+    x : numpy.ndarray
+        The data, of shape ``(n, d)``.
+
+    Returns
+    -------
+    numpy.ndarray
+        κ of each column's variance.
+    """
+    centred = x - x.mean(axis=0)
+    return 2.0 * np.sum(np.abs(x * centred), axis=0) / np.sum(centred**2, axis=0)
+
+
+@known_defect("N-48")
+@pytest.mark.parametrize(
+    "case",
+    [
+        "corr-pp_spearman",
+        "corr-rm_pp_spearman",
+        "corr-laloux_pp_spearman",
+        "cov-spearman",
+        "mvt_normal-spearman",
+        "gaussian_copula-spearman",
+    ],
+)
+def test_n_48_spearman_rho_inversion(case):
+    """Spearman's ρ as an estimate of the correlation of normal dependence.
+
+    N-48: "spearman" in ``corr`` is the Pearson correlation of the ranks, Spearman's
+    ρ̂_S (``_shape.py:45-48``), right for ``corr`` itself. ``cov(x, "spearman")``
+    builds D·ρ̂_S·D from it (``_shape.py:300-337``), ``mvt_normal.fit`` takes that
+    matrix as Σ with ``sigma_method="spearman"`` (``mvt_normal.py:177``), and
+    ``fit_copula(u, corr_method="spearman")`` of the Gaussian copula takes ρ̂_S as
+    the copula's correlation (``_mv_copulas.py:625-643``, ``:802``). For normal
+    dependence with correlation ρ, ρ_S = (6/π)·arcsin(ρ/2), so the estimate of ρ is
+    2·sin(πρ̂_S/6) (Pearson 1907; R's copula package, ``iRho``), from which ρ̂_S
+    differs by up to 0.0181 (at ρ = 0.594). The project decided on 19 December 2026
+    that ``corr`` and ``cov`` gain ``"pp_spearman"``, 2·sin(πρ̂_S/6), with
+    ``"rm_pp_spearman"`` and ``"laloux_pp_spearman"`` beside it as ``"pp_kendall"``
+    has its two, and that a fit refuses a plain rank correlation or converts it.
+
+    Six cases. The three ``corr`` cases ask for the new names, which ``corr``
+    refuses today with ``ValueError``. ``"pp_spearman"`` must return 2·sin(πρ̂_S/6)
+    with ρ̂_S from ``scipy.stats.spearmanr``, in all but the last one or two digits
+    of float64 (:func:`_agrees_to_precision`, κ = 1, since |x·cot x| ≤ 1). The two
+    denoised names must return :func:`_denoised_correlation` of that matrix, the
+    techniques ``corr`` documents, with κ the normwise condition of each entry
+    (:func:`_normwise_condition`), since both pass through an eigendecomposition;
+    :func:`_denoised_correlation` is tied first, under the same rule, to
+    ``"rm_pp_kendall"`` and ``"laloux_pp_kendall"`` applied to sin(πτ̂/2) (today
+    within 5.7 and 4.0 times eps). The other three cases pass "spearman" to ``cov``,
+    ``mvt_normal.fit`` and ``gaussian_copula.fit_copula`` and accept a
+    ``ValueError`` or a matrix whose correlations are 2·sin(πρ̂_S/6) (κ = 1);
+    today each returns ρ̂_S. Before that, the same call with ``"pp_kendall"`` must
+    work and give sin(πτ̂/2), so that a call refusing every name cannot pass, and
+    the diagonal of what ``cov`` and ``mvt_normal.fit`` return must be the sample
+    variances with divisor n or n − 1 (κ of :func:`_variance_condition`), so that a
+    correlation matrix returned for a covariance fails as an error.
+
+    The data. For ``corr``, ``cov`` and ``mvt_normal``: 400 draws of a
+    four-dimensional normal with every correlation 0.5 and standard deviations 1,
+    2, 0.5 and 3, NumPy's generator seeded 0; ρ̂_S is 0.4584 to 0.5224, and
+    2·sin(πρ̂_S/6) differs from it by up to 0.01786. The eigenvalues of
+    2·sin(πρ̂_S/6) are 0.4428, 0.4975, 0.5260 and 2.5337, all positive and all far
+    from the Marchenko-Pastur edge 1.21, so the denoising acts the same way on any
+    platform: Rousseeuw and Molenberghs leave the matrix as it is, Laloux replace
+    the three lower eigenvalues by their mean, which moves the matrix by up to
+    0.0285. For the copula: N-30's sample, 2,000 draws of a bivariate normal with
+    correlation 0.5 from NumPy's generator seeded 2026, as pseudo-observations
+    rank / 2,001; today the fit returns 0.4649117632, ρ̂_S, where 2·sin(πρ̂_S/6) is
+    0.4820604451. Not asserted: ``"pearson"`` in a copula fit, the Pearson
+    correlation of the pseudo-observations, which is ρ̂_S as well (the register's
+    row names it); the Student-t, GH and skewed-t copulas, for which ρ_S has no
+    closed form in ρ; and ``corr(x, "spearman")``, which is right as it is.
+    """
+    target, name = case.split("-")
+    if target == "gaussian_copula":
+        rng = np.random.default_rng(2026)
+        z = rng.multivariate_normal([0.0, 0.0], [[1.0, 0.5], [0.5, 1.0]], size=2000)
+        x = scipy.stats.rankdata(z, axis=0) / 2001.0
+    else:
+        rng = np.random.default_rng(0)
+        scale = np.array([1.0, 2.0, 0.5, 3.0])
+        correlation = np.full((4, 4), 0.5) + 0.5 * np.eye(4)
+        x = rng.multivariate_normal(
+            np.zeros(4), correlation * np.outer(scale, scale), size=400
+        )
+    n, d = x.shape
+    rho_s, tau = np.eye(d), np.eye(d)
+    for i, j in combinations(range(d), 2):
+        rho_s[i, j] = rho_s[j, i] = scipy.stats.spearmanr(x[:, i], x[:, j]).statistic
+        tau[i, j] = tau[j, i] = scipy.stats.kendalltau(x[:, i], x[:, j]).statistic
+    converted = 2.0 * np.sin(np.pi * rho_s / 6.0)
+    pp_kendall = np.sin(0.5 * np.pi * tau)
+    _require_finite(converted, "2·sin(πρ̂_S/6)")
+    _require_finite(pp_kendall, "sin(πτ̂/2)")
+    data = jnp.asarray(x)
+    variances = [np.var(x, axis=0, ddof=ddof) for ddof in (0, 1)]
+
+    def require_variances(matrix: object, call: str) -> None:
+        diagonal = np.diag(np.asarray(matrix, dtype=float))
+        _require(
+            any(
+                bool(
+                    np.all(_agrees_to_precision(diagonal, v, _variance_condition(x))[0])
+                )
+                for v in variances
+            ),
+            f"the diagonal of {call} is {diagonal.tolist()}, the sample variances "
+            f"with divisor neither n, {variances[0].tolist()}, nor n − 1, "
+            f"{variances[1].tolist()}",
+        )
+
+    def require_agreement(observed: np.ndarray, reference: np.ndarray, call: str):
+        agree, _ = _agrees_to_precision(observed, reference, 1.0)
+        _require(
+            bool(np.all(agree)),
+            f"{call}: {observed.tolist()} against {reference.tolist()}",
+        )
+
+    if target == "corr":
+        expected, condition = converted, 1.0
+        how = name.split("_")[0]
+        if how in ("rm", "laloux"):
+            control = _denoised_correlation(pp_kendall, n, how)
+            library = np.asarray(corr(data, method=f"{how}_pp_kendall"), dtype=float)
+            agree, _ = _agrees_to_precision(
+                library, control, _normwise_condition(control)
+            )
+            _require(
+                bool(np.all(agree)),
+                f"the denoising {how} of sin(πτ̂/2) does not reproduce "
+                f'corr(x, "{how}_pp_kendall"): {library.tolist()} against '
+                f"{control.tolist()}",
+            )
+            expected = _denoised_correlation(converted, n, how)
+            condition = _normwise_condition(expected)
+        returned: dict[str, object] = {}
+
+        def corr_call() -> None:
+            returned["value"] = corr(data, method=name)
+
+        assert not raised(corr_call, ValueError), f'corr refuses the method "{name}"'
+        observed = np.asarray(returned["value"], dtype=float)
+        agree, tolerance = _agrees_to_precision(observed, expected, condition)
+        assert bool(np.all(agree)), (
+            f'corr(x, "{name}"): {observed.round(12).tolist()}, where the reference '
+            f"is {expected.round(12).tolist()}; largest relative difference "
+            f"{float(np.max(np.abs(observed / expected - 1.0))):.3e} (tolerance "
+            f"{float(np.min(tolerance)):.2e} and up)"
+        )
+        return
+
+    if target == "cov":
+        guard = cov(data, method="pp_kendall")
+        require_variances(guard, 'cov(x, method="pp_kendall")')
+        require_agreement(_as_correlation(guard), pp_kendall, 'cov(x, "pp_kendall")')
+
+        def library_call() -> object:
+            return cov(data, method=name)
+
+    elif target == "mvt_normal":
+        guard = mvt_normal.fit(data, sigma_method="pp_kendall").params["sigma"]
+        require_variances(guard, 'mvt_normal.fit(x, sigma_method="pp_kendall")')
+        require_agreement(
+            _as_correlation(guard), pp_kendall, 'mvt_normal.fit(x, "pp_kendall")'
+        )
+
+        def library_call() -> object:
+            return mvt_normal.fit(data, sigma_method=name).params["sigma"]
+
+    else:
+        guard = gaussian_copula.fit_copula(data, corr_method="pp_kendall")
+        require_agreement(
+            np.asarray(guard["copula"]["sigma"], dtype=float),
+            pp_kendall,
+            'gaussian_copula.fit_copula(u, corr_method="pp_kendall")',
+        )
+
+        def library_call() -> object:
+            return gaussian_copula.fit_copula(data, corr_method=name)["copula"]["sigma"]
+
+    returned = {}
+
+    def call() -> None:
+        returned["value"] = jax.block_until_ready(library_call())
+
+    if raised(call, ValueError):
+        return
+    if target != "gaussian_copula":
+        require_variances(returned["value"], f'{target} with "{name}"')
+    observed = _as_correlation(returned["value"])
+    agree, tolerance = _agrees_to_precision(observed, converted, 1.0)
+    upper = np.triu_indices(d, 1)
+    assert bool(np.all(agree)), (
+        f'{target} with "{name}": correlations {observed[upper].round(10).tolist()}, '
+        f"where 2·sin(πρ̂_S/6) is {converted[upper].round(10).tolist()} (ρ̂_S "
+        f"{rho_s[upper].round(10).tolist()}); relative tolerance "
+        f"{float(tolerance):.2e}"
     )
 
 
