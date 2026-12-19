@@ -13,6 +13,11 @@ The sizes here are written as multiples of 16,384, the chunk size, and one test
 checks that the module's constant has that value.
 """
 
+import builtins
+import io
+import sys
+from typing import Any
+
 import jax
 import jax.numpy as jnp
 import numpy as np
@@ -200,21 +205,38 @@ def test_large_size_follows_the_law():
         )
 
 
-#: The snippet of :func:`test_a_million_draws_stay_under_two_gigabytes`, run in a
-#: fresh interpreter with 64-bit mode on.  It draws a million rows of the Frank
-#: copula in two dimensions and reports their shape, dtype and range, the seconds
-#: of the call, and the interpreter's peak resident memory in bytes:
-#: ``resource.getrusage`` (bytes on macOS, kilobytes on Linux) or, on Windows,
-#: the peak working set from ``GetProcessMemoryInfo``.
-_MILLION_DRAWS_SNIPPET = """\
+#: The part of the million-draw snippet that reads the interpreter's peak resident
+#: memory, a string of its own so that the tests of the reader run the very text the
+#: snippet runs.  Each platform reads the figure that belongs to the interpreter
+#: itself:
+#:
+#: * Linux reads ``VmHWM`` (kilobytes) from ``/proc/self/status``, the high-water
+#:   mark of the process's own address space.  ``resource.getrusage`` is not used
+#:   there: on Linux, ``ru_maxrss`` of a process that was started by fork or vfork
+#:   and exec, which is how ``run_isolated`` starts the interpreter, also holds the
+#:   peak of the process that started it (``exec_mmap`` in the kernel's
+#:   ``fs/exec.c`` carries the old address space's mark over).  In this test that
+#:   process is the pytest worker, whose residency on the CI heavy legs grows to
+#:   several gigabytes, so the figure would depend on which tests that worker ran
+#:   first.  The new address space's ``VmHWM`` starts from zero at exec.
+#: * macOS reads ``ru_maxrss`` (bytes), which does not inherit the starting
+#:   process's peak there: a child read 18 MiB both before and after its parent
+#:   had grown to 630 MiB (measured on 19 December).
+#: * Windows has no ``resource`` module and reads the peak working set of the
+#:   process, ``PeakWorkingSetSize`` from ``GetProcessMemoryInfo``, which is the
+#:   new process's own.
+_PEAK_MEMORY_READER = """\
 import sys
-import time
 
-import jax
-import jax.numpy as jnp
-import numpy as np
 
-from copulax.copulas import frank_copula
+def vmhwm_bytes(status_text):
+    for line in status_text.splitlines():
+        if line.startswith("VmHWM:"):
+            fields = line.split()
+            if len(fields) != 3 or fields[2] != "kB":
+                raise ValueError(f"unexpected VmHWM line: {line!r}")
+            return int(fields[1]) * 1024
+    raise ValueError("no VmHWM line in /proc/self/status")
 
 
 def peak_resident_bytes():
@@ -250,11 +272,30 @@ def peak_resident_bytes():
         if not get_info(get_process(), ctypes.byref(counters), counters.cb):
             raise OSError("GetProcessMemoryInfo failed")
         return int(counters.PeakWorkingSetSize)
+    if sys.platform.startswith("linux"):
+        with open("/proc/self/status", encoding="ascii") as status:
+            return vmhwm_bytes(status.read())
     import resource
 
     peak = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
     return peak if sys.platform == "darwin" else peak * 1024
+"""
 
+#: The snippet of :func:`test_a_million_draws_stay_under_two_gigabytes`, run in a
+#: fresh interpreter with 64-bit mode on.  It draws a million rows of the Frank
+#: copula in two dimensions and reports their shape, dtype and range, the seconds
+#: of the call, and the interpreter's peak resident memory in bytes, read by
+#: ``_PEAK_MEMORY_READER``.
+_MILLION_DRAWS_SNIPPET = (
+    _PEAK_MEMORY_READER
+    + """\
+import time
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+
+from copulax.copulas import frank_copula
 
 start = time.perf_counter()
 u = frank_copula.copula_rvs(
@@ -273,10 +314,105 @@ result = {
     "peak_bytes": peak_resident_bytes(),
 }
 """
+)
 
 #: Peak resident memory the million draws must stay below: 2 GiB, which is
 #: 2,048 MB of 2**20 bytes.
 _MILLION_DRAWS_PEAK_LIMIT_BYTES = 2 * 1024**3
+
+
+def _peak_memory_reader() -> dict[str, Any]:
+    """Run the text of ``_PEAK_MEMORY_READER`` here and return its namespace.
+
+    Returns
+    -------
+    dict of str to Any
+        The names the text defines: ``vmhwm_bytes`` and ``peak_resident_bytes``.
+    """
+    namespace: dict[str, Any] = {}
+    exec(_PEAK_MEMORY_READER, namespace)
+    return namespace
+
+
+def test_vmhwm_is_read_from_a_proc_status_text():
+    """The Linux reading turns the ``VmHWM`` line of a status text into bytes.
+
+    ``/proc/self/status`` gives ``VmHWM`` in kilobytes of 1,024 bytes, as the
+    line ``VmHWM:\\t  912340 kB`` among the other ``Vm`` lines.  ``vmhwm_bytes`` of
+    a sample of that text, laid out as Linux writes it, returns 912,340 × 1,024,
+    and not the figure of the similar ``VmRSS`` or ``VmPeak`` lines; it raises
+    ``ValueError`` for a text with no ``VmHWM`` line and for a line whose unit is
+    not ``kB``, rather than return a figure of the wrong size.  This test runs the
+    parsing on every system; the read of the real ``/proc/self/status`` first runs
+    on the ubuntu CI legs, in
+    :func:`test_the_peak_memory_reader_returns_a_plausible_figure` and in the
+    million-draw test.
+    """
+    vmhwm_bytes = _peak_memory_reader()["vmhwm_bytes"]
+    sample = (
+        "Name:\tpython\n"
+        "State:\tR (running)\n"
+        "VmPeak:\t 5040396 kB\n"
+        "VmSize:\t 4978948 kB\n"
+        "VmLck:\t       0 kB\n"
+        "VmPin:\t       0 kB\n"
+        "VmHWM:\t  912340 kB\n"
+        "VmRSS:\t  844212 kB\n"
+        "RssAnon:\t  700000 kB\n"
+        "VmSwap:\t       0 kB\n"
+        "Threads:\t12\n"
+    )
+    assert vmhwm_bytes(sample) == 912_340 * 1024
+    assert vmhwm_bytes("VmHWM:\t1 kB") == 1024
+
+    with pytest.raises(ValueError, match="no VmHWM line"):
+        vmhwm_bytes("VmPeak:\t 5040396 kB\nVmRSS:\t  844212 kB\n")
+    with pytest.raises(ValueError, match="unexpected VmHWM line"):
+        vmhwm_bytes("VmHWM:\t  912340 MB\n")
+    with pytest.raises(ValueError, match="unexpected VmHWM line"):
+        vmhwm_bytes("VmHWM:\t  912340\n")
+
+
+def test_the_linux_branch_reads_proc_self_status(monkeypatch):
+    """On Linux ``peak_resident_bytes`` opens ``/proc/self/status`` and parses it.
+
+    The reader is run here on any system with ``sys.platform`` set to ``"linux"``
+    for the length of the call and ``open`` replaced, in the reader's own
+    namespace only, by a function that returns a status text with
+    ``VmHWM:\\t  2048 kB``.  The reader must open exactly ``/proc/self/status``
+    and return 2,048 × 1,024 bytes, not the ``ru_maxrss`` of this process: so the
+    choice of the file over ``resource.getrusage`` on Linux, and the way the file
+    is opened and parsed, are run here.  That the kernel's own ``VmHWM`` is the
+    process's alone is the point of the comment above ``_PEAK_MEMORY_READER``, and
+    is first observed on the ubuntu heavy legs.
+    """
+    opened: list[object] = []
+
+    def fake_open(path, *args, **kwargs):
+        opened.append(path)
+        return io.StringIO("Name:\tpython\nVmHWM:\t  2048 kB\nVmRSS:\t  1000 kB\n")
+
+    namespace: dict[str, Any] = {"__builtins__": {**vars(builtins), "open": fake_open}}
+    exec(_PEAK_MEMORY_READER, namespace)
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "platform", "linux")
+        peak = namespace["peak_resident_bytes"]()
+    assert opened == ["/proc/self/status"]
+    assert peak == 2048 * 1024
+
+
+def test_the_peak_memory_reader_returns_a_plausible_figure():
+    """``peak_resident_bytes`` of this process is an integer number of bytes.
+
+    This process has imported JAX, so its peak is hundreds of megabytes: the
+    figure must lie between 10 MiB and 64 GiB.  A kilobyte figure taken for
+    bytes, or the reverse, is a factor 1,024 away and falls outside that range.
+    On Linux this is the read of ``/proc/self/status``, on macOS ``ru_maxrss``
+    and on Windows the peak working set.
+    """
+    peak = _peak_memory_reader()["peak_resident_bytes"]()
+    assert isinstance(peak, int)
+    assert 10 * 2**20 < peak < 64 * 2**30, f"peak resident memory {peak} bytes"
 
 
 @pytest.mark.heavy
