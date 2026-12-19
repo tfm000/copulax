@@ -922,6 +922,12 @@ KNOWN_DEFECTS: dict[str, str] = {
         "1.8e-4 off in float32 and 1.6e-13 and 8.4e-14 off in float64, 11.8 to 46 "
         "times the tolerance of all but the last one or two digits."
     ),
+    "N-87": (
+        "`copulax.special.log_kv` at small argument for orders from 0.125 to 3: The "
+        "small-argument series and the 64-node quadrature miss float64 precision below "
+        "x ≈ 0.1, by up to 3.1e-7 in log K_v(x), so log K_0.25(5e-6) is 3.8175406874 "
+        "where it is 3.8175403818."
+    ),
 }
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
@@ -979,7 +985,7 @@ FIXED: dict[str, str] = {}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
-REGISTER_ROWS = 173
+REGISTER_ROWS = 174
 
 # path under copulax/tests, in POSIX form -> the reason. The test files other than this
 # module that may contain the word "xfail"; an entry is removed once its file no longer
@@ -14904,4 +14910,84 @@ def test_n_86_brent_quantile_resolution(precision, nu, sigma, q):
         f"ppf(brent=True) of {student_t.name} {params} at q = {q!r} in {precision}: "
         f"observed {observed!r}, relative error {abs(observed / expected - 1.0):.3g}, "
         f"not within {float(tolerance):.3g} of {expected!r}"
+    )
+
+
+# N-87: case -> (v, x, log K_v(x), κ). log K_v(x) is the trapezoid sum of
+# ``_scaled_bessel_k`` carried out in 60-digit decimal arithmetic, rounded to float64;
+# κ = (|v·∂log K/∂v| + |x·∂log K/∂x|)/|log K| from central differences of that sum.
+_N_87_POINTS = {
+    "quadrature-x-0.05": (-0.75, 0.05, 2.263608287372232, 1.2232),
+    "quadrature-x-1e-3": (0.75, 1e-3, 5.2107675092680505, 1.0817),
+    "quadrature-x-5e-6": (0.25, 5e-6, 3.8175403817876, 0.6371),
+    "series-v-1": (1.0, 5e-6, 12.206072645369899, 1.0914),
+    "series-v-0.125": (0.125, 1.2e-6, 3.08433049125351, 0.3209),
+}
+
+# N-87: the control point, in the same form.
+_N_87_CONTROL = (-0.75, 1.821, -1.825352049395199, 1.4400)
+
+
+@known_defect("N-87")
+@pytest.mark.parametrize("case", list(_N_87_POINTS))
+def test_n_87_log_kv_small_argument(case):
+    """``log_kv`` at small argument for orders up to 3.
+
+    N-87: for orders below 15, ``_log_kv_single`` (``special.py:347``) takes the
+    small-argument series ``_log_kv_small_x`` (``special.py:105``; two terms for
+    |v| < 1, one for |v| ≥ 1) below max(1e-8, 1e-5·|v|), and the 64-node
+    Gauss-Legendre quadrature ``_log_kv_legendre`` (``special.py:272``) from there to
+    max(40, 2v² + 20). Both miss float64 precision at small argument. Over the orders
+    |v| = 0, 0.125, …, 3 and 32 arguments from 1e-7 to 0.3, 398 of the 800 values
+    miss the tolerance below, by up to 2.8e-7 in log K_v(x), 1.0e7 times the
+    tolerance, at (0.25, 5.3e-6); order 0 misses nowhere, and for x from 0.3 to 6
+    every order from −3 to 2.5 agrees within 6 eps. Row N-66 is the same quadrature
+    at orders from 10 to 15, and row N-79 the series' branch for orders below 1e-4.
+
+    Correct: log K_v(x) to float64 precision, by the project's rule of 18 and 19
+    December 2026 that every value agree with its reference to working precision.
+    The references are constants (``_N_87_POINTS``): log K_v(x) is the sum of
+    :func:`_scaled_bessel_k` carried out in 60-digit decimal arithmetic, which
+    halving the step moves by less than 1e-57 and which agrees with the closed forms
+    of K at the orders 1/2, 3/2 and 5/2 to 5e-49, rounded to float64; κ is the
+    relative condition number of log K_v(x) in (v, x), from central differences of
+    the same sum. A guard ties each constant to the float64 sum of
+    :func:`_scaled_bessel_k` (within 0.9 eps today). SciPy's ``kv`` is within 5.1 eps
+    of the constants at these points but 132 eps off at the control point, so it is
+    not the reference. The control, (−0.75, 1.821), on the quadrature, where the
+    library agrees within 0.7 eps, checks that the session's constants are at
+    float64 accuracy (row B3-1).
+
+    Today (the error in log K_v(x), and its multiple of the tolerance):
+    1.3e-13 (571 eps, 6.45 times) at (−0.75, 0.05), 4.4e-11 (1,090 times) at
+    (0.75, 1e-3) and 3.1e-7 (1.1e7 times) at (0.25, 5e-6), on the quadrature;
+    1.6e-10 (1,690 times) at (1, 5e-6) and 4.1e-13 (18.9 times) at (0.125, 1.2e-6),
+    on the series. Tolerance: :func:`_agrees_to_precision`, κ from 0.32 to 1.22.
+    """
+    eps = float(np.finfo(np.float64).eps)
+    control_v, control_x, control_expected, control_condition = _N_87_CONTROL
+    control = float(log_kv(jnp.asarray(control_v), jnp.asarray(control_x)))
+    control_agree, _ = _agrees_to_precision(
+        control, control_expected, control_condition
+    )
+    _require(
+        bool(control_agree),
+        f"log_kv({control_v}, {control_x}) is {control!r} against "
+        f"{control_expected!r}: the session's Bessel constants are not at float64 "
+        "accuracy (row B3-1), or the quadrature has lost precision at moderate "
+        "argument",
+    )
+    v, x, expected, condition = _N_87_POINTS[case]
+    independent = math.log(_scaled_bessel_k(v, x, _bessel_k_step(x))) - x
+    _require(
+        abs(independent - expected) <= 4.0 * eps * max(1.0, abs(expected)),
+        f"log K_{v}({x}): the constant {expected!r} against the float64 sum "
+        f"{independent!r}",
+    )
+    observed = float(log_kv(jnp.asarray(v), jnp.asarray(x)))
+    agree, tolerance = _agrees_to_precision(observed, expected, condition)
+    assert bool(agree), (
+        f"log_kv({v}, {x}) = {observed!r}, where log K_v(x) = {expected!r}: off by "
+        f"{abs(observed - expected):.3g}, relative tolerance {float(tolerance):.3g} "
+        f"(κ = {condition})"
     )
