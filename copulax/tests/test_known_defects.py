@@ -903,8 +903,9 @@ KNOWN_DEFECTS: dict[str, str] = {
         "compares with `significance_level` the p-value of a law fixed in advance, "
         "while the parameters are fitted to the same sample, and no argument "
         "`n_bootstrap` gives the parametric-bootstrap p-values that the project "
-        "decided on 19 December 2026 to offer, so the normal family is kept at 0.05 "
-        "for 200 uniform draws whose p-value with the parameters estimated is 0.0005 "
+        "decided on 19 December 2026 to offer. Today, and at that argument's default "
+        "0, which keeps today's p-values, the normal family is kept at 0.05 for 200 "
+        "uniform draws whose p-value with the parameters estimated is 0.0005 "
         "(Kolmogorov; 0.00005 for Cramér-von Mises)."
     ),
     "N-85": (
@@ -4968,7 +4969,10 @@ def test_b7_8_gh_copula_identified():
     plus a floor of 1e-8), where E[W] = K₁(1)/K₀(1) = 1.42963; the default 200
     steps end at E[W] = 4.40321 (λ 0.64857, χ 0.40109, ψ 0.36497) on the same data.
     The data: 200 draws of the two-dimensional law of :func:`_gh_sample` (seed 1),
-    as pseudo-observations rank / 201.
+    as pseudo-observations rank / 201. The test depends on the argument
+    ``maxiter``: a replacement fit that drops it makes the call raise, which is a
+    failure and not an assertion, so a repair keeps the argument or changes this
+    test with it.
 
     Tolerance: E[W] agrees with 1 in all but the last one or two digits of float64
     (:func:`_agrees_to_precision`), κ its condition number in (λ, χ, ψ)
@@ -10006,7 +10010,10 @@ def test_n_29_em_start_cov_method(family):
     0.409672, 0.174354 and −0.163631 (largest difference 0.1106, required above
     0.05 so that the case tells the two starts apart). Today both families return
     the Pearson correlations at ``maxiter=0`` with every ``cov_method``, and at the
-    default 100 iterations bit-identical outputs as well.
+    default 100 iterations bit-identical outputs as well. The test depends on the
+    argument ``maxiter``: a replacement fit that drops it makes the call raise, which
+    is a failure and not an assertion, so a repair keeps the argument or changes
+    this test with it.
 
     The same start must have γ = 0, the other half of the decision. ``mvt_gh``
     starts there today (``mvt_gh.py:437``); ``mvt_skewed_t`` takes γ from the
@@ -11536,11 +11543,18 @@ def test_n_48_spearman_rho_inversion(case):
     ``mvt_normal.fit`` and ``gaussian_copula.fit_copula``, and the seventh passes
     "pearson" to ``gaussian_copula.fit_copula``; each accepts a ``ValueError`` or a
     matrix whose correlations are 2·sin(πρ̂_S/6) (κ = 1), and today each returns
-    ρ̂_S. Before that, the same call with ``"pp_kendall"`` must
-    work and give sin(πτ̂/2), so that a call refusing every name cannot pass, and
-    the diagonal of what ``cov`` and ``mvt_normal.fit`` return must be the sample
-    variances with divisor n or n − 1 (κ of :func:`_variance_condition`), so that a
-    correlation matrix returned for a covariance fails as an error.
+    ρ̂_S. The seventh case accepts those two answers only: a repair that computes
+    ``"pearson"`` in a copula fit as the correlation of the normal scores Φ⁻¹(u)
+    returns neither and fails it, so such a repair changes this test with it.
+    Before that, the same call with ``"pp_kendall"`` must work and give sin(πτ̂/2),
+    so that a call refusing every name cannot pass, and the diagonal of what
+    ``cov`` and ``mvt_normal.fit`` return must be the sample variances with divisor
+    n or n − 1 (κ of :func:`_variance_condition`), so that a correlation matrix
+    returned for a covariance fails as an error. On the sample of ``cov``, the
+    correlations of ``cov(x, "pp_kendall")`` are 0.9 eps from sin(πτ̂/2) today, and
+    10.2 eps if row N-53's repair (the eigenvalue repair ``_rm_incomplete`` of the
+    GH fits) is applied to the matrix, both within the 32 eps of κ = 1 (measured
+    on this platform).
 
     The data. For ``corr``, ``cov`` and ``mvt_normal``: 400 draws of a
     four-dimensional normal with every correlation 0.5 and standard deviations 1,
@@ -13416,11 +13430,11 @@ def _gig_mean(lamb: float, chi: float, psi: float) -> float:
     must agree within 4 eps, an eighth of the smallest tolerance of
     :func:`_agrees_to_precision`, so that the reference shows its own accuracy at
     every point it is asked for. At the fitted parameters of today's fits in rows
-    N-75 and B7-8, E[W] from here is within 0.63 eps of the same expression
-    evaluated with 50-digit decimal arithmetic, ω and √(χ/ψ) included. The ratio of
-    ``scipy.special.kve``, the reference of those rows until 19 December 2026, is
-    up to 161 eps off at the same points (``mvt_gh`` ``ldmle``), more than their
-    tolerances.
+    N-75 and B7-8, E[W] from here differs by 0.09 to 0.34 eps, as measured, from
+    the same expression evaluated with 50-digit decimal arithmetic, ω and √(χ/ψ)
+    included. The ratio of ``scipy.special.kve``, the reference of those rows until
+    19 December 2026, is up to 161 eps off at the same points (``mvt_gh``
+    ``ldmle``), more than their tolerances.
 
     Parameters
     ----------
@@ -14696,7 +14710,11 @@ def test_n_84_fitter_bootstrap_p_value(fitter, gof_test, sample):
     failure. Tolerance: (B + 1)·p agrees with the nearest integer in all but the last
     one or two digits of float64 (:func:`_agrees_to_precision`, κ = 1: one division
     and one multiplication). The ``uniform`` cases are heavy: once the argument
-    exists, each call fits the family 1,000 times.
+    exists, each call fits the family 1,000 times. The ``normal`` cases keep the
+    light tier, which follows measured cost: today they fail at the call in about
+    0.2 s. With ``n_bootstrap`` they refit 99 times (a warm call of the fitter takes
+    about 2.5 s), so the commit that repairs the row measures them again and moves
+    them to the heavy tier if they pass 5 s.
 
     Not asserted: the default ``n_bootstrap=0``, which keeps today's p-values; the
     sentence of the docstring; the convention (1 + k)/(B + 1), which is the test's
