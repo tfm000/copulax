@@ -5084,7 +5084,8 @@ def test_d_4a_2_skewed_t_em_determinant(dim, seed):
     iterations end 322.25 and 498.09 below. The case at d = 2 therefore passes
     only once the rescaling is removed and the fit runs to its maximum, which
     BFGS and Nelder-Mead (SciPy) on the closed form place 4.02 and 9.99 above the
-    truth.
+    truth. That repair is the one the project approved on 19 December 2026: Σ is
+    taken as the M-step gives it, with no rescaling.
     """
     x, truth = _mvt_skewed_t_sample(dim, seed)
     loglik_truth = float(np.sum(_mvt_skewed_t_logpdf(x, **truth)))
