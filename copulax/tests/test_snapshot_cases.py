@@ -2021,7 +2021,10 @@ def test_check_never_writes_under_the_root(recorded, tmp_path):
 
 
 def test_timings_file_holds_the_seconds_of_every_case(recorded, tmp_path):
-    """``timings`` writes each child's seconds, peak memory and case seconds."""
+    """``timings`` writes each child's seconds, peak memory and case seconds.
+
+    The peak is positive where the platform reports one and -1 where it does not.
+    """
     root = _copy(recorded, tmp_path)
     timings = tmp_path / "measured" / "timings.json"
     check(precision="float64", tier="eval", root=root, only=SKEW, timings=timings)
@@ -2041,7 +2044,15 @@ def test_timings_file_holds_the_seconds_of_every_case(recorded, tmp_path):
     assert run["child_seconds"] >= sum(run["case_seconds"].values())
     assert run["configuration_seconds"] == {}
     assert run["failed"] is False
-    assert run["peak_bytes"] != 0
+    # The driver reports -1 where ``resource`` cannot be imported (Windows) and the
+    # child's peak, a positive number of bytes, everywhere else; the same import
+    # decides here.
+    try:
+        import resource  # noqa: F401
+    except ImportError:
+        assert run["peak_bytes"] == -1
+    else:
+        assert run["peak_bytes"] > 0
     assert content["wall_seconds"] >= run["child_seconds"]
     with pytest.raises(SnapshotError, match="must lie outside"):
         check(
