@@ -382,7 +382,7 @@ KNOWN_DEFECTS: dict[str, str] = {
     ),
     "D-4a-19": (
         "`ArmaGarch.fit`, ARMA(0,0) + GARCH(1,1): The joint fit depends on the series "
-        "level, and every fit reports converged=True."
+        "level."
     ),
     "D-4a-20": (
         "`ARMA.fit().standard_errors_`: Negative variances are clamped to a standard "
@@ -1554,8 +1554,8 @@ def test_d_4a_10a_gamma_fit_scaled_data():
     maximum likelihood estimate of the unscaled sample (5,000 draws of a gamma law
     of shape 3 and rate 2), solved from its score equation, with the rate divided
     by 100. Relative tolerance 1e-3: the library's fit of the unscaled sample is
-    within 3e-5 of that estimate, and the starting values it returns at scale 100
-    are 1.3e-2 away from it.
+    within 2.4e-5 of that estimate, relative, and the starting values it returns at
+    scale 100 are 1.26e-2 away from it, relative, in both parameters.
     """
     rng = np.random.default_rng(2)
     x = scipy.stats.gamma.rvs(3.0, scale=0.5, size=5000, random_state=rng)
@@ -2199,8 +2199,9 @@ def test_d_4b_10_student_t_default_fit(key, outlier):
     ``scipy.stats.t.fit`` started at (ν = 4, the median, scale 1), whose
     log-likelihood a second optimiser (Nelder-Mead) raises by less than 1e-7; on the
     sample with the outlier it is −5101.20 at ν = 3.36, σ = 0.967. Today the default
-    fit ends between 0.13 and 0.64 below the maximum on the five samples, and 7578
-    below it, at ν = 2.03 and σ = 23.7, on the sample with the outlier.
+    fit ends between 0.13 (key 2, 12.7 times the tolerance) and 0.64 (key 1) below
+    the maximum on the five samples, and 7578 below it, at ν = 2.03 and σ = 23.7, on
+    the sample with the outlier.
     """
     params = {"nu": 4.0, "mu": 0.0, "sigma": 1.0}
     sample = student_t.rvs(size=(3000,), params=params, key=jax.random.PRNGKey(key))
@@ -5930,8 +5931,8 @@ def test_b1_5_normal_fit_collinear_data():
     eigenvalue is 7.6e-16, and the fitted law gives the first observation the
     log-density +14.54. Σ is singular to rounding, the law has no density on R³, and
     the finite value is an artefact of rounding. Three outcomes are correct, since
-    none of them gives a finite density to a law that has none: NaN, an error, or a
-    regularised Σ, whose law has a density; the test accepts each. The test passes
+    none gives a finite density to the collinear law, which has none: NaN, an error,
+    or a regularised Σ, whose law has a density; the test accepts each. The test passes
     when the fit or the log-density raises, and otherwise asserts that the fitted Σ
     does not both have an eigenvalue below 1e-10 and give a finite log-density; a Σ
     that is not finite counts as NaN.
@@ -7013,8 +7014,9 @@ def test_d_4a_25_fit_warning_scaler_path(model):
     D-4a-25: the two warnings of a time-series fit, ``ConvergenceWarning`` and
     ``DataScaleWarning``, advise rescaling the series with
     ``copulax.timeseries.DataScaler``, which does not exist; the class is
-    ``copulax.preprocessing.DataScaler``. The correct text names only paths
-    that import. Both warnings come from the fit's shared delivery, which the
+    ``copulax.preprocessing.DataScaler``. The correct text names ``DataScaler``
+    by a path, and only by paths that import; a warning that names no path to it
+    fails the test as well. Both warnings come from the fit's shared delivery, which the
     mean, variance and joint models each call; the cases are one model of each,
     ``ARMA(p=1, q=1)``, ``GARCH(p=1, q=1)`` and
     ``ArmaGarch((1, 1), GARCH, (1, 1))``, all with normal residuals. Each is
@@ -9782,27 +9784,26 @@ def test_n_28_gen_normal_method_of_moments(moment):
     """The moments of the generalised normal law fitted by ``method="mom"``.
 
     N-28: ``gen_normal.fit`` documents ``method="mom"`` as a "closed-form method of
-    moments", and ``_fit_mom`` returns the sample median as μ, β from the score
-    equation of the likelihood at that μ, and α from the likelihood's closed form at
-    that β: no moment of the fitted law is matched. A method of moments fit of this
-    family returns the law whose mean μ and variance α²Γ(3/β)/Γ(1/β) equal those of
-    the sample, and a third condition fixes β: either the excess kurtosis
-    Γ(5/β)Γ(1/β)/Γ(3/β)² − 3 or the mean absolute deviation about the mean,
-    E|X − μ| = α·Γ(2/β)/Γ(1/β), equal to the sample's, each moment of the sample
-    taken with divisor n as the method defines it. Both are moments of the law, so a
-    fit that matches either is a method of moments, and the third case passes when
-    either does. The four formulas are tied first to SciPy at the fit: the mean,
-    variance and kurtosis to ``scipy.stats.gennorm``, and the mean absolute deviation
-    to the mean of ``scipy.stats.gengamma(1/β, β, scale=α)``, the law of |X − μ|,
-    whose cdf is checked against 2F(μ + t) − 1 of ``scipy.stats.gennorm`` at three
-    points. The sample is that of N-27 (:func:`_gen_normal_sample`), whose excess
-    kurtosis lies inside the family's range (above −1.2). Today the fitted law's mean
-    is the median, 3.1185 against the sample mean 2.8700, its variance 5.8092 against
-    5.7472, its excess kurtosis 0.1220 against 0.0535, and its mean absolute
-    deviation 1.9100 against 1.9156. Tolerances: relative 1e-8 for the mean, the
-    variance and the mean absolute deviation, absolute 1e-8 for the excess kurtosis,
-    whose value can be near 0; a method of moments solves one equation in β
-    numerically and the rest in closed form.
+    moments", and ``_fit_mom`` returns the sample median as μ, β from the score equation
+    of the likelihood at that μ, and α from the likelihood's closed form at that β: no
+    moment of the fitted law is matched. A method of moments fit of this family returns
+    the law whose mean μ and variance α²Γ(3/β)/Γ(1/β) equal those of the sample, and a
+    third condition fixes β: either the excess kurtosis Γ(5/β)Γ(1/β)/Γ(3/β)² − 3 or the
+    mean absolute deviation about the mean, E|X − μ| = α·Γ(2/β)/Γ(1/β), equal to the
+    sample's, each moment of the sample taken with divisor n as the method defines it.
+    Both are functions of the law's moments, so a fit that matches either is a method of
+    moments, and the third case passes when either does. The four formulas are tied
+    first to SciPy at the fit: the mean, variance and kurtosis to
+    ``scipy.stats.gennorm``, and the mean absolute deviation to the mean of
+    ``scipy.stats.gengamma(1/β, β, scale=α)``, the law of |X − μ|, whose cdf is checked
+    against 2F(μ + t) − 1 of ``scipy.stats.gennorm`` at three points. The sample is that
+    of N-27 (:func:`_gen_normal_sample`), whose excess kurtosis lies inside the family's
+    range (above −1.2). Today the fitted law's mean is the median, 3.1185 against the
+    sample mean 2.8700, its variance 5.8092 against 5.7472, its excess kurtosis 0.1220
+    against 0.0535, and its mean absolute deviation 1.9100 against 1.9156. Tolerances:
+    relative 1e-8 for the mean, the variance and the mean absolute deviation, absolute
+    1e-8 for the excess kurtosis, whose value can be near 0; a method of moments solves
+    one equation in β numerically and the rest in closed form.
     """
     x = _gen_normal_sample()
     fitted = gen_normal.fit(jnp.asarray(x), method="mom").params
@@ -10063,8 +10064,10 @@ def test_n_30_copula_fit_kendall(family):
     ``scipy.stats.kendalltau`` of the same pseudo-observations, or a refusal of the
     name; the test accepts a ``ValueError`` as well. The fit with
     ``corr_method="pp_kendall"``, which applies the inversion and no repair of the
-    matrix, is tied to sin(πτ̂/2) first, which also shows that the fit works with
-    another name. Absolute tolerance 1e-10: that fit equals sin(πτ̂/2) exactly here.
+    matrix, is tied to sin(πτ̂/2) first, within 1e-12, which also shows that the fit
+    works with another name; today that fit equals sin(πτ̂/2) exactly for both
+    copulas (a run of 19 December 2026). Absolute tolerance 1e-10 on the
+    ``"kendall"`` fit, a hundred times the guard's.
 
     The sample: 2,000 draws of a bivariate normal with correlation 0.5 from NumPy's
     generator seeded 2026, as pseudo-observations rank / 2,001. The Student-t copula
@@ -13478,9 +13481,9 @@ def test_n_75_gh_fit_mixing_mean(family, method):
     ``mvt_gh`` and ``gh_copula`` share one convention, and on 19 December 2026
     which: six public parameters (λ, χ, ψ, μ, σ or Σ, γ), every fit run in
     (λ, ᾱ, μ, σ or Σ, γ) with ᾱ = √(χψ) and mapped back to the member with
-    E[W] = 1, as the R package ghyp does. The test asserts that member: the fitted
-    parameters are the six, and E[W] at the fitted (λ, χ, ψ), computed to float64
-    precision without the library (:func:`_gig_mean`), is 1.
+    E[W] = 1, as the R package ghyp does. The test requires the fitted parameters
+    to be the six and asserts that member: E[W] at the fitted (λ, χ, ψ), computed to
+    float64 precision without the library (:func:`_gig_mean`), is 1.
 
     The data: 500 draws of the one-dimensional law of :func:`_gh_sample` (seed 0)
     for ``gh`` and of its three-dimensional law (seed 1) for ``mvt_gh``. Today E[W]
