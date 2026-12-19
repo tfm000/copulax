@@ -134,8 +134,9 @@ out = encode(d.ppf(np.array([0.01, 0.1, 0.5, 0.9, 0.99]), d.example_params()))
 }
 
 #: Outputs whose pair of interpreters takes more than about five seconds
-#: (measured on 19 December 2026: 5.6 s, 6.1 s and 14.8 s).
-_HEAVY_OUTPUTS = frozenset({"gh.cdf", "gh.ppf", "gh.ppf(brent=True)"})
+#: (measured on 19 December 2026: gh.cdf 5.6 s, gig.cdf 5.3 s, gh.ppf 6.1 s
+#: and gh.ppf(brent=True) 14.8 s).
+_HEAVY_OUTPUTS = frozenset({"gh.cdf", "gig.cdf", "gh.ppf", "gh.ppf(brent=True)"})
 
 
 def _program(body: str, *, switch: str = "") -> str:
@@ -160,11 +161,16 @@ def _program(body: str, *, switch: str = "") -> str:
 
 @pytest.mark.parametrize("x64", [True, False], ids=["x64", "x32"])
 def test_no_module_holds_a_jax_array_after_import(x64):
-    """No module of the library holds a JAX array once it is imported.
+    """No global of a library module is a JAX array, or holds one directly.
 
-    The walk covers every global of every loaded module named ``copulax`` or
-    ``copulax.…`` outside ``copulax.tests``, and the elements of a global that
-    is a tuple, list or dict, one level deep.
+    The walk reads the globals (``vars(module)``) of every loaded module named
+    ``copulax`` or ``copulax.…`` outside ``copulax.tests``. It reports a global
+    that is a ``jax.Array``, and an element of a global that is a tuple or list,
+    or a value of a global that is a dict, that is a ``jax.Array``: one level
+    deep, so a container inside such a container is not opened. It does not
+    look inside any other object: the attributes of a class or of an instance
+    (a distribution object's fields, for example), the defaults of a function,
+    a closure's cells and a dict's keys are not checked.
     """
     code = (
         _PRELUDE

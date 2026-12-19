@@ -79,7 +79,9 @@ dev = [
     "pandas>=2.0",
     # quadax is a test dependency only: six test files (conftest.py among
     # them) use its adaptive quadgk as an independent oracle for the
-    # library's own quadrature. The library itself no longer imports it.
+    # library's own quadrature, and test_interval_maps.py imports
+    # quadax.utils as the reference for the library's interval maps, which
+    # are copies of quadax 0.2.13's. The library itself no longer imports it.
     "quadax>=0.2.8",
     # Required by test_export.py: the jax.export serialization round-trips
     # deserialize via flatbuffers. Without it that module is skipped whole,

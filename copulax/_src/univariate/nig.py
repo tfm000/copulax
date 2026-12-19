@@ -436,7 +436,7 @@ class NIG(Univariate):
             )
 
     # -------------------------------------------------------------------- #
-    # CDF (numerical integration with custom VJP)
+    # CDF (numerical integration; jax.custom_jvp rule from _make_cdf_rule)
     # -------------------------------------------------------------------- #
     @staticmethod
     def _params_from_array(

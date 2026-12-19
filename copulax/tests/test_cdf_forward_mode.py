@@ -20,8 +20,14 @@ eagerly and under ``jax.jit``, and each compilation is long), so the file is
 marked ``heavy``.
 
 The checks run at ``example_params()`` of each family and at the nine points
-whose cdf values are ``1e-6``, ``0.01``, ``0.1``, ``0.25``, ``0.5``, ``0.75``,
-``0.9``, ``0.99`` and ``1 - 1e-6``, found with the family's ``ppf``:
+that the family's default ``ppf`` returns for the levels ``QUANTILES``:
+``1e-6``, ``0.01``, ``0.1``, ``0.25``, ``0.5``, ``0.75``, ``0.9``, ``0.99``
+and ``1 - 1e-6``. That ``ppf`` clips q to ``[1e-5, 1 - 1e-5]`` before it
+interpolates (known defect D-4a-14b), so the two outer points are the ``1e-5``
+and ``1 - 1e-5`` quantiles, not the ``1e-6`` ones. The nine points have cdf
+values of about ``1e-5``, ``0.01``, ``0.1``, ``0.25``, ``0.5``, ``0.75``,
+``0.9``, ``0.99`` and ``1 - 1e-5``, each within ``1e-5`` of its level, since
+the interpolated ``ppf`` is not exact:
 
 * the Jacobians of ``cdf`` in ``x`` and in every parameter, by ``jax.jacfwd``
   and by ``jax.jacrev``, eagerly and under ``jax.jit``, are finite and equal;
@@ -50,8 +56,10 @@ pytestmark = pytest.mark.heavy
 DISTRIBUTIONS = (gh, skewed_t, gig, nig)
 IDS = tuple(dist.name for dist in DISTRIBUTIONS)
 
-# The cdf values at which the Jacobians are taken: both far tails, the
-# shoulders and the centre.
+# The levels given to the default ppf to find the points at which the
+# Jacobians are taken: both far tails, the shoulders and the centre. That ppf
+# clips q to [1e-5, 1 - 1e-5] (D-4a-14b), so the two outer points are the
+# 1e-5 and 1 - 1e-5 quantiles, not the 1e-6 ones.
 QUANTILES = (1e-6, 0.01, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99, 1.0 - 1e-6)
 
 # Forward and reverse mode form the same terms; should an operation of one
@@ -75,7 +83,8 @@ FD_RTOL = 1e-7
 HESSIAN_POINTS = (2, 4, 6)
 
 # Largest absolute asymmetry allowed in that Hessian, whose entries are of
-# order 1e-2 to 1: a thousand times the rounding of a float64 entry of 1.
+# order 1e-2 to 1: about 4,500 times the float64 spacing at 1 (eps, 2.2e-16),
+# or 9,000 times the rounding of a float64 entry of 1 (eps / 2, 1.1e-16).
 HESSIAN_ATOL = 1e-12
 
 
@@ -194,14 +203,20 @@ def test_logcdf_forward_mode(dist):
 
 @pytest.mark.parametrize("dist", DISTRIBUTIONS, ids=IDS)
 def test_derivative_is_the_rules_own(dist):
-    """The parameter derivative of ``cdf`` is the derivative of the value it returns.
+    """The parameter derivative of ``cdf`` matches a central difference of its value.
 
     At the five inner points, the forward-mode derivative in each parameter
     must equal the central finite difference of the plain cdf (called without
     differentiation) to ``FD_RTOL`` relative. This is a check of the code, not
-    of accuracy: it shows that the derivative is taken from the same rule as
-    the value, so it is only as accurate as that value. The accuracy of both
-    against independent references is measured outside the test suite.
+    of accuracy: its result is consistent with the derivative being taken from
+    the same rule as the value (and so being only as accurate as that value),
+    but at this tolerance it does not tell that rule from the previous one,
+    whose parameter derivatives came from adaptive quadrature and pass it as
+    well. The test that tells the two apart is
+    ``test_value_under_differentiation_is_the_plain_value``: it asks for the
+    plain cdf, bit for bit, as the value returned under differentiation, which
+    the previous rule did not give. The accuracy of both against independent
+    references is measured outside the test suite.
 
     A derivative that vanishes by symmetry (``gh`` at its symmetric example
     parameters, at the median) has no relative error to speak of, and a central
@@ -286,9 +301,9 @@ def test_ppf_forward_mode_is_not_yet_supported(dist):
 
     The quantile functions of these families carry ``jax.custom_vjp`` rules
     (the implicit-function derivative of ``F(x; theta) = q``), which forward
-    mode cannot apply. The quantile rules are rewritten as forward-mode rules
-    in a later step of M1, and this test is then replaced by one that checks
-    ``jax.jacfwd`` of ``ppf`` against ``jax.jacrev``.
+    mode cannot apply. When the quantile rules are rewritten as forward-mode
+    rules, this test is to be replaced by one that checks ``jax.jacfwd`` of
+    ``ppf`` against ``jax.jacrev``.
     """
     params = dist.example_params()
     q = jnp.asarray(QUANTILES)
