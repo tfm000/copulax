@@ -6,9 +6,14 @@ extrap=True)``), which the Chebyshev-cubic ppf uses to invert the cdf on its
 grid of knots.  The copy is made unchanged in its arithmetic, so its values
 must be interpax's to the last bit.  interpax is no longer a dependency, so
 interpax's values are pinned here: four small cases were evaluated with
-interpax 0.3.14 (jax 0.10.2) on 19 December 2026, in each precision, and
-every value was written down with ``float.hex()``.  The cases are those the
-library's quantile grid meets:
+interpax 0.3.14 on 19 December 2026, in each precision, and every value was
+written down with ``float.hex()``.  The recording platform was macOS 26.5.2
+(``macOS-26.5.2-arm64-arm-64bit-Mach-O``) on arm64, Python 3.13.14, jax
+0.10.2 and jaxlib 0.10.2.  The values are that platform's bits, and a
+difference on another platform (on x86-64, for example, where the batched
+``matmul`` and ``einsum`` may round differently) is to be measured against
+interpax 0.3.14 there before it is read as a regression.  The cases are those
+the library's quantile grid meets:
 
 * ``increasing``: 8 increasing knots, 12 queries between them;
 * ``ties``: two tied intervals, one inside and one at the right end, as the
