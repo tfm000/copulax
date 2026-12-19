@@ -6273,6 +6273,11 @@ def test_d_4a_18b_egarch_simulation_paths(path):
         )
         observed = np.ravel(np.asarray(result["paths"]))
     _require_finite(observed, "the simulated path")
+    _require(
+        observed.shape == expected.shape,
+        f"the EGARCH path through {path} has shape {observed.shape}, the "
+        f"documented one {expected.shape}",
+    )
     np.testing.assert_allclose(
         observed,
         expected,
@@ -6320,7 +6325,8 @@ def test_d_4a_18d_joint_egarch_simulation(path):
     for eps_t in eps:
         y_last = mu + phi * (y_last - mu) + eps_t
         expected.append(y_last)
-    _require_finite(np.array(expected), "the documented path")
+    expected = np.array(expected)
+    _require_finite(expected, "the documented path")
     model = _joint_egarch_model()
     u = jnp.asarray(_EGARCH_UNIFORMS)
     if path == "rvs":
@@ -6331,9 +6337,14 @@ def test_d_4a_18d_joint_egarch_simulation(path):
         )
         observed = np.ravel(np.asarray(result["paths"]))
     _require_finite(observed, "the simulated path")
+    _require(
+        observed.shape == expected.shape,
+        f"the ArmaGarch(var_model=EGARCH) path through {path} has shape "
+        f"{observed.shape}, the documented one {expected.shape}",
+    )
     np.testing.assert_allclose(
         observed,
-        np.array(expected),
+        expected,
         rtol=1e-12,
         atol=1e-12,
         err_msg=f"ArmaGarch(var_model=EGARCH) path through {path}",
@@ -10961,9 +10972,14 @@ def test_n_42_negative_theta_three_dimensions(family, theta, function):
         return
     if not_a_number == values.size:
         return
+    _require(
+        values.shape == (size, 3),
+        f"{family} draws at θ = {theta} in three dimensions have shape "
+        f"{values.shape}, not {(size, 3)}",
+    )
     finite = int(np.sum(np.isfinite(values)))
-    assert values.shape == (size, 3) and finite == values.size, (
-        f"{family} draws at θ = {theta} in three dimensions: shape {values.shape}, "
+    assert finite == values.size, (
+        f"{family} draws at θ = {theta} in three dimensions: "
         f"{finite} of {values.size} values finite"
     )
     statistics, critical, z = _negative_theta_draw_checks(family, values, theta)
