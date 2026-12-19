@@ -118,6 +118,7 @@ from copulax.timeseries import (
 )
 from copulax.univariate import (
     asym_gen_normal,
+    batch_univariate_fitter,
     exponential,
     gamma,
     gen_normal,
@@ -860,11 +861,11 @@ KNOWN_DEFECTS: dict[str, str] = {
     "N-84": (
         "`univariate_fitter` and `batch_univariate_fitter` with `gof_test`: The filter "
         "compares with `significance_level` the p-value of a law fixed in advance, "
-        "while the parameters are fitted to the same sample, so a correctly specified "
-        "family is removed far less often than the level says and a wrong one is kept: "
-        "the normal family is kept at 0.05 for 200 uniform draws whose p-value with "
-        "the parameters estimated is 0.0005 (Kolmogorov; 0.00005 for Cramér-von "
-        "Mises)."
+        "while the parameters are fitted to the same sample, and no argument "
+        "`n_bootstrap` gives the parametric-bootstrap p-values that the project "
+        "decided on 19 December 2026 to offer, so the normal family is kept at 0.05 "
+        "for 200 uniform draws whose p-value with the parameters estimated is 0.0005 "
+        "(Kolmogorov; 0.00005 for Cramér-von Mises)."
     ),
     "N-85": (
         "`acf`, `pacf` and `ljung_box` on a constant series and at tiny scale: γ̂(0) "
@@ -13765,183 +13766,99 @@ def test_n_83_kpss_variance_floor(case):
     )
 
 
-def _normal_fit_statistics(samples: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Return the Kolmogorov and Cramér-von Mises statistics against fitted normal laws.
-
-    Written without the library: for each row, the normal law F with the row's mean
-    and standard deviation (divisor n, as ``normal.fit``), and over the ordered values
-    D = max_i max(i/n − F(x_(i)), F(x_(i)) − (i − 1)/n) and
-    W² = 1/(12n) + Σ_i (F(x_(i)) − (2i − 1)/(2n))², the forms of ``ks_test`` and
-    ``cvm_test``.
-
-    Parameters
-    ----------
-    samples : numpy.ndarray
-        One sample, or one sample per row.
-
-    Returns
-    -------
-    tuple of numpy.ndarray
-        D and W², one value per row.
-    """
-    ordered = np.sort(np.atleast_2d(np.asarray(samples, dtype=float)), axis=1)
-    n = ordered.shape[1]
-    standardised = (ordered - ordered.mean(axis=1, keepdims=True)) / ordered.std(
-        axis=1, keepdims=True
-    )
-    cdf = scipy.special.ndtr(standardised)
-    i = np.arange(1, n + 1)
-    d = np.maximum(np.max(i / n - cdf, axis=1), np.max(cdf - (i - 1) / n, axis=1))
-    w2 = np.sum((cdf - (2 * i - 1) / (2 * n)) ** 2, axis=1) + 1 / (12 * n)
-    return d, w2
-
-
-@cache
-def _normal_fit_null_laws() -> tuple[np.ndarray, np.ndarray]:
-    """Return the null laws of D and W² for the normal family, both parameters fitted.
-
-    They are the statistics of :func:`_normal_fit_statistics` over 20,000 samples of
-    200 standard normals, one draw of shape (20000, 200) from NumPy's generator seeded
-    1; neither law depends on the true mean and standard deviation, since both
-    statistics are unchanged by a shift and a rescaling of the sample.
-
-    Returns
-    -------
-    tuple of numpy.ndarray
-        The 20,000 values of D and of W².
-    """
-    return _normal_fit_statistics(
-        np.random.default_rng(1).standard_normal((20000, 200))
-    )
+# The number of bootstrap replicates in N-84's calls.
+_N_84_REPLICATES = 99
 
 
 @known_defect("N-84")
-@pytest.mark.heavy
 @pytest.mark.parametrize("gof_test", ["ks", "cvm"])
-def test_n_84_fitter_filter_level(gof_test):
-    """The level of the goodness-of-fit filter of ``univariate_fitter``.
+@pytest.mark.parametrize("fitter", ["univariate_fitter", "batch_univariate_fitter"])
+def test_n_84_fitter_bootstrap_p_value(fitter, gof_test):
+    """The parametric-bootstrap p-values of the goodness-of-fit filter.
 
     N-84: ``univariate_fitter`` (``univariate_fitter.py:226``) and
     ``batch_univariate_fitter`` (``:345``) fit every candidate family to x (``:97``),
     call ``ks_test`` or ``cvm_test`` with the fitted parameters on the same x
     (``:103``), and keep the families whose p-value is at least
-    ``significance_level`` (``:154``); the docstring says that "distributions that
-    fail the test at the given *significance_level* are removed" (``:253-260``). The
-    p-values (``_gof.py:110``, ``:206``) are those of the Kolmogorov and Cramér-von
-    Mises statistics for a law fixed in advance. When the parameters are estimated
-    from the sample, the statistic is computed against a law moved towards the
-    sample, so it is stochastically smaller than under a fixed law and has another
-    null law: for the normal family with both parameters estimated that law does not
-    depend on the true parameters (Lilliefors 1967 tabulated it; Stephens 1974 gives
-    the 5 % point of D as 0.895/(√n − 0.01 + 0.85/√n), against 1.358/√n for a fixed
-    law). A p-value read from the fixed law is then too large, and the filter removes
-    a correctly specified family far less often than the level and a wrong family
-    less often than a test of that level does: over the 20,000 null samples below,
-    the filter at 0.05 removes the normal family from 2 by its Kolmogorov p-value
-    (``scipy.stats.kstwo``) and from none by its Cramér-von Mises one (measured, not
-    asserted). Correct: a correctly specified family is removed with the probability
-    that ``significance_level`` names, the null law of the statistic with the
-    parameters estimated, or the call refuses; how that law is computed is not part
-    of this row.
+    ``significance_level`` (``:154``). The p-values (``_gof.py:110``, ``:206``) are
+    those of the Kolmogorov and Cramér-von Mises statistics for a law fixed in
+    advance. With the parameters estimated from the sample the statistic has another
+    null law, so the filter removes a correctly specified family far less often than
+    the level says: for 200 uniform draws (NumPy's generator seeded 259) the fitter
+    reports p-values 0.0757 (Kolmogorov) and 0.0841 (Cramér-von Mises) for the normal
+    family, whose p-values with the parameters estimated are 0.0005 and 0.00005 (over
+    20,000 simulated samples, measured, not asserted). The project decided on 19
+    December 2026 that both functions take an argument ``n_bootstrap``, the number
+    of replicates of a parametric bootstrap, whose default 0 keeps today's p-values
+    and whose docstring says that they assume known parameters; with
+    ``n_bootstrap = B > 0`` each p-value is a parametric-bootstrap p-value.
 
-    One sample, no Monte Carlo over samples at run time: 200 draws of uniform(0, 1)
-    from NumPy's generator seeded 259. Its statistics against its fitted normal law,
-    from :func:`_normal_fit_statistics`, are D = 0.0896648 and W² = 0.3750921, the
-    values the fitter reports. Two bounds, both computed here without the library,
-    are required through :func:`_require`: (i) the p-value under the null law with the
-    parameters estimated, the share of :func:`_normal_fit_null_laws` at least as
-    large, is at most 0.001 (0.0005 for D, 10 of 20,000 with standard error 0.00016;
-    0.00005 for W², 1 of 20,000); (ii) the fixed-law p-value is at least 0.06
-    (``scipy.stats.kstwo.sf``, 0.0754; ``scipy.stats.cramervonmises`` with the fitted
-    law, 0.0841). Between them, any correct level removes the family (a bootstrap of
-    as few as 99 replicates reaches 0.05 with probability below 3.5e-6 when the
-    true p-value is 0.001), and today's filter keeps it: the fitter's p-values are
-    0.07568 and 0.08415. Control, required before the assertion: 200 standard
-    normals from the generator seeded 0, whose D = 0.0312 and W² = 0.0337 lie below
-    the medians of the null laws (0.0428 and 0.0508), keep the normal family, as
-    they do today (p-values 0.989 and 0.962) and after any repair; a repair that
-    removes every family does not pass. The assertion: the call with
-    ``distributions=[normal]`` and ``significance_level=0.05`` does not keep the
-    normal family, or raises. The refusal it accepts is one that depends on the
-    sample, such as an error where no family is kept; a call that refuses the
-    arguments themselves refuses the control as well, which makes the same call
-    outside :func:`raised`, and the test then fails there with that error. The
-    nearest wrong behaviour the test accepts is today's filter with a larger level:
-    any level above the sample's fixed-law p-value and not above the control's
-    removes the sample and keeps the control, from 0.0757 to 0.988 for the
-    Kolmogorov statistic and from 0.0842 to 0.962 for Cramér-von Mises, twice the
-    level, 0.10, for one. Such a filter stays far from its level: over the 20,000
-    null samples the fixed-law p-value is below 0.10 in 26 of them for the
-    Kolmogorov statistic and in 1 for Cramér-von Mises (measured, not asserted),
-    where a filter of that level removes the family from about 2,000.
+    The test asserts the one property that only a genuine bootstrap has, whatever
+    the family and its null law: with B replicates the p-value is (1 + k)/(B + 1)
+    for an integer k from 0 to B, the number of replicates whose statistic is at
+    least the sample's (the Monte Carlo p-value; Davison and Hinkley 1997, chapter
+    4). Today's p-values
+    lie on no such lattice, and the call refuses the argument with ``TypeError``,
+    which is today's failure. The call: 200 standard normals (NumPy's generator
+    seeded 0), the normal family alone, ``significance_level=0.0`` so that the family
+    and its p-value are always reported, ``n_bootstrap=99`` and the key
+    ``jax.random.PRNGKey(0)`` passed as ``key``, the library's name for the key of
+    its random draws; ``batch_univariate_fitter`` takes the sample as one column.
+    The fixed-law p-values of this sample are 0.989 and 0.962, which times B + 1 are
+    98.9 and 96.2, no integers. Tolerance: (B + 1)·p
+    agrees with the nearest integer in all but the last one or two digits of
+    float64 (:func:`_agrees_to_precision`, κ = 1: one division and one
+    multiplication).
 
-    Not asserted: the size under the null, which would need thousands of fits per
-    run; ``batch_univariate_fitter``, the same filter line, which gives the same
-    decisions on the two samples side by side (measured once);
-    families other than the normal, for which the null law depends on the shape
-    parameters, so that these bounds do not carry over; and the stand-alone p-values
-    of ``ks_test`` and ``cvm_test``, right when the parameters do not come from the
-    sample. In the suite, ``test_gof_filtering_rejects_bad_fits``
-    (``test_fitter.py:62``) removes the normal family from 500 uniform draws, as a
-    correct level does (D = 0.0698, p-value below 1/20,000 with the parameters
-    estimated); ``test_gof_filtering_keeps_good_fits`` (``:81``) keeps it for 500
-    normal draws whose p-value with the parameters estimated is 0.50, as a correct
-    level does, and its Student-t case is not covered by this law;
-    ``test_gof_filtering`` (``:195``) asserts only that each column returns a result,
-    which holds before and after the repair. Measured cost: 5.7 and 6.0 s for the
-    two cases on mains, two compilations of the fitter's graph each; ``heavy`` by
-    that cost.
+    Not asserted: the default ``n_bootstrap=0``, which keeps today's p-values; the
+    sentence of the docstring; that the bootstrap refits the parameters to each
+    replicate, which the lattice does not show (for the uniform sample above, a
+    bootstrap that kept the sample's fitted law would give k near 7, one that refits
+    k near 0); and whether a family
+    whose null law does not depend on its parameters, such as the normal family,
+    may take an exact table in place of replicates, which is open.
     """
-    which = 0 if gof_test == "ks" else 1
-    null = _normal_fit_null_laws()[which]
-    sample = np.random.default_rng(259).uniform(size=200)
-    statistic = float(_normal_fit_statistics(sample)[which][0])
-    null_p = float(np.mean(null >= statistic))
-    if gof_test == "ks":
-        fixed_p = float(scipy.stats.kstwo.sf(statistic, 200))
-    else:
-        fitted_law = scipy.stats.norm(sample.mean(), sample.std())
-        fixed_p = float(scipy.stats.cramervonmises(sample, fitted_law.cdf).pvalue)
-    _require(
-        null_p <= 0.001 and fixed_p >= 0.06,
-        f"{gof_test}: the sample's statistic {statistic!r} has p-value {null_p} with "
-        f"the parameters estimated and {fixed_p} under a fixed law, where the case "
-        "needs at most 0.001 and at least 0.06",
-    )
-    control = np.random.default_rng(0).standard_normal(200)
-    control_statistic = float(_normal_fit_statistics(control)[which][0])
-    _require(
-        control_statistic < float(np.median(null)),
-        f"{gof_test}: the control's statistic {control_statistic!r} is not below the "
-        f"median {float(np.median(null))!r} of the null law",
-    )
-    _, kept = univariate_fitter(
-        jnp.asarray(control),
-        distributions=[normal],
-        gof_test=gof_test,
-        significance_level=0.05,
-    )
-    _require(
-        [result["dist"].name for result in kept] == ["Normal"],
-        f"{gof_test}: the fitter removes the normal family from 200 standard normals",
-    )
-    data = jnp.asarray(sample)
-    returned: dict[str, tuple] = {}
+    sample = np.random.default_rng(0).standard_normal(200)
+    data = jnp.asarray(sample if fitter == "univariate_fitter" else sample[:, None])
+    function = {
+        "univariate_fitter": univariate_fitter,
+        "batch_univariate_fitter": batch_univariate_fitter,
+    }[fitter]
+    key = jax.random.PRNGKey(0)
+    returned: dict[str, object] = {}
 
     def library_call() -> None:
-        returned["result"] = univariate_fitter(
+        returned["value"] = function(
             data,
             distributions=[normal],
             gof_test=gof_test,
-            significance_level=0.05,
+            significance_level=0.0,
+            n_bootstrap=_N_84_REPLICATES,
+            key=key,
         )
 
-    if raised(library_call, Exception):
-        return
-    names = [result["dist"].name for result in returned["result"][1]]
-    assert "Normal" not in names, (
-        f"{gof_test}: the fitter keeps the normal family for 200 uniform draws whose "
-        f"p-value with the parameters estimated is {null_p} (fixed law: {fixed_p:.4f})"
+    assert not raised(library_call, TypeError), (
+        f"{fitter} refuses n_bootstrap={_N_84_REPLICATES} and key with TypeError"
+    )
+    value = returned["value"]
+    _, results = value if fitter == "univariate_fitter" else value[0]
+    p_values = [
+        float(np.asarray(result["gof"]["p_value"]))
+        for result in results
+        if result["dist"].name == "Normal"
+    ]
+    _require(
+        len(p_values) == 1,
+        f"{fitter} reports {len(p_values)} results for the normal family",
+    )
+    scaled = p_values[0] * (_N_84_REPLICATES + 1)
+    nearest = float(np.round(scaled)) if np.isfinite(scaled) else 1.0
+    agree, tolerance = _agrees_to_precision(scaled, nearest, 1.0)
+    assert bool(agree) and 1.0 <= nearest <= _N_84_REPLICATES + 1, (
+        f"{fitter}, {gof_test}, n_bootstrap={_N_84_REPLICATES}: p-value "
+        f"{p_values[0]!r}, which times {_N_84_REPLICATES + 1} is {scaled!r}, not an "
+        f"integer from 1 to {_N_84_REPLICATES + 1} (relative tolerance "
+        f"{float(tolerance):.2e})"
     )
 
 
