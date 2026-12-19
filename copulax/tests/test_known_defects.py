@@ -14564,14 +14564,19 @@ def test_n_83_kpss_variance_floor(case):
     )
 
 
-# The number of bootstrap replicates in N-84's calls.
-_N_84_REPLICATES = 99
+# The samples of N-84's calls, each with its number of bootstrap replicates: 200
+# standard normals with 99, for the lattice of the p-values, and the row's 200 uniform
+# draws with 999, for the refit.
+_N_84_REPLICATES = {"normal": 99, "uniform": 999}
 
 
 @known_defect("N-84")
+@pytest.mark.parametrize(
+    "sample", ["normal", pytest.param("uniform", marks=pytest.mark.heavy)]
+)
 @pytest.mark.parametrize("gof_test", ["ks", "cvm"])
 @pytest.mark.parametrize("fitter", ["univariate_fitter", "batch_univariate_fitter"])
-def test_n_84_fitter_bootstrap_p_value(fitter, gof_test):
+def test_n_84_fitter_bootstrap_p_value(fitter, gof_test, sample):
     """The parametric-bootstrap p-values of the goodness-of-fit filter.
 
     N-84: ``univariate_fitter`` (``univariate_fitter.py:226``) and
@@ -14591,33 +14596,45 @@ def test_n_84_fitter_bootstrap_p_value(fitter, gof_test):
     and whose docstring says that they assume known parameters; with
     ``n_bootstrap = B > 0`` each p-value is a parametric-bootstrap p-value.
 
-    The test asserts the one property that only a genuine bootstrap has, whatever
-    the family and its null law: with B replicates the p-value is (1 + k)/(B + 1)
-    for an integer k from 0 to B, the number of replicates whose statistic is at
-    least the sample's (the Monte Carlo p-value; Davison and Hinkley 1997, chapter
-    4). Today's p-values
-    lie on no such lattice, and the call refuses the argument with ``TypeError``,
-    which is today's failure. The call: 200 standard normals (NumPy's generator
-    seeded 0), the normal family alone, ``significance_level=0.0`` so that the family
-    and its p-value are always reported, ``n_bootstrap=99`` and the key
+    The test asserts two properties of such a p-value, with B replicates and k the
+    number of replicates whose statistic is at least the sample's. The lattice
+    (``sample="normal"``): the p-value is (1 + k)/(B + 1) for an integer k from 0 to
+    B (the Monte Carlo p-value; Davison and Hinkley 1997, chapter 4), on 200 standard
+    normals (NumPy's generator seeded 0) with B = 99. Their fixed-law p-values, 0.989
+    and 0.962, times B + 1 are 98.9 and 96.2, no integers. The refit
+    (``sample="uniform"``): on the uniform sample above with B = 999 the p-value is
+    (1 + k)/(B + 1) with k at most 9, that is at most 0.01. A bootstrap that refits
+    the parameters to each replicate draws k from the binomial law of 999 trials with
+    the sample's p-value with the parameters estimated, so k ≥ 10 has probability
+    1.6e-10 for the Kolmogorov statistic (1.1e-7 were that p-value 0.001) and 2.4e-20
+    for Cramér-von Mises. A bootstrap that scores every replicate against the sample's
+    fitted law without refitting, which also lies on the lattice and is the row's own
+    defect, draws k from 999 trials with the fixed-law p-value, 0.0757 or 0.0841: k
+    near 76 or 84, and k ≤ 9 with probability 3.4e-23 or 1.0e-26. Every call: the
+    normal family alone, ``significance_level=0.0`` so that the family and its
+    p-value are always reported, ``n_bootstrap=B`` and the key
     ``jax.random.PRNGKey(0)`` passed as ``key``, the library's name for the key of
     its random draws; ``batch_univariate_fitter`` takes the sample as one column.
-    The fixed-law p-values of this sample are 0.989 and 0.962, which times B + 1 are
-    98.9 and 96.2, no integers. Tolerance: (B + 1)·p
-    agrees with the nearest integer in all but the last one or two digits of
-    float64 (:func:`_agrees_to_precision`, κ = 1: one division and one
-    multiplication).
+    Today the call refuses the argument with ``TypeError``, which is today's
+    failure. Tolerance: (B + 1)·p agrees with the nearest integer in all but the last
+    one or two digits of float64 (:func:`_agrees_to_precision`, κ = 1: one division
+    and one multiplication). The ``uniform`` cases are heavy: once the argument
+    exists, each call fits the family 1,000 times.
 
     Not asserted: the default ``n_bootstrap=0``, which keeps today's p-values; the
-    sentence of the docstring; that the bootstrap refits the parameters to each
-    replicate, which the lattice does not show (for the uniform sample above, a
-    bootstrap that kept the sample's fitted law would give k near 7, one that refits
-    k near 0); and whether a family
-    whose null law does not depend on its parameters, such as the normal family,
-    may take an exact table in place of replicates, which is open.
+    sentence of the docstring; the convention (1 + k)/(B + 1), which is the test's
+    reading of a parametric-bootstrap p-value (k/B, also in use, fails the lattice);
+    and whether a family whose null law does not depend on its parameters, such as
+    the normal family, may take an exact table in place of replicates, which is
+    open.
     """
-    sample = np.random.default_rng(0).standard_normal(200)
-    data = jnp.asarray(sample if fitter == "univariate_fitter" else sample[:, None])
+    if sample == "normal":
+        draws = np.random.default_rng(0).standard_normal(200)
+    else:
+        draws = np.random.default_rng(259).uniform(size=200)
+    replicates = _N_84_REPLICATES[sample]
+    largest = replicates + 1 if sample == "normal" else 10
+    data = jnp.asarray(draws if fitter == "univariate_fitter" else draws[:, None])
     function = {
         "univariate_fitter": univariate_fitter,
         "batch_univariate_fitter": batch_univariate_fitter,
@@ -14631,12 +14648,12 @@ def test_n_84_fitter_bootstrap_p_value(fitter, gof_test):
             distributions=[normal],
             gof_test=gof_test,
             significance_level=0.0,
-            n_bootstrap=_N_84_REPLICATES,
+            n_bootstrap=replicates,
             key=key,
         )
 
     assert not raised(library_call, TypeError), (
-        f"{fitter} refuses n_bootstrap={_N_84_REPLICATES} and key with TypeError"
+        f"{fitter} refuses n_bootstrap={replicates} and key with TypeError"
     )
     value = returned["value"]
     _, results = value if fitter == "univariate_fitter" else value[0]
@@ -14649,14 +14666,13 @@ def test_n_84_fitter_bootstrap_p_value(fitter, gof_test):
         len(p_values) == 1,
         f"{fitter} reports {len(p_values)} results for the normal family",
     )
-    scaled = p_values[0] * (_N_84_REPLICATES + 1)
+    scaled = p_values[0] * (replicates + 1)
     nearest = float(np.round(scaled)) if np.isfinite(scaled) else 1.0
     agree, tolerance = _agrees_to_precision(scaled, nearest, 1.0)
-    assert bool(agree) and 1.0 <= nearest <= _N_84_REPLICATES + 1, (
-        f"{fitter}, {gof_test}, n_bootstrap={_N_84_REPLICATES}: p-value "
-        f"{p_values[0]!r}, which times {_N_84_REPLICATES + 1} is {scaled!r}, not an "
-        f"integer from 1 to {_N_84_REPLICATES + 1} (relative tolerance "
-        f"{float(tolerance):.2e})"
+    assert bool(agree) and 1.0 <= nearest <= largest, (
+        f"{fitter}, {gof_test}, the {sample} sample, n_bootstrap={replicates}: "
+        f"p-value {p_values[0]!r}, which times {replicates + 1} is {scaled!r}, not an "
+        f"integer from 1 to {largest} (relative tolerance {float(tolerance):.2e})"
     )
 
 
