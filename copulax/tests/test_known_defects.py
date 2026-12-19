@@ -573,6 +573,13 @@ KNOWN_DEFECTS: dict[str, str] = {
         "moments, it returns the median for μ and β from the likelihood's score, so "
         "the fitted mean, variance and kurtosis are not the sample's."
     ),
+    "N-29": (
+        '`mvt_gh.fit` and `mvt_skewed_t.fit` with `method="em"`, the default: The '
+        "`cov_method` argument, documented as used for the start of both methods, has "
+        "no effect under `em`, which starts from Pearson's covariance whatever is "
+        "passed, where the project decided on 19 December 2026 that the EM start "
+        "takes its covariance from `cov_method`."
+    ),
     "N-30": (
         '`fit_copula(u, corr_method="kendall")` of the elliptical copulas: The fitted '
         "correlation matrix is Kendall's τ itself, not sin(πτ/2), 0.319 where the "
@@ -890,13 +897,6 @@ KNOWN_DEFECTS: dict[str, str] = {
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
 # behaviour is a project decision still to be taken, so no test can assert it yet.
 UNDECIDED: dict[str, str] = {
-    "N-29": (
-        '`mvt_gh.fit` and `mvt_skewed_t.fit` with `method="em"`, the default: The '
-        "`cov_method` argument, documented as used for the start of both methods, has "
-        "no effect under `em`, which starts from Pearson's covariance whatever is "
-        "passed. Should the EM start follow `cov_method`, should `em` refuse the "
-        "argument, or should the documentation say that `em` does not use it?"
-    ),
     "N-48": (
         '`fit_copula(u, corr_method="spearman")` of the elliptical and normal-mixture '
         'copulas, and `cov(x, method="spearman")`: The fit takes Spearman\'s ρ of the '
@@ -9775,6 +9775,170 @@ def test_n_28_gen_normal_method_of_moments(moment):
     assert abs(observed / expected - 1.0) <= 1e-8, (
         f'gen_normal.fit(method="mom") ({mu:.6f}, {alpha:.6f}, {beta:.6f}): the '
         f"fitted law's {moment} is {observed!r}, the sample's {expected!r}"
+    )
+
+
+def _gh_sample(n: int, dim: int, seed: int) -> np.ndarray:
+    """Draw points of a generalised hyperbolic law, in NumPy and SciPy.
+
+    The law is the normal mean-variance mixture X = μ + Wγ + √W·AZ with W from the
+    GIG law with λ = −1/2 and χ = ψ = 1 (``scipy.stats.geninvgauss`` with p = λ,
+    b = √(χψ) and scale √(χ/ψ)) and Z standard normal in ``dim`` dimensions: the GH
+    law of McNeil, Frey and Embrechts (2005, section 3.2.2), the library's. In one
+    dimension μ = 1, γ = 0.5 and A = 2; in two or three, μ = 0,
+    γ = (0.5, −0.3, 0.2) cut to ``dim`` values and A the lower-triangular matrix
+    with rows (1, 0, 0), (0.6, 0.8, 0) and (0.2, −0.3, 0.9) cut to ``dim`` by
+    ``dim``. With ``numpy.random.default_rng(seed)`` the ``n`` values of W are drawn
+    first, then Z.
+
+    Parameters
+    ----------
+    n : int
+        The number of points.
+    dim : int
+        The dimension, 1, 2 or 3.
+    seed : int
+        The seed of ``numpy.random.default_rng``.
+
+    Returns
+    -------
+    numpy.ndarray
+        The points, of shape ``(n,)`` in one dimension and ``(n, dim)`` otherwise.
+    """
+    rng = np.random.default_rng(seed)
+    w = scipy.stats.geninvgauss.rvs(-0.5, 1.0, scale=1.0, size=n, random_state=rng)
+    if dim == 1:
+        mu, gamma, factor = np.array([1.0]), np.array([0.5]), np.array([[2.0]])
+    else:
+        mu = np.zeros(dim)
+        gamma = np.array([0.5, -0.3, 0.2])[:dim]
+        factor = np.array([[1.0, 0.0, 0.0], [0.6, 0.8, 0.0], [0.2, -0.3, 0.9]])[
+            :dim, :dim
+        ]
+    z = rng.standard_normal((n, dim)) @ factor.T
+    x = mu + w[:, None] * gamma + np.sqrt(w)[:, None] * z
+    return x[:, 0] if dim == 1 else x
+
+
+def _as_correlation(matrix: object) -> np.ndarray:
+    """Return a covariance or dispersion matrix divided by its diagonal's roots.
+
+    The result, D⁻¹·M·D⁻¹ with D the square roots of the diagonal of M, does not
+    depend on a positive factor of M, so it compares matrices whose scale is set by a
+    convention, such as the divisor of a covariance or the normalisation of a
+    mixing law, through their correlations alone.
+
+    Parameters
+    ----------
+    matrix : array_like
+        A symmetric matrix with a positive diagonal.
+
+    Returns
+    -------
+    numpy.ndarray
+        Its correlation matrix, in float64.
+    """
+    values = np.asarray(matrix, dtype=float)
+    scales = np.sqrt(np.diag(values))
+    return values / np.outer(scales, scales)
+
+
+def _normwise_condition(matrix: np.ndarray) -> np.ndarray:
+    """Return the normwise relative condition number of each entry of a matrix.
+
+    A change of the matrix A by a relative amount δ in the spectral norm changes the
+    entry a_ij by up to δ·‖A‖₂, so relative to that entry by δ·‖A‖₂/|a_ij|: that
+    factor is the entry's condition number. It is the κ of
+    :func:`_agrees_to_precision` for an entry of a matrix that may pass through a
+    factorisation, such as a Cholesky factor or an eigendecomposition, whose
+    rounding is small relative to the norm of the matrix and not to each entry.
+
+    Parameters
+    ----------
+    matrix : numpy.ndarray
+        The reference matrix, square, with no zero entry.
+
+    Returns
+    -------
+    numpy.ndarray
+        ‖A‖₂/|a_ij| for each entry.
+    """
+    matrix = np.asarray(matrix, dtype=float)
+    return np.linalg.norm(matrix, 2) / np.abs(matrix)
+
+
+@known_defect("N-29")
+@pytest.mark.parametrize("family", ["mvt_gh", "mvt_skewed_t"])
+def test_n_29_em_start_cov_method(family):
+    """The start of the default EM fit of ``mvt_gh`` and ``mvt_skewed_t``.
+
+    N-29: ``fit`` calls ``_fit_em`` without ``cov_method`` (``mvt_gh.py:503-505``,
+    ``mvt_skewed_t.py:476-478``), and ``_fit_em`` starts from ``cov(x, "pearson")``
+    (``mvt_gh.py:428``, ``mvt_skewed_t.py:400``), while ``fit`` documents
+    ``cov_method`` as the "Covariance estimator used for initialisation (both
+    methods)". So under ``method="em"``, the default, the argument has no effect:
+    the outputs are bit-identical whatever is passed. The project decided on 19
+    December 2026 that the EM takes its starting covariance from ``cov_method``,
+    and that the default start is the sample mean and covariance with γ = 0 (McNeil,
+    Frey and Embrechts 2005, Algorithm 3.14).
+
+    The start is read where nothing else acts on it: with ``maxiter=0`` the EM runs
+    no iteration (its ``lax.scan`` has length 0) and the fit returns its start. With
+    ``cov_method="pp_kendall"``, whose matrix is D·sin(πτ̂/2)·D, the correlations of
+    the returned Σ are then sin(πτ̂/2), τ̂ from ``scipy.stats.kendalltau`` (the
+    sample has no ties). Correlations, Σ divided by the roots of its diagonal
+    (:func:`_as_correlation`), because neither the divisor of the covariance nor a
+    positive factor that a normalisation of the mixing law puts on Σ changes them.
+    ``"pp_kendall"`` and not ``"kendall"`` or ``"spearman"``, which rows N-47 and
+    N-48 may turn into refusals. The sample: 500 points of the three-dimensional GH
+    law of :func:`_gh_sample`, seed 1, heavy-tailed and skewed, so that the Pearson
+    correlations, 0.299109, 0.211752 and −0.246092, lie far from sin(πτ̂/2),
+    0.409672, 0.174354 and −0.163631 (largest difference 0.1106, required above
+    0.05 so that the case tells the two starts apart). Today both families return
+    the Pearson correlations at ``maxiter=0`` with every ``cov_method``, and at the
+    default 100 iterations bit-identical outputs as well.
+
+    Tolerance: each correlation agrees with sin(πτ̂/2) in all but the last one or two
+    digits of float64 (:func:`_agrees_to_precision`), with κ the entry's normwise
+    condition number (:func:`_normwise_condition`, 3.4 to 8.6 off the diagonal
+    here), since a start may pass through a Cholesky factor or a repair by
+    eigenvalues, as the ``ldmle`` path's ``prepare_sample_cov`` does. Not asserted:
+    the γ = 0 of the default start, which ``mvt_gh`` has today and ``mvt_skewed_t``
+    does not (its start takes γ from the marginal skewness); the iterations after
+    the start; and the ``ldmle`` path, which uses ``cov_method`` today.
+    """
+    x = _gh_sample(500, 3, 1)
+    tau = np.eye(3)
+    for i, j in combinations(range(3), 2):
+        tau[i, j] = tau[j, i] = scipy.stats.kendalltau(x[:, i], x[:, j]).statistic
+    expected = np.sin(0.5 * np.pi * tau)
+    _require_finite(expected, "sin(πτ̂/2)")
+    gap = float(np.abs(np.corrcoef(x.T) - expected).max())
+    _require(
+        gap > 0.05,
+        f"the Pearson correlations lie only {gap:.3g} from sin(πτ̂/2), so the case "
+        "cannot tell the two starts apart",
+    )
+    model = {"mvt_gh": mvt_gh, "mvt_skewed_t": mvt_skewed_t}[family]
+    start = jax.block_until_ready(
+        model.fit(jnp.asarray(x), method="em", cov_method="pp_kendall", maxiter=0)
+    )
+    observed = _as_correlation(start.params["sigma"])
+    agree, tolerance = _agrees_to_precision(
+        observed, expected, _normwise_condition(expected)
+    )
+    worst = tuple(
+        int(i)
+        for i in np.unravel_index(
+            np.argmax(np.abs(observed - expected)), expected.shape
+        )
+    )
+    assert bool(np.all(agree)), (
+        f'{family}.fit(x, method="em", cov_method="pp_kendall", maxiter=0): the '
+        f"start's correlations {observed[np.triu_indices(3, 1)].tolist()}, where "
+        f"sin(πτ̂/2) is {expected[np.triu_indices(3, 1)].tolist()}; entry {worst} is "
+        f"{float(observed[worst])!r} for {float(expected[worst])!r} (relative "
+        f"tolerance {float(tolerance[worst]):.2e})"
     )
 
 
