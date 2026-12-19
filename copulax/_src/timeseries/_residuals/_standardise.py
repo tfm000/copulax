@@ -51,6 +51,7 @@ import numpy as np
 from jax import Array
 from jax.typing import ArrayLike
 
+from copulax._src._constants import as_working_float
 from copulax._src._distributions import Univariate
 from copulax._src._interval_maps import MAPFUNS
 from copulax._src.timeseries._residuals._registry import (
@@ -82,16 +83,19 @@ from copulax._src.timeseries._residuals._registry import (
 # added to the whitelist.  100-point Gauss-Legendre on :math:`[-1, 1]`
 # is exact for polynomials of degree 199, ample headroom for the
 # transformed integrands of every distribution on the whitelist.
-_GL_NODES, _GL_WEIGHTS = np.polynomial.legendre.leggauss(100)
-_GL_NODES_JAX = jnp.asarray(_GL_NODES, dtype=float)
-_GL_WEIGHTS_JAX = jnp.asarray(_GL_WEIGHTS, dtype=float)
+#
+# The nodes and weights are held in NumPy float64 and converted to the
+# session's floating dtype where they are read
+# (``copulax._src._constants``), so they follow 64-bit mode whether it is
+# switched on before or after the import.
+_GL_NODES_SRC, _GL_WEIGHTS_SRC = np.polynomial.legendre.leggauss(100)
 
 # Tiny offset from the open boundaries of [-1, 1].  The infinite-
 # interval maps in ``copulax._src._interval_maps.MAPFUNS`` have
 # ``1/(1\pm t)^2`` Jacobians at :math:`t = \pm 1`, so we stay strictly
 # inside.  Matches ``copulax/_src/univariate/_cdf.py``'s ``_T_EPS``.
 _T_EPS: float = 1e-6
-_GL_NODES_INTERIOR_JAX = jnp.clip(_GL_NODES_JAX, -1.0 + _T_EPS, 1.0 - _T_EPS)
+_GL_NODES_INTERIOR_SRC = np.clip(_GL_NODES_SRC, -1.0 + _T_EPS, 1.0 - _T_EPS)
 
 
 class _Standardisable(Protocol):
@@ -354,8 +358,8 @@ class StandardisedResidual:
             pdf_val = self.pdf(x_val, shape_params)
             return integrand_func(x_val) * pdf_val * dxdt
 
-        kernel_vals = jax.vmap(_kernel)(_GL_NODES_INTERIOR_JAX)
-        return jnp.sum(_GL_WEIGHTS_JAX * kernel_vals)
+        kernel_vals = jax.vmap(_kernel)(as_working_float(_GL_NODES_INTERIOR_SRC))
+        return jnp.sum(as_working_float(_GL_WEIGHTS_SRC) * kernel_vals)
 
     def _integrate_positive_half_line(
         self,
@@ -372,8 +376,8 @@ class StandardisedResidual:
             pdf_val = self.pdf(x_val, shape_params)
             return integrand_func(x_val) * pdf_val * dxdt
 
-        kernel_vals = jax.vmap(_kernel)(_GL_NODES_INTERIOR_JAX)
-        return jnp.sum(_GL_WEIGHTS_JAX * kernel_vals)
+        kernel_vals = jax.vmap(_kernel)(as_working_float(_GL_NODES_INTERIOR_SRC))
+        return jnp.sum(as_working_float(_GL_WEIGHTS_SRC) * kernel_vals)
 
     def expected_z2_negative(self, shape_params: dict) -> Array:
         r"""Truncated second moment :math:`\kappa = \mathbb{E}[z^2

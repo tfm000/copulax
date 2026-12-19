@@ -48,6 +48,7 @@ This library is designed for use cases ranging from machine learning to finance.
 - [Table of contents](#table-of-contents)
 - [Documentation](#documentation)
 - [Installation](#installation)
+- [Precision](#precision)
 - [Quick Start](#quick-start)
 - [Saving and Loading](#saving-and-loading)
 - [Low-Dimensional Optimization](#low-dimensional-optimization)
@@ -70,6 +71,18 @@ pip install copulax
 ```
 
 A pinned `uv.lock` is also committed for reproducible development environments — clone the repo and run `uv sync --frozen --extra dev` to install the exact dependency set used by maintainers.
+
+## Precision
+
+JAX computes in single precision (`float32`) unless 64-bit mode is switched on. For double precision (`float64`), call this once, at the start of your program:
+
+```python
+import jax
+
+jax.config.update("jax_enable_x64", True)
+```
+
+CopulAX holds no array made when it is imported, so its constants follow the precision of the session at the time of each call, and it does not matter whether this line comes before or after `import copulax`. Inputs keep the dtype they are given: the library does not convert them to the session's precision, and JAX's usual type promotion applies where they meet its constants.
 
 ## Quick Start
 

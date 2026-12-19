@@ -212,23 +212,10 @@ KNOWN_DEFECTS: dict[str, str] = {
         "`jax.grad` of `gen_normal.ppf` at q=0.5: NaN at the median: on the default "
         "path for q and β, on the Brent path for μ, α and β."
     ),
-    "B3-2": (
-        "`gig.logpdf` with x64 enabled after import: Import-time constants stay at "
-        "float32 accuracy."
-    ),
-    "B3-3": (
-        "`gig.cdf` with x64 enabled after import: Import-time constants stay at "
-        "float32 accuracy."
-    ),
-    "B3-4": "`skewed_t.cdf` with x64 enabled after import: The cdf shifts by 2.3e-8.",
     "A3-1": (
         "`copulax.special.stdtr` and `student_t.cdf`, ν-derivative: The autodiff "
         "ν-derivative of the t cdf is hard-coded to 0; the ppf's ν-derivative is also "
         "0, through the implicit-function rule."
-    ),
-    "B3-1": (
-        "`copulax.special.log_kv` with x64 enabled after import: Import-time constants "
-        "stay at float32 accuracy."
     ),
     "B7-4": (
         "`copulax.special.log_kv` order-derivative at small argument: The Bessel "
@@ -400,10 +387,6 @@ KNOWN_DEFECTS: dict[str, str] = {
         "`n_params`, `aic` and `bic` of "
         "`ArmaGarch((1, 1), IGARCH, (1, 1), residual_dist=normal)`: Counts 6 "
         "parameters, not 5 (β=1−α is not free), so AIC is 2 too high."
-    ),
-    "D-4a-24": (
-        "GARCH `standard_errors_` when x64 is enabled after `import copulax`: Standard "
-        "errors become NaN on return-scale data."
     ),
     "D-4a-25": (
         "fit warning text of the time-series models: The warning points to "
@@ -985,7 +968,25 @@ NO_TEST: dict[str, str] = {
 
 # id -> the value it had in KNOWN_DEFECTS. A defect that has been fixed; its test no
 # longer carries the mark.
-FIXED: dict[str, str] = {}
+FIXED: dict[str, str] = {
+    "B3-2": (
+        "`gig.logpdf` with x64 enabled after import: Import-time constants stay at "
+        "float32 accuracy."
+    ),
+    "B3-3": (
+        "`gig.cdf` with x64 enabled after import: Import-time constants stay at "
+        "float32 accuracy."
+    ),
+    "B3-4": "`skewed_t.cdf` with x64 enabled after import: The cdf shifts by 2.3e-8.",
+    "B3-1": (
+        "`copulax.special.log_kv` with x64 enabled after import: Import-time constants "
+        "stay at float32 accuracy."
+    ),
+    "D-4a-24": (
+        "GARCH `standard_errors_` when x64 is enabled after `import copulax`: Standard "
+        "errors become NaN on return-scale data."
+    ),
+}
 
 # The number of defects the status audit of December 2026 registered. Each is a key of
 # exactly one of the four tables above.
@@ -2920,7 +2921,6 @@ result = {
 """
 
 
-@known_defect("B3-2")
 def test_b3_2_gig_logpdf_import_order():
     """The GIG log-density when 64-bit mode is enabled after ``import copulax``.
 
@@ -2948,7 +2948,6 @@ def test_b3_2_gig_logpdf_import_order():
     )
 
 
-@known_defect("B3-3")
 def test_b3_3_gig_cdf_import_order():
     """The GIG cdf when 64-bit mode is enabled after ``import copulax``.
 
@@ -3010,7 +3009,6 @@ def test_b3_3_gig_cdf_import_order():
     )
 
 
-@known_defect("B3-4")
 def test_b3_4_skewed_t_cdf_import_order():
     """The skewed-t cdf when 64-bit mode is enabled after ``import copulax``.
 
@@ -3106,7 +3104,6 @@ def test_a3_1_student_t_nu_derivative(case):
     )
 
 
-@known_defect("B3-1")
 def test_b3_1_log_kv_x64_after_import():
     """The log Bessel function when 64-bit mode is enabled after ``import copulax``.
 
@@ -6922,7 +6919,6 @@ def _return_scale_fit_snippet(*, enable_x64_after_import: bool) -> str:
     )
 
 
-@known_defect("D-4a-24")
 @pytest.mark.heavy
 def test_d_4a_24_garch_errors_import_order():
     """GARCH standard errors when 64-bit mode is enabled after ``import copulax``.

@@ -50,7 +50,7 @@ class OLSResult(NamedTuple):
             ``statsmodels``' ``OLSResults.rsquared_adj``.
         ill_conditioned: boolean scalar — ``True`` when the Gram matrix
             :math:`X^T X` is numerically singular (condition number
-            above :data:`copulax._src.timeseries._se._COND_THRESHOLD`).
+            above :func:`copulax._src.timeseries._se._cond_threshold`).
             When set, ``beta`` / ``standard_errors`` / ``t_stats`` are
             ``NaN`` (the honest diagnostic) rather than a finite but
             meaningless value.  Callers that only need

@@ -12,7 +12,7 @@ Provenance of the vendored numbers (see attribution block at the
 bottom of this file for the full BSD-3 notice):
 
 * The asymptotic response surface for the 1% / 5% / 10% critical
-  values (``tau_2010s``) comes from MacKinnon (2010) — *Critical
+  values (statsmodels' ``tau_2010s``) comes from MacKinnon (2010) — *Critical
   Values for Cointegration Tests*, Queen's University Working Paper
   1227 — for the ``c`` (constant) and ``ct`` (constant + trend)
   regressions.  The ``n`` (no constant) row is unchanged from
@@ -20,7 +20,7 @@ bottom of this file for the full BSD-3 notice):
   case (statsmodels notes this in its ``mackinnoncrit`` docstring).
 
 * The continuous p-value polynomial coefficients
-  (``tau_*_smallp`` / ``tau_*_largep`` plus the
+  (statsmodels' ``tau_*_smallp`` / ``tau_*_largep`` plus the
   ``tau_star_*`` / ``tau_min_*`` / ``tau_max_*`` cutoffs) come from
   MacKinnon (1994) — *Approximate Asymptotic Distribution Functions
   for Unit-Root and Cointegration Tests*, JBES 12.2.  MacKinnon (2010)
@@ -38,8 +38,11 @@ statsmodels' source are not used here and were trimmed out.
 from __future__ import annotations
 
 import jax.numpy as jnp
+import numpy as np
 from jax import Array
 from jax.scipy.stats import norm
+
+from copulax._src._constants import as_working_float
 
 # =====================================================================
 # 1994 polynomial cutoffs — vendored verbatim from
@@ -65,11 +68,13 @@ _tau_stars = {"n": tau_star_nc, "c": tau_star_c, "ct": tau_star_ct}
 # =====================================================================
 # 1994 polynomial coefficients (small p) — vendored verbatim from
 # statsmodels.tsa.adfvalues lines 42-67 (n / c / ct; ctt dropped).
-# After the post-multiplication by ``small_scaling`` each ``tau_*_smallp``
-# is a (6, 3) JAX array; row 0 is the N=1 case.
+# Each table is held unscaled as a (6, 3) NumPy float64 source, with the
+# column scaling ``_SMALL_SCALING_SRC`` kept apart; row 0 is the N=1 case.
+# The scaled coefficients are formed at each call by
+# :func:`_scaled_coefficients`.
 # =====================================================================
 
-small_scaling = jnp.asarray([1, 1, 1e-2])
+_SMALL_SCALING_SRC = np.asarray([1, 1, 1e-2], dtype=np.float64)
 _tau_nc_smallp_raw = [
     [0.6344, 1.2378, 3.2496],
     [1.9129, 1.3857, 3.5322],
@@ -78,7 +83,6 @@ _tau_nc_smallp_raw = [
     [4.0999, 1.5533, 3.59],
     [4.5388, 1.5344, 2.9807],
 ]
-tau_nc_smallp: Array = jnp.asarray(_tau_nc_smallp_raw) * small_scaling
 
 _tau_c_smallp_raw = [
     [2.1659, 1.4412, 3.8269],
@@ -88,7 +92,6 @@ _tau_c_smallp_raw = [
     [4.5509, 1.5338, 2.9545],
     [5.1399, 1.6036, 3.4445],
 ]
-tau_c_smallp: Array = jnp.asarray(_tau_c_smallp_raw) * small_scaling
 
 _tau_ct_smallp_raw = [
     [3.2512, 1.6047, 4.9588],
@@ -98,19 +101,24 @@ _tau_ct_smallp_raw = [
     [5.0722, 1.5634, 2.9472],
     [5.53, 1.5914, 3.0392],
 ]
-tau_ct_smallp: Array = jnp.asarray(_tau_ct_smallp_raw) * small_scaling
 
-_tau_smallps = {"n": tau_nc_smallp, "c": tau_c_smallp, "ct": tau_ct_smallp}
+_TAU_SMALLP_RAW_SRC: dict[str, np.ndarray] = {
+    "n": np.asarray(_tau_nc_smallp_raw, dtype=np.float64),
+    "c": np.asarray(_tau_c_smallp_raw, dtype=np.float64),
+    "ct": np.asarray(_tau_ct_smallp_raw, dtype=np.float64),
+}
 
 
 # =====================================================================
 # 1994 polynomial coefficients (large p) — vendored verbatim from
 # statsmodels.tsa.adfvalues lines 87-110 (n / c / ct; ctt dropped).
-# After the post-multiplication by ``large_scaling`` each ``tau_*_largep``
-# is a (6, 4) JAX array; row 0 is the N=1 case.
+# Each table is held unscaled as a (6, 4) NumPy float64 source, with the
+# column scaling ``_LARGE_SCALING_SRC`` kept apart; row 0 is the N=1 case.
+# The scaled coefficients are formed at each call by
+# :func:`_scaled_coefficients`.
 # =====================================================================
 
-large_scaling = jnp.asarray([1, 1e-1, 1e-1, 1e-2])
+_LARGE_SCALING_SRC = np.asarray([1, 1e-1, 1e-1, 1e-2], dtype=np.float64)
 _tau_nc_largep_raw = [
     [0.4797, 9.3557, -0.6999, 3.3066],
     [1.5578, 8.558, -2.083, -3.3549],
@@ -119,7 +127,6 @@ _tau_nc_largep_raw = [
     [3.2684, 6.8051, -2.6778, -3.4972],
     [3.7268, 7.167, -2.3648, -2.8288],
 ]
-tau_nc_largep: Array = jnp.asarray(_tau_nc_largep_raw) * large_scaling
 
 _tau_c_largep_raw = [
     [1.7339, 9.3202, -1.2745, -1.0368],
@@ -129,7 +136,6 @@ _tau_c_largep_raw = [
     [3.5049, 5.2098, -2.9158, -3.3468],
     [3.9489, 5.8933, -2.5359, -2.721],
 ]
-tau_c_largep: Array = jnp.asarray(_tau_c_largep_raw) * large_scaling
 
 _tau_ct_largep_raw = [
     [2.5261, 6.1654, -3.7956, -6.0285],
@@ -139,16 +145,19 @@ _tau_ct_largep_raw = [
     [4.0712, 6.6428, -2.3464, -2.546],
     [4.4735, 7.1757, -2.0681, -2.1196],
 ]
-tau_ct_largep: Array = jnp.asarray(_tau_ct_largep_raw) * large_scaling
 
-_tau_largeps = {"n": tau_nc_largep, "c": tau_c_largep, "ct": tau_ct_largep}
+_TAU_LARGEP_RAW_SRC: dict[str, np.ndarray] = {
+    "n": np.asarray(_tau_nc_largep_raw, dtype=np.float64),
+    "c": np.asarray(_tau_c_largep_raw, dtype=np.float64),
+    "ct": np.asarray(_tau_ct_largep_raw, dtype=np.float64),
+}
 
 
 # =====================================================================
 # 2010 critical-value response surface — vendored verbatim from
 # statsmodels.tsa.adfvalues lines 318-446 (n / c / ct; ctt dropped).
 #
-# Each ``tau_*_2010`` array has shape (N_dim, 3, 4):
+# Each table is held as a NumPy float64 source of shape (N_dim, 3, 4):
 #   axis 0: number of cointegrating series (N=1, 2, ..., 12 for c/ct;
 #           N=1 only for n)
 #   axis 1: significance level — [1%, 5%, 10%]
@@ -169,7 +178,6 @@ _tau_nc_2010_raw = [
         [-1.61682, 0.2656, -2.714, 25.364],
     ]
 ]
-tau_nc_2010: Array = jnp.asarray(_tau_nc_2010_raw)
 
 _tau_c_2010_raw = [
     [
@@ -233,7 +241,6 @@ _tau_c_2010_raw = [
         [-5.83724, -29.9864, -2.686, 184.116],
     ],
 ]
-tau_c_2010: Array = jnp.asarray(_tau_c_2010_raw)
 
 _tau_ct_2010_raw = [
     [
@@ -297,29 +304,58 @@ _tau_ct_2010_raw = [
         [-6.03650, -33.2381, -6.606, 317.776],
     ],
 ]
-tau_ct_2010: Array = jnp.asarray(_tau_ct_2010_raw)
 
-tau_2010s = {"n": tau_nc_2010, "c": tau_c_2010, "ct": tau_ct_2010}
+_TAU_2010_SRC: dict[str, np.ndarray] = {
+    "n": np.asarray(_tau_nc_2010_raw, dtype=np.float64),
+    "c": np.asarray(_tau_c_2010_raw, dtype=np.float64),
+    "ct": np.asarray(_tau_ct_2010_raw, dtype=np.float64),
+}
 
 
 # =====================================================================
 # JAX reimplementation of statsmodels' ``mackinnonp`` (and asymptotic
 # critical-value reporter) for N=1.
 #
-# Hot-path JAX arrays are pre-converted at module load so the JIT
-# trace doesn't see numpy → jax conversions in the critical path.
-# Keys are always Python strings; static under jax.jit via
-# ``static_argnames=("regression",)``.
+# The N=1 rows are held as NumPy float64 sources and converted to the
+# session's floating dtype by the functions below, at each call (or
+# trace), so they follow 64-bit mode whether it is switched on before or
+# after the import (``copulax._src._constants``).  Keys are always Python
+# strings; static under jax.jit via ``static_argnames=("regression",)``.
 # =====================================================================
 
 _TAU_STAR_N1 = {k: float(v[0]) for k, v in _tau_stars.items()}
 _TAU_MIN_N1 = {k: float(v[0]) for k, v in _tau_mins.items()}
 _TAU_MAX_N1 = {k: float(v[0]) for k, v in _tau_maxs.items()}
-_TAU_SMALLP_N1 = {k: jnp.asarray(v[0], dtype=float) for k, v in _tau_smallps.items()}
-_TAU_LARGEP_N1 = {k: jnp.asarray(v[0], dtype=float) for k, v in _tau_largeps.items()}
-_TAU_2010_N1_ASYMPTOTIC = {
-    k: jnp.asarray(v[0, :, 0], dtype=float) for k, v in tau_2010s.items()
+_TAU_SMALLP_RAW_N1_SRC: dict[str, np.ndarray] = {
+    k: v[0] for k, v in _TAU_SMALLP_RAW_SRC.items()
 }
+_TAU_LARGEP_RAW_N1_SRC: dict[str, np.ndarray] = {
+    k: v[0] for k, v in _TAU_LARGEP_RAW_SRC.items()
+}
+_TAU_2010_N1_ASYMPTOTIC_SRC: dict[str, np.ndarray] = {
+    k: v[0, :, 0] for k, v in _TAU_2010_SRC.items()
+}
+
+
+def _scaled_coefficients(raw_src: np.ndarray, scaling_src: np.ndarray) -> Array:
+    """Return MacKinnon's polynomial coefficients in the session's float dtype.
+
+    statsmodels stores each coefficient table unscaled, with a column scaling
+    that multiplies it.  The two sources are converted to the session's
+    floating dtype separately and multiplied there, which is the operation a
+    table built in that dtype performs: rounding the double-precision product
+    instead would move up to four coefficients of a single-precision session
+    by up to 6e-8.
+
+    Args:
+        raw_src: The unscaled coefficients, a NumPy float64 array.
+        scaling_src: The column scaling, a NumPy float64 array that
+            broadcasts against ``raw_src``.
+
+    Returns:
+        ``raw_src * scaling_src`` computed in the session's floating dtype.
+    """
+    return as_working_float(raw_src) * as_working_float(scaling_src)
 
 
 def mackinnonp_jit(teststat: Array, regression: str) -> Array:
@@ -356,8 +392,12 @@ def mackinnonp_jit(teststat: Array, regression: str) -> Array:
     tau_star = _TAU_STAR_N1[regression]
     tau_min = _TAU_MIN_N1[regression]
     tau_max = _TAU_MAX_N1[regression]
-    smallp = _TAU_SMALLP_N1[regression]
-    largep = _TAU_LARGEP_N1[regression]
+    smallp = _scaled_coefficients(
+        _TAU_SMALLP_RAW_N1_SRC[regression], _SMALL_SCALING_SRC
+    )
+    largep = _scaled_coefficients(
+        _TAU_LARGEP_RAW_N1_SRC[regression], _LARGE_SCALING_SRC
+    )
 
     stat = jnp.asarray(teststat, dtype=float)
     # Both polynomial branches; ``jnp.polyval`` follows numpy's
@@ -381,7 +421,7 @@ def mackinnon_asymptotic_crit(regression: str) -> Array:
     r"""Asymptotic 1% / 5% / 10% critical values for the ADF τ-statistic.
 
     For ``c`` and ``ct`` regressions these are the MacKinnon (2010)
-    response-surface intercepts (β_∞ column of ``tau_2010s``); for
+    response-surface intercepts (β_∞ column of statsmodels' ``tau_2010s``); for
     ``n`` they are the MacKinnon (1996) values that the 2010 paper
     deliberately did not update (statsmodels documents this in its
     ``mackinnoncrit`` docstring).
@@ -390,14 +430,15 @@ def mackinnon_asymptotic_crit(regression: str) -> Array:
         regression: One of ``"n"``, ``"c"``, ``"ct"``.  Static under JIT.
 
     Returns:
-        Shape-``(3,)`` JAX ``Array`` ordered ``[1%, 5%, 10%]``.
+        Shape-``(3,)`` JAX ``Array`` ordered ``[1%, 5%, 10%]``, in the
+        session's floating dtype at the time of the call.
 
     Raises:
         ValueError: When ``regression`` is not one of ``{"n", "c", "ct"}``.
     """
     if regression not in ("n", "c", "ct"):
         raise ValueError(f"regression must be 'n', 'c', or 'ct'; got {regression!r}.")
-    return _TAU_2010_N1_ASYMPTOTIC[regression]
+    return as_working_float(_TAU_2010_N1_ASYMPTOTIC_SRC[regression])
 
 
 __all__ = ["mackinnon_asymptotic_crit", "mackinnonp_jit"]

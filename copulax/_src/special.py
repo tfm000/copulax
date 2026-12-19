@@ -14,6 +14,7 @@ from jax import Array, lax, vmap
 from jax.scipy import special
 from jax.typing import ArrayLike
 
+from copulax._src._constants import as_working_float
 from copulax._src.typing import Scalar
 
 # -----------------------------------------------------------------------------
@@ -54,17 +55,22 @@ from copulax._src.typing import Scalar
 # K_v(x) quadrature nodes and regime thresholds
 # ---------------------------------------------------------------------------
 
+# The constants are held as NumPy float64 sources and Python floats, and
+# converted to the session's floating dtype where they are read
+# (``copulax._src._constants``), so they follow 64-bit mode whether it is
+# switched on before or after the import.  ``log 2`` and ``log π`` are double
+# logarithms, rounded on conversion: a single-precision logarithm computed
+# under ``jax.jit`` is one unit in the last place away for ``log π``.
+
 # Gauss-Legendre nodes/weights for the main quadrature (DLMF 10.32.9).
 _KV_GL_ORDER = 64
-_KV_GL_NODES_NP, _KV_GL_WEIGHTS_NP = np.polynomial.legendre.leggauss(_KV_GL_ORDER)
-_KV_GL_NODES = jnp.asarray(_KV_GL_NODES_NP, dtype=float)
-_KV_GL_WEIGHTS = jnp.asarray(_KV_GL_WEIGHTS_NP, dtype=float)
+_KV_GL_NODES_SRC, _KV_GL_WEIGHTS_SRC = np.polynomial.legendre.leggauss(_KV_GL_ORDER)
 
-_KV_SMALL_X = jnp.asarray(1e-8, dtype=float)
-_KV_LARGE_X = jnp.asarray(40.0, dtype=float)
-_KV_EULER_GAMMA = jnp.asarray(0.5772156649015329, dtype=float)
-_KV_LOG_2 = jnp.log(jnp.asarray(2.0, dtype=float))
-_KV_LOG_PI = jnp.log(jnp.asarray(jnp.pi, dtype=float))
+_KV_SMALL_X_SRC: float = 1e-8
+_KV_LARGE_X_SRC: float = 40.0
+_KV_EULER_GAMMA_SRC: float = 0.5772156649015329
+_KV_LOG_2_SRC: float = float(np.log(2.0))
+_KV_LOG_PI_SRC: float = float(np.log(np.pi))
 
 
 # ---------------------------------------------------------------------------
@@ -88,7 +94,7 @@ def _log_cosh(z: Array) -> Array:
     """
     abs_z = jnp.abs(z)
     # Large-|z| branch: |z| - log(2), with small correction
-    large = abs_z - _KV_LOG_2 + jnp.log1p(jnp.exp(-2.0 * abs_z))
+    large = abs_z - as_working_float(_KV_LOG_2_SRC) + jnp.log1p(jnp.exp(-2.0 * abs_z))
     # Small-|z| branch: direct
     small = jnp.log(jnp.cosh(z))
     return jnp.where(abs_z > 20.0, large, small)
@@ -139,7 +145,7 @@ def _log_kv_small_x(v: Array, x: Array) -> Array:
 
     def _k0_branch(_: None) -> Array:
         # K_0(x) ≈ -log(x/2) - γ, always positive for x < 1e-8
-        return jnp.log(-log_half_x - _KV_EULER_GAMMA)
+        return jnp.log(-log_half_x - as_working_float(_KV_EULER_GAMMA_SRC))
 
     def _two_term_branch(_: None) -> Array:
         # K_v(x) = (π/2) * [(x/2)^{-v}/Γ(1-v) - (x/2)^v/Γ(v+1)] / sin(vπ)
@@ -156,7 +162,9 @@ def _log_kv_small_x(v: Array, x: Array) -> Array:
         # K_v(x) ≈ Γ(v)/2 · (2/x)^v
         v_safe = jnp.maximum(v, jnp.asarray(1e-6, dtype=float))
         return (
-            special.gammaln(v_safe) + (v_safe - 1.0) * _KV_LOG_2 - v_safe * jnp.log(x)
+            special.gammaln(v_safe)
+            + (v_safe - 1.0) * as_working_float(_KV_LOG_2_SRC)
+            - v_safe * jnp.log(x)
         )
 
     def _nonzero_branch(_: None) -> Array:
@@ -184,7 +192,15 @@ def _log_kv_large_x(v: Array, x: Array) -> Array:
         + ((mu - 1.0) * (mu - 9.0)) * 0.5 * (inv8x**2)
         + ((mu - 1.0) * (mu - 9.0) * (mu - 25.0)) * (1.0 / 6.0) * (inv8x**3)
     )
-    log_pref = 0.5 * (_KV_LOG_PI - _KV_LOG_2 - jnp.log(x)) - x
+    log_pref = (
+        0.5
+        * (
+            as_working_float(_KV_LOG_PI_SRC)
+            - as_working_float(_KV_LOG_2_SRC)
+            - jnp.log(x)
+        )
+        - x
+    )
     return log_pref + jnp.log(series)
 
 
@@ -263,7 +279,14 @@ def _log_kv_debye(v: Array, x: Array) -> Array:
 
     # Log-space prefactor: avoids exp(-v*eta) underflow
     log_pref = (
-        0.5 * (_KV_LOG_PI - _KV_LOG_2 - jnp.log(v)) - v * eta - 0.25 * jnp.log(1.0 + z2)
+        0.5
+        * (
+            as_working_float(_KV_LOG_PI_SRC)
+            - as_working_float(_KV_LOG_2_SRC)
+            - jnp.log(v)
+        )
+        - v * eta
+        - 0.25 * jnp.log(1.0 + z2)
     )
 
     return log_pref + jnp.log(series)
@@ -323,8 +346,8 @@ def _log_kv_legendre(v: Array, x: Array) -> Array:
     t_lo = jnp.where(x_safe < 20.0, 0.0, t_lo)
 
     # Map [-1, 1] -> [t_lo, t_hi]
-    t = 0.5 * (t_hi - t_lo) * (_KV_GL_NODES + 1.0) + t_lo
-    w = 0.5 * (t_hi - t_lo) * _KV_GL_WEIGHTS
+    t = 0.5 * (t_hi - t_lo) * (as_working_float(_KV_GL_NODES_SRC) + 1.0) + t_lo
+    w = 0.5 * (t_hi - t_lo) * as_working_float(_KV_GL_WEIGHTS_SRC)
 
     # Log-space evaluation for numerical stability.
     # _log_cosh prevents overflow of cosh(v*t) for large v*t.
@@ -341,7 +364,7 @@ def _log_kv_legendre(v: Array, x: Array) -> Array:
 # Single-point dispatcher and public API
 # ---------------------------------------------------------------------------
 
-_KV_DEBYE_V_THRESH = jnp.asarray(15.0, dtype=float)
+_KV_DEBYE_V_THRESH_SRC: float = 15.0
 
 
 def _log_kv_single(v: Array, x: Array) -> Array:
@@ -366,8 +389,8 @@ def _log_kv_single(v: Array, x: Array) -> Array:
     x_pos = jnp.maximum(x, jnp.asarray(1e-30, dtype=float))
 
     # v-dependent thresholds
-    small_x_thresh = jnp.maximum(_KV_SMALL_X, v * 1e-5)
-    large_x_thresh = jnp.maximum(_KV_LARGE_X, 2.0 * v * v + 20.0)
+    small_x_thresh = jnp.maximum(as_working_float(_KV_SMALL_X_SRC), v * 1e-5)
+    large_x_thresh = jnp.maximum(as_working_float(_KV_LARGE_X_SRC), 2.0 * v * v + 20.0)
 
     def _moderate_v(xi: Array) -> Array:
         """Dispatch for v < 15: quadrature or asymptotic."""
@@ -384,7 +407,7 @@ def _log_kv_single(v: Array, x: Array) -> Array:
         )
 
     core = lax.cond(
-        v >= _KV_DEBYE_V_THRESH,
+        v >= as_working_float(_KV_DEBYE_V_THRESH_SRC),
         lambda xi: _log_kv_debye(v, xi),
         _moderate_v,
         x_pos,
@@ -446,7 +469,7 @@ def _stable_log_sinh(y: Array) -> Array:
     hundred, making the overflow-safe large-branch load-bearing for
     the ν-tangent.
     """
-    large = y + jnp.log1p(-jnp.exp(-2.0 * y)) - _KV_LOG_2
+    large = y + jnp.log1p(-jnp.exp(-2.0 * y)) - as_working_float(_KV_LOG_2_SRC)
     small = jnp.log(jnp.sinh(y))
     return jnp.where(y > 10.0, large, small)
 
@@ -515,8 +538,8 @@ def _dlog_kv_dv_single(v: Array, x_val: Array) -> Array:
     t_hi = jnp.where(use_saddle, t_hi_saddle, t_hi_decay)
     t_lo = jnp.where(x_safe < 20.0, 0.0, t_lo)
 
-    t = 0.5 * (t_hi - t_lo) * (_KV_GL_NODES + 1.0) + t_lo
-    w = 0.5 * (t_hi - t_lo) * _KV_GL_WEIGHTS
+    t = 0.5 * (t_hi - t_lo) * (as_working_float(_KV_GL_NODES_SRC) + 1.0) + t_lo
+    w = 0.5 * (t_hi - t_lo) * as_working_float(_KV_GL_WEIGHTS_SRC)
 
     vt = v * t
     # Numerator integrand ``t · sinh(vt) · e^{-x cosh t}`` and denominator

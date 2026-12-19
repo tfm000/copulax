@@ -33,6 +33,7 @@ from jax import Array, lax, numpy as jnp, value_and_grad, vmap
 from jax.typing import ArrayLike
 from quadax import quadgk
 
+from copulax._src._constants import as_working_float
 from copulax._src._interval_maps import MAPFUNS, MAPFUNS_INV
 from copulax._src.univariate._utils import _univariate_input
 
@@ -55,9 +56,10 @@ _EPSREL = 1e-10
 _T_EPS = 1e-6
 
 
-# Precomputed Gauss-Legendre nodes and weights on [-1, 1], stored as
-# JAX arrays at module load so they are baked into JIT traces as
-# constants rather than recomputed per call.
+# Gauss-Legendre nodes and weights on [-1, 1], computed once in NumPy
+# float64 and converted to the session's floating dtype where they are read
+# (``copulax._src._constants``), so they follow 64-bit mode whether it is
+# switched on before or after the import.
 #
 # GL16 (31st-order): used by the PPF cubic-spline builder in
 # ``_cdf_grid_piecewise``, which feeds a dense monotonic grid where
@@ -66,13 +68,9 @@ _T_EPS = 1e-6
 # GL32 (63rd-order): used by the public ``_cdf`` piecewise path in
 # t-space. Its denser node set resolves the transformed integrand's
 # endpoint behaviour cleanly for every support type.
-_GL16_NODES_NP, _GL16_WEIGHTS_NP = np.polynomial.legendre.leggauss(16)
-_GL16_NODES = jnp.asarray(_GL16_NODES_NP)
-_GL16_WEIGHTS = jnp.asarray(_GL16_WEIGHTS_NP)
+_GL16_NODES_SRC, _GL16_WEIGHTS_SRC = np.polynomial.legendre.leggauss(16)
 
-_GL32_NODES_NP, _GL32_WEIGHTS_NP = np.polynomial.legendre.leggauss(32)
-_GL32_NODES = jnp.asarray(_GL32_NODES_NP)
-_GL32_WEIGHTS = jnp.asarray(_GL32_WEIGHTS_NP)
+_GL32_NODES_SRC, _GL32_WEIGHTS_SRC = np.polynomial.legendre.leggauss(32)
 
 
 def _cdf_single_x(
@@ -209,7 +207,9 @@ def _piecewise_cdf_tspace(
     seg_b = t_sorted[1:]
     half = (seg_b - seg_a) / 2.0  # (L-1,)
     mid = (seg_a + seg_b) / 2.0  # (L-1,)
-    eval_t = mid[:, None] + half[:, None] * _GL32_NODES[None, :]  # (L-1, 32)
+    eval_t = (
+        mid[:, None] + half[:, None] * as_working_float(_GL32_NODES_SRC)[None, :]
+    )  # (L-1, 32)
     eval_t = jnp.clip(eval_t, -1.0 + _T_EPS, 1.0 - _T_EPS)
 
     # Transformed integrand: pdf(x(t)) * (dx/dt). Use MAPFUNS directly
@@ -220,9 +220,9 @@ def _piecewise_cdf_tspace(
         return pdf_val * w
 
     integrand_vals = vmap(vmap(_integrand))(eval_t)  # (L-1, 32)
-    segment_integrals = (integrand_vals * _GL32_WEIGHTS[None, :]).sum(
-        axis=1
-    ) * half  # (L-1,)
+    segment_integrals = (
+        integrand_vals * as_working_float(_GL32_WEIGHTS_SRC)[None, :]
+    ).sum(axis=1) * half  # (L-1,)
 
     # Step 4 cont'd: prefix sum. F at the left-most sorted t equals 0
     # (that t is the left sentinel t_left, i.e. corresponds to the
@@ -291,9 +291,13 @@ def _cdf_grid_piecewise(dist: Any, x_grid: ArrayLike, params: dict) -> Array:
     b = x_grid[1:]
     half = (b - a) / 2.0
     mid = (a + b) / 2.0
-    eval_points = mid[:, None] + half[:, None] * _GL16_NODES[None, :]
+    eval_points = (
+        mid[:, None] + half[:, None] * as_working_float(_GL16_NODES_SRC)[None, :]
+    )
     pdf_at = vmap(vmap(lambda xi: dist._pdf_for_cdf(xi, params_array)))(eval_points)
-    segment_integrals = (pdf_at * _GL16_WEIGHTS[None, :]).sum(axis=1) * half
+    segment_integrals = (pdf_at * as_working_float(_GL16_WEIGHTS_SRC)[None, :]).sum(
+        axis=1
+    ) * half
 
     cdf_values = jnp.concatenate(
         [jnp.array([tail]), tail + jnp.cumsum(segment_integrals)]

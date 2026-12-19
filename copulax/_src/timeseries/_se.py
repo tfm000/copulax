@@ -83,9 +83,22 @@ _VALID_COV_TYPES = frozenset({"robust", "classic", "opg"})
 # Rationale for float64: every CopulAX numerical path runs with
 # ``jax_enable_x64`` for the log-likelihood / Hessian arithmetic, so the
 # float64 reciprocal-eps ceiling is the operative one.  Evaluated from
-# ``jnp.finfo`` at import so the constant tracks the active default dtype
-# rather than hard-coding a literal.
-_COND_THRESHOLD: float = 0.1 / float(jnp.finfo(jnp.result_type(float)).eps)
+# ``jnp.finfo`` at each call rather than hard-coded, so it tracks the
+# session's default dtype at that time, whether 64-bit mode was switched on
+# before or after the import.
+def _cond_threshold() -> float:
+    """Return the condition-number ceiling of :func:`safe_solve`.
+
+    The ceiling is ``0.1 / eps`` of the session's default floating dtype at
+    the time of the call: about ``4.5e14`` with 64-bit mode on and
+    ``838860.8`` with it off.
+
+    Returns
+    -------
+    float
+        The ceiling, as a Python float.
+    """
+    return 0.1 / float(jnp.finfo(jnp.result_type(float)).eps)
 
 
 def safe_solve(A: Array, rhs: Array) -> tuple[Array, Array]:
@@ -96,7 +109,7 @@ def safe_solve(A: Array, rhs: Array) -> tuple[Array, Array]:
     returning a finite-but-meaningless result.
 
     The guard checks :func:`jnp.linalg.cond` against
-    :data:`_COND_THRESHOLD` (``≈ 0.1/eps``).  When ``A`` is
+    :func:`_cond_threshold` (``≈ 0.1/eps``).  When ``A`` is
     ill-conditioned the solution is replaced element-wise with ``NaN``
     and the boolean ``ill_conditioned`` flag is set.  ``NaN`` is the
     honest signal here — for a covariance / standard-error solve a
@@ -126,7 +139,7 @@ def safe_solve(A: Array, rhs: Array) -> tuple[Array, Array]:
         array.
     """
     x = jnp.linalg.solve(A, rhs)
-    ill_conditioned = jnp.linalg.cond(A) > _COND_THRESHOLD
+    ill_conditioned = jnp.linalg.cond(A) > _cond_threshold()
     x = jnp.where(ill_conditioned, jnp.full_like(x, jnp.nan), x)
     return x, ill_conditioned
 

@@ -758,10 +758,15 @@ def test_regression_values_are_the_keys_of_the_critical_value_tables():
     code = f"""
 import inspect
 
-from copulax._src.timeseries._unit_root import _ADF_CRIT, _KPSS_CRIT
+from copulax._src.timeseries._mackinnon import _TAU_2010_N1_ASYMPTOTIC_SRC
+from copulax._src.timeseries._unit_root import _KPSS_CRIT_SRC
 from copulax.tests._snapshots.driver import resolve
 
-result = {{"adf": sorted(_ADF_CRIT), "kpss": sorted(_KPSS_CRIT), "defaults": []}}
+result = {{
+    "adf": sorted(_TAU_2010_N1_ASYMPTOTIC_SRC),
+    "kpss": sorted(_KPSS_CRIT_SRC),
+    "defaults": [],
+}}
 for obj, method in {sorted(passed)!r}:
     function = resolve(obj) if method == "__call__" else getattr(resolve(obj), method)
     default = inspect.signature(function).parameters["regression"].default

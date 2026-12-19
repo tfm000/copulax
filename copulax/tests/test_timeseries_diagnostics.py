@@ -611,15 +611,21 @@ class TestInterpP:
     @pytest.fixture(scope="class")
     def kpss_setup(self):
         from copulax._src.timeseries._unit_root import (
-            _KPSS_CRIT_C,
-            _KPSS_LOG_LEVELS,
+            _KPSS_CRIT_C_SRC,
+            _KPSS_LOG_LEVELS_SRC,
             KPSS_CRIT_LEVELS,
             _interp_p_jit,
         )
 
-        crits_py = tuple(float(x) for x in _KPSS_CRIT_C.tolist())
+        crits_py = tuple(float(x) for x in _KPSS_CRIT_C_SRC.tolist())
         levels_py = tuple(math.log(lv) for lv in KPSS_CRIT_LEVELS)
-        return _interp_p_jit, _KPSS_CRIT_C, _KPSS_LOG_LEVELS, crits_py, levels_py
+        return (
+            _interp_p_jit,
+            _KPSS_CRIT_C_SRC,
+            _KPSS_LOG_LEVELS_SRC,
+            crits_py,
+            levels_py,
+        )
 
     @pytest.mark.parametrize(
         "stat",

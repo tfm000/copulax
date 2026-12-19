@@ -89,9 +89,11 @@ from __future__ import annotations
 import math
 
 import jax.numpy as jnp
+import numpy as np
 from jax import Array
 from jax.typing import ArrayLike
 
+from copulax._src._constants import as_working_float
 from copulax._src.timeseries._mackinnon import (
     mackinnon_asymptotic_crit,
     mackinnonp_jit,
@@ -105,36 +107,23 @@ from copulax._src.timeseries._ols import ols_fit
 # standard 1% / 5% / 10% significance levels.  Reject H_0 (unit root) if
 # test_stat is more negative than the cutoff at the desired level.  Values
 # are sourced from ``copulax._src.timeseries._mackinnon`` (which vendors
-# them verbatim from statsmodels) — we just precompute the per-regression
-# arrays here so module load time pays the conversion once and ``adf()``
-# returns a static reference rather than recomputing per call.
+# them verbatim from statsmodels); ``adf()`` asks it for the regression's
+# row at each call, in the session's floating dtype.
 ADF_CRIT_LEVELS: tuple[float, float, float] = (0.01, 0.05, 0.10)
-_ADF_CRIT_N: Array = mackinnon_asymptotic_crit("n")
-_ADF_CRIT_C: Array = mackinnon_asymptotic_crit("c")
-_ADF_CRIT_CT: Array = mackinnon_asymptotic_crit("ct")
-_ADF_CRIT: dict[str, Array] = {
-    "n": _ADF_CRIT_N,
-    "c": _ADF_CRIT_C,
-    "ct": _ADF_CRIT_CT,
-}
 
 # KPSS (1992) Table 1, 10% / 5% / 2.5% / 1% critical values for the η
 # statistic.  Reject H_0 (stationarity) if η > critical value at the
-# desired level.
+# desired level.  The values and the logarithms of the levels are held in
+# NumPy float64 and converted to the session's floating dtype by ``kpss()``
+# at each call (``copulax._src._constants``).
 KPSS_CRIT_LEVELS: tuple[float, float, float, float] = (0.10, 0.05, 0.025, 0.01)
-_KPSS_CRIT_C: Array = jnp.asarray(
-    (0.347, 0.463, 0.574, 0.739),
-    dtype=float,
-)
-_KPSS_CRIT_CT: Array = jnp.asarray(
-    (0.119, 0.146, 0.176, 0.216),
-    dtype=float,
-)
-_KPSS_CRIT: dict[str, Array] = {
-    "c": _KPSS_CRIT_C,
-    "ct": _KPSS_CRIT_CT,
+_KPSS_CRIT_C_SRC = np.asarray((0.347, 0.463, 0.574, 0.739), dtype=np.float64)
+_KPSS_CRIT_CT_SRC = np.asarray((0.119, 0.146, 0.176, 0.216), dtype=np.float64)
+_KPSS_CRIT_SRC: dict[str, np.ndarray] = {
+    "c": _KPSS_CRIT_C_SRC,
+    "ct": _KPSS_CRIT_CT_SRC,
 }
-_KPSS_LOG_LEVELS: Array = jnp.log(jnp.asarray(KPSS_CRIT_LEVELS, dtype=float))
+_KPSS_LOG_LEVELS_SRC = np.log(np.asarray(KPSS_CRIT_LEVELS, dtype=np.float64))
 
 
 ###############################################################################
@@ -210,6 +199,10 @@ def adf(
 ) -> dict:
     r"""Augmented Dickey-Fuller test for a unit root.
 
+    Note:
+        If you intend to jit wrap this function, ensure that
+        ``regression`` and ``lags`` are static arguments.
+
     Hypotheses:
         * :math:`H_0`: ``y`` has a unit root (non-stationary).
         * :math:`H_1` adapts to ``regression``:
@@ -244,7 +237,8 @@ def adf(
         ``crit_values`` is shape ``(3,)`` aligned positionally with
         :data:`ADF_CRIT_LEVELS` ``= (0.01, 0.05, 0.10)`` — the
         MacKinnon (2010) asymptotic critical values for ``c`` / ``ct``
-        and the MacKinnon (1996) values for ``n``.  The dict is a
+        and the MacKinnon (1996) values for ``n``, in the session's
+        floating dtype at the time of the call.  The dict is a
         pure-JAX pytree and round-trips through ``jax.jit``.
 
     Reject ``H_0`` (unit root) when ``statistic`` is more negative
@@ -280,7 +274,7 @@ def adf(
     ols = ols_fit(X, target)
     test_stat = ols.t_stats[gamma_idx]
 
-    crit_values = _ADF_CRIT[regression]
+    crit_values = mackinnon_asymptotic_crit(regression)
     # Continuous p-value from the JAX port of MacKinnon's (1994)
     # response-surface polynomial — no extrapolation, no asymmetric
     # numerical clip; saturation at ``[0.0, 1.0]`` is hardcoded by
@@ -327,6 +321,11 @@ def kpss(
 ) -> dict:
     r"""Kwiatkowski-Phillips-Schmidt-Shin stationarity test.
 
+    Note:
+        If you intend to jit wrap this function, ensure that
+        ``regression``, ``lags`` and ``lags_choice`` are static
+        arguments.
+
     Hypotheses:
         * :math:`H_0` adapts to ``regression``:
 
@@ -360,7 +359,8 @@ def kpss(
         scalar ``int32``; ``crit_values`` is shape ``(4,)`` aligned
         positionally with :data:`KPSS_CRIT_LEVELS` (i.e.
         ``crit_values[0]`` is the 10% cutoff, ``[1]`` the 5%, ``[2]``
-        the 2.5%, ``[3]`` the 1%).  The dict is a pure-JAX pytree and
+        the 2.5%, ``[3]`` the 1%), in the session's floating dtype at
+        the time of the call.  The dict is a pure-JAX pytree and
         round-trips through ``jax.jit``.
 
     Reject ``H_0`` (stationarity) when ``statistic`` exceeds the
@@ -418,8 +418,10 @@ def kpss(
     n_f = jnp.asarray(n, dtype=float)
     test_stat = jnp.sum(cum**2) / (n_f * n_f * jnp.maximum(s2, 1e-30))
 
-    crit_values = _KPSS_CRIT[regression]
-    p_value = _interp_p_jit(test_stat, crit_values, _KPSS_LOG_LEVELS)
+    crit_values = as_working_float(_KPSS_CRIT_SRC[regression])
+    p_value = _interp_p_jit(
+        test_stat, crit_values, as_working_float(_KPSS_LOG_LEVELS_SRC)
+    )
     return {
         "statistic": test_stat,
         "p_value": p_value,
