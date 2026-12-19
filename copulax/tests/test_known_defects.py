@@ -484,8 +484,9 @@ KNOWN_DEFECTS: dict[str, str] = {
         "`TGARCH.stats` `unconditional_variance` and `unconditional_sigma`: The "
         "variance returned is the square of the mean of σ, ω/(1−E[A]), below E[σ²] "
         "and finite where that is infinite, and `unconditional_sigma`, that mean, is "
-        "still returned, though the project decided on 19 December 2026 that "
-        "`stats()` does not return it."
+        "still returned, and passed on by `ArmaGarch.stats()` as "
+        "`var_unconditional_sigma`, though the project decided on 19 December 2026 "
+        "that `stats()` does not return it."
     ),
     "N-9": (
         '`fit` of `student_t` (method "mle"), `ig` and `asym_gen_normal` (cause as '
@@ -8269,7 +8270,13 @@ def test_n_7_gjr_kappa_near_two(nu):
 
 @known_defect("N-8")
 @pytest.mark.parametrize(
-    "case", ["variance-finite", "variance-infinite", "sigma-not-returned"]
+    "case",
+    [
+        "variance-finite",
+        "variance-infinite",
+        "sigma-not-returned",
+        "armagarch-sigma-not-returned",
+    ],
 )
 def test_n_8_tgarch_unconditional_moments(case):
     """The unconditional variance of a TGARCH(1, 1), and no ``unconditional_sigma``.
@@ -8300,7 +8307,13 @@ def test_n_8_tgarch_unconditional_moments(case):
     of 0.268305 on 4,000 paths. At α⁺ = α⁻ = 0.15, β = 0.88, ω = 0.001,
     E[A²] = 1.0075, so the variance is infinite, where the library returns 9.93. The
     third case asserts that the key ``unconditional_sigma`` is absent from
-    ``stats()`` (today it is there, 0.497370 at the first parameters). rugarch's
+    ``stats()`` (today it is there, 0.497370 at the first parameters). The fourth
+    asserts the same of ``ArmaGarch.stats()`` with a TGARCH(1, 1) variance at those
+    parameters and the mean y_t = μ + ε_t with μ = 0, which returns every key of
+    its variance model's ``stats()`` with the prefix ``var_``
+    (``copulax/_src/timeseries/_joint/arma_garch.py``, ``ArmaGarch.stats``): today
+    ``var_unconditional_sigma`` is there, TGARCH's value 0.497370 passed on, whose
+    square is the ``var_unconditional_variance`` it returns beside it. rugarch's
     ``uncvariance`` is (ω / (1 − E[A]))², the square of E[σ], and the suite pins
     today's value of ``unconditional_variance`` both to it and to the square of
     ``unconditional_sigma``, in ``copulax/tests/test_timeseries_variance.py``,
@@ -8320,6 +8333,7 @@ def test_n_8_tgarch_unconditional_moments(case):
         "variance-finite": (0.05, 0.15, 0.88, 0.02),
         "variance-infinite": (0.15, 0.15, 0.88, 0.001),
         "sigma-not-returned": (0.05, 0.15, 0.88, 0.02),
+        "armagarch-sigma-not-returned": (0.05, 0.15, 0.88, 0.02),
     }[case]
 
     def expected_variance(theta: np.ndarray) -> float:
@@ -8348,6 +8362,29 @@ def test_n_8_tgarch_unconditional_moments(case):
         keys = sorted(model.stats())
         assert "unconditional_sigma" not in keys, (
             f"TGARCH.stats() returns unconditional_sigma; its keys are {keys}"
+        )
+        return
+    if case == "armagarch-sigma-not-returned":
+        joint = ArmaGarch(
+            (0, 0),
+            TGARCH,
+            (1, 1),
+            residual_dist=normal,
+            phi=[],
+            theta=[],
+            mu=0.0,
+            var_params={
+                "omega": omega,
+                "alpha_pos": [alpha_pos],
+                "alpha_neg": [alpha_neg],
+                "beta": [beta],
+            },
+            residual_params={},
+        )
+        keys = sorted(joint.stats())
+        assert "var_unconditional_sigma" not in keys, (
+            "ArmaGarch.stats() with a TGARCH variance returns var_unconditional_sigma; "
+            f"its keys are {keys}"
         )
         return
     expected = expected_variance(theta)
