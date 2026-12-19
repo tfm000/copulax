@@ -1696,7 +1696,10 @@ def test_d_4a_11_skewed_t_symmetric_data():
     log-density. Tolerance 0.01 log-likelihood units: a fit that close to the
     maximum is equal to it for every statistical purpose. A fit that avoids the
     collapse must also reach the maximum, which the default fit does not always do
-    within its iteration budget (D-4b-9b).
+    within its iteration budget (D-4b-9b). Today the fit returns γ = 7.06e-28 and a
+    log-likelihood of −2.2991e10, against the maximum −4922.378. The closed-form
+    log-density is not finite at a collapsed fit whose γ is not that small, and the
+    assertion counts a non-finite log-likelihood as a failure of the fit.
     """
     rng = np.random.default_rng(5)
     half = scipy.stats.t.rvs(5.0, size=1500, random_state=rng)
@@ -1706,7 +1709,8 @@ def test_d_4a_11_skewed_t_symmetric_data():
     _require_finite(maximum, "the Student-t maximum")
     fitted = {k: float(v) for k, v in skewed_t.fit(jnp.asarray(x)).params.items()}
     loglik = float(np.sum(_skewed_t_logpdf(x, **fitted)))
-    assert loglik >= maximum - 0.01, (
+    # The assertion itself handles a non-finite log-likelihood.
+    assert np.isfinite(loglik) and loglik >= maximum - 0.01, (
         f"default skewed-t fit {fitted} has log-likelihood {loglik!r}; the "
         f"Student-t maximum is {maximum!r} at ν {nu!r}, σ {sigma!r}"
     )
@@ -2093,7 +2097,7 @@ def test_d_4b_9a_gh_fit_stalls():
     optimiser, LL(fit) ≥ LL(truth) − 0.5. The sample is 2,000 draws of
     GH(λ = −2.5, χ = 3, ψ = 0.5, μ = 0.1, σ = 1, γ = −0.4) from ``gh.rvs`` with key
     1003, and both log-likelihoods come from ``scipy.stats.genhyperbolic``. Today the
-    fit ends 3.465 below the truth.
+    fit ends 3.465 below the truth, at a log-likelihood of −2579.22.
     """
     truth = {
         "lamb": -2.5,
@@ -2109,7 +2113,8 @@ def test_d_4b_9a_gh_fit_stalls():
     _require_finite(loglik_truth, "the log-likelihood of the truth")
     fitted = {k: float(v) for k, v in gh.fit(sample).params.items()}
     loglik_fit = float(np.sum(_gh_logpdf(x, **fitted)))
-    assert loglik_fit >= loglik_truth - 0.5, (
+    # The assertion itself handles a non-finite log-likelihood.
+    assert np.isfinite(loglik_fit) and loglik_fit >= loglik_truth - 0.5, (
         f"default GH fit {fitted}: log-likelihood {loglik_fit!r}, "
         f"{loglik_fit - loglik_truth:+.4f} from that of the true parameters"
     )
@@ -2124,7 +2129,8 @@ def test_d_4b_9b_skewed_t_fit_stalls():
     budget. The criterion is that of D-4b-9a, LL(fit) ≥ LL(truth) − 0.5. The sample
     is 2,000 draws of the skewed-t law with ν = 6, μ = 0, σ = 1, γ = −0.5 from
     ``skewed_t.rvs`` with key 1003, and both log-likelihoods come from the closed
-    form of ``_skewed_t_logpdf``. Today the fit ends 3.875 below the truth.
+    form of ``_skewed_t_logpdf``. Today the fit ends 3.875 below the truth, at a
+    log-likelihood of −3290.40.
     """
     truth = {"nu": 6.0, "mu": 0.0, "sigma": 1.0, "gamma": -0.5}
     sample = skewed_t.rvs(size=(2000,), params=truth, key=jax.random.PRNGKey(1003))
@@ -2133,7 +2139,8 @@ def test_d_4b_9b_skewed_t_fit_stalls():
     _require_finite(loglik_truth, "the log-likelihood of the truth")
     fitted = {k: float(v) for k, v in skewed_t.fit(sample).params.items()}
     loglik_fit = float(np.sum(_skewed_t_logpdf(x, **fitted)))
-    assert loglik_fit >= loglik_truth - 0.5, (
+    # The assertion itself handles a non-finite log-likelihood.
+    assert np.isfinite(loglik_fit) and loglik_fit >= loglik_truth - 0.5, (
         f"default skewed-t fit {fitted}: log-likelihood {loglik_fit!r}, "
         f"{loglik_fit - loglik_truth:+.4f} from that of the true parameters"
     )
@@ -2148,7 +2155,7 @@ def test_d_4b_9c_gig_fit_stalls():
     criterion is that of D-4b-9a, LL(fit) ≥ LL(truth) − 0.5. The sample is 2,000
     draws of GIG(λ = −0.5, χ = 2, ψ = 3) from ``gig.rvs`` with key 1008, and both
     log-likelihoods come from ``scipy.stats.geninvgauss``. Today the fit ends 3.585
-    below the truth.
+    below the truth, at a log-likelihood of −1061.10.
     """
     truth = {"lamb": -0.5, "chi": 2.0, "psi": 3.0}
     sample = gig.rvs(size=(2000,), params=truth, key=jax.random.PRNGKey(1008))
@@ -2157,7 +2164,8 @@ def test_d_4b_9c_gig_fit_stalls():
     _require_finite(loglik_truth, "the log-likelihood of the truth")
     fitted = {k: float(v) for k, v in gig.fit(sample).params.items()}
     loglik_fit = float(np.sum(_gig_logpdf(x, **fitted)))
-    assert loglik_fit >= loglik_truth - 0.5, (
+    # The assertion itself handles a non-finite log-likelihood.
+    assert np.isfinite(loglik_fit) and loglik_fit >= loglik_truth - 0.5, (
         f"default GIG fit {fitted}: log-likelihood {loglik_fit!r}, "
         f"{loglik_fit - loglik_truth:+.4f} from that of the true parameters"
     )
