@@ -477,10 +477,11 @@ KNOWN_DEFECTS: dict[str, str] = {
         "unconditional variance are wrong."
     ),
     "N-8": (
-        "`TGARCH.stats` `unconditional_sigma` and `unconditional_variance`, documented "
-        "as the unconditional standard deviation of ε and its square: Return the mean "
-        "of σ, ω/(1−E[A]), and its square, below √E[σ²] and E[σ²] and finite where "
-        "those are infinite."
+        "`TGARCH.stats` `unconditional_variance` and `unconditional_sigma`: The "
+        "variance returned is the square of the mean of σ, ω/(1−E[A]), below E[σ²] "
+        "and finite where that is infinite, and `unconditional_sigma`, that mean, is "
+        "still returned, though the project decided on 19 December 2026 that "
+        "`stats()` does not return it."
     ),
     "N-9": (
         '`fit` of `student_t` (method "mle"), `ig` and `asym_gen_normal` (cause as '
@@ -8257,70 +8258,72 @@ def test_n_7_gjr_kappa_near_two(nu):
 
 
 @known_defect("N-8")
-@pytest.mark.parametrize("key", ["unconditional_variance", "unconditional_sigma"])
-@pytest.mark.parametrize("case", ["finite", "infinite"])
-def test_n_8_tgarch_unconditional_moments(case, key):
-    """The unconditional variance and standard deviation of a TGARCH(1, 1).
+@pytest.mark.parametrize(
+    "case", ["variance-finite", "variance-infinite", "sigma-not-returned"]
+)
+def test_n_8_tgarch_unconditional_moments(case):
+    """The unconditional variance of a TGARCH(1, 1), and no ``unconditional_sigma``.
 
-    N-8: ``TGARCH.stats()`` returns as ``unconditional_sigma`` the mean of σ_t,
-    ω / (1 − E[A]), and as ``unconditional_variance`` its square, where
-    σ_t = ω + A_{t−1} σ_{t−1} with A = α⁺ z⁺ + α⁻ z⁻ + β, here for normal residuals
-    z. The unconditional variance of ε_t = σ_t z_t is E[σ²], and its standard
-    deviation √E[σ²], which is larger than E[σ] wherever σ_t varies. From the
-    recursion, with A_{t−1} independent of σ_{t−1}, E[σ] = ω / (1 − E[A]) and
+    N-8: ``TGARCH.stats()`` returns as ``unconditional_variance`` the square of the
+    mean of σ_t, (ω / (1 − E[A]))², where σ_t = ω + A_{t−1} σ_{t−1} with
+    A = α⁺ z⁺ + α⁻ z⁻ + β, here for normal residuals z, and returns that mean itself
+    as ``unconditional_sigma``. The unconditional variance of ε_t = σ_t z_t is E[σ²],
+    which is larger than E[σ]² wherever σ_t varies. From the recursion, with A_{t−1}
+    independent of σ_{t−1}, E[σ] = ω / (1 − E[A]) and
     E[σ²] = (ω² + 2ω E[A] E[σ]) / (1 − E[A²]) where E[A²] < 1; otherwise E[σ²] is
     infinite. For normal residuals E[z⁺] = E[z⁻] = 1/√(2π) and
     E[(z⁺)²] = E[(z⁻)²] = ½, so E[A] = β + (α⁺ + α⁻)/√(2π) and
     E[A²] = β² + 2β(α⁺ + α⁻)/√(2π) + (α⁺² + α⁻²)/2.
 
-    Each key is held to its own quantity. By the project's decision of 11 December
-    2026 the value returned as ``unconditional_variance`` is E[σ²]. The method's
+    By the project's decision of 11 December 2026 the value returned as
+    ``unconditional_variance`` is E[σ²]; by its decision of 19 December 2026
+    ``stats()`` no longer returns ``unconditional_sigma`` at all. The method's
     documentation (``TGARCH.stats`` in
-    ``copulax/_src/timeseries/_variance/tgarch.py``) says that "The unconditional
-    **standard deviation** of ``ε``" is ω / (1 − persistence), "surfaced as
-    ``unconditional_sigma``", which gives under that description E[σ], and that
-    ``unconditional_variance`` is exposed "assuming" σ_t "is approximately constant
-    (i.e. equal to ``unconditional_sigma**2``)"; the standard deviation of ε is
-    √E[σ²], so the expected sigma is the root of the expected variance, from the same
-    closed form.
+    ``copulax/_src/timeseries/_variance/tgarch.py``) calls ω / (1 − persistence),
+    E[σ] under that description, "The unconditional **standard deviation** of
+    ``ε``", "surfaced as ``unconditional_sigma``", and exposes
+    ``unconditional_variance`` "assuming" σ_t "is approximately constant (i.e. equal
+    to ``unconditional_sigma**2``)".
 
-    At α⁺ = 0.05, α⁻ = 0.15, β = 0.88, ω = 0.02 the variance is 0.268256 and the
-    standard deviation 0.517934, where the library returns 0.247377 and 0.497370;
-    the status audit of December 2026 simulated a variance of 0.268305 on 4,000
-    paths. At α⁺ = α⁻ = 0.15, β = 0.88, ω = 0.001, E[A²] = 1.0075, so both are
-    infinite, where the library returns 9.93 and 3.1514. rugarch's ``uncvariance`` is
-    (ω / (1 − E[A]))², the square of E[σ], and the suite pins today's value of
-    ``unconditional_variance`` both to it and to the square of
+    At α⁺ = 0.05, α⁻ = 0.15, β = 0.88, ω = 0.02 the variance is 0.268256, where the
+    library returns 0.247377; the status audit of December 2026 simulated a variance
+    of 0.268305 on 4,000 paths. At α⁺ = α⁻ = 0.15, β = 0.88, ω = 0.001,
+    E[A²] = 1.0075, so the variance is infinite, where the library returns 9.93. The
+    third case asserts that the key ``unconditional_sigma`` is absent from
+    ``stats()`` (today it is there, 0.497370 at the first parameters). rugarch's
+    ``uncvariance`` is (ω / (1 − E[A]))², the square of E[σ], and the suite pins
+    today's value of ``unconditional_variance`` both to it and to the square of
     ``unconditional_sigma``, in ``copulax/tests/test_timeseries_variance.py``,
     ``TestTGARCHFGarchReference.test_uncvariance_matches_rugarch`` (relative 1e-8
     against the R value and 1e-12 against ``unconditional_sigma ** 2``). That test
     passes today and fails when this row is repaired; the row is a defect although
-    the value matches rugarch. Relative tolerance 1e-8: the closed form is exact and
-    its moments of the normal law are constants.
+    the value matches rugarch.
+
+    Tolerance: the finite variance agrees with the closed form in all but the last
+    one or two digits of float64 (:func:`_agrees_to_precision`), with κ the relative
+    condition number of E[σ²] with respect to ω, α⁺, α⁻ and β, Σ |θ ∂log E[σ²]/∂θ|,
+    from central differences of the closed form (51.9 at these parameters: the
+    denominators 1 − E[A] = 0.0402 and 1 − E[A²] = 0.0727 magnify a relative change
+    of the parameters). The infinite variance must be +inf.
     """
     alpha_pos, alpha_neg, beta, omega = {
-        "finite": (0.05, 0.15, 0.88, 0.02),
-        "infinite": (0.15, 0.15, 0.88, 0.001),
+        "variance-finite": (0.05, 0.15, 0.88, 0.02),
+        "variance-infinite": (0.15, 0.15, 0.88, 0.001),
+        "sigma-not-returned": (0.05, 0.15, 0.88, 0.02),
     }[case]
-    root = 1.0 / np.sqrt(2.0 * np.pi)
-    mean_a = beta + (alpha_pos + alpha_neg) * root
-    mean_a2 = (
-        beta**2
-        + 2.0 * beta * (alpha_pos + alpha_neg) * root
-        + (alpha_pos**2 + alpha_neg**2) / 2.0
-    )
-    mean_sigma = omega / (1.0 - mean_a)
-    expected_variance = (
-        (omega**2 + 2.0 * omega * mean_a * mean_sigma) / (1.0 - mean_a2)
-        if mean_a2 < 1.0
-        else np.inf
-    )
-    if case == "finite":
-        _require_finite(expected_variance, "the closed form of E[σ²]")
-    expected = {
-        "unconditional_variance": expected_variance,
-        "unconditional_sigma": float(np.sqrt(expected_variance)),
-    }[key]
+
+    def expected_variance(theta: np.ndarray) -> float:
+        """E[σ²] of the closed form at θ = (α⁺, α⁻, β, ω), +inf where E[A²] ≥ 1."""
+        a_pos, a_neg, b, w = theta
+        root = 1.0 / np.sqrt(2.0 * np.pi)
+        mean_a = b + (a_pos + a_neg) * root
+        mean_a2 = b**2 + 2.0 * b * (a_pos + a_neg) * root + (a_pos**2 + a_neg**2) / 2.0
+        if mean_a2 >= 1.0:
+            return np.inf
+        mean_sigma = w / (1.0 - mean_a)
+        return (w**2 + 2.0 * w * mean_a * mean_sigma) / (1.0 - mean_a2)
+
+    theta = np.array([alpha_pos, alpha_neg, beta, omega])
     model = TGARCH(
         p=1,
         q=1,
@@ -8331,13 +8334,35 @@ def test_n_8_tgarch_unconditional_moments(case, key):
         beta=[beta],
         residual_params={},
     )
-    observed = float(model.stats()[key])
-    np.testing.assert_allclose(
-        observed,
-        expected,
-        rtol=1e-8,
-        atol=0.0,
-        err_msg=f"TGARCH {key}, the {case} case",
+    if case == "sigma-not-returned":
+        keys = sorted(model.stats())
+        assert "unconditional_sigma" not in keys, (
+            f"TGARCH.stats() returns unconditional_sigma; its keys are {keys}"
+        )
+        return
+    expected = expected_variance(theta)
+    observed = float(model.stats()["unconditional_variance"])
+    if case == "variance-infinite":
+        _require(expected == np.inf, f"the closed form gives {expected!r}, not +inf")
+        assert observed == np.inf, (
+            f"TGARCH unconditional_variance {observed!r} where E[A²] ≥ 1 and the "
+            "variance is +inf"
+        )
+        return
+    _require_finite(expected, "the closed form of E[σ²]")
+    condition = 0.0
+    for i, value in enumerate(theta):
+        step = np.zeros(4)
+        step[i] = 1e-6 * value
+        slope = (expected_variance(theta + step) - expected_variance(theta - step)) / (
+            2.0 * step[i]
+        )
+        condition += abs(value * slope / expected)
+    agree, tolerance = _agrees_to_precision(observed, expected, condition)
+    assert bool(agree), (
+        f"TGARCH unconditional_variance {observed!r} against E[σ²] = {expected!r}: "
+        f"relative error {abs(observed / expected - 1.0):.3e}, tolerance "
+        f"{float(tolerance):.3e} (κ = {condition:.2f})"
     )
 
 
