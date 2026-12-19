@@ -8629,18 +8629,26 @@ def test_n_11_brent_quantile_grid(dist, params, reference, probabilities):
     fails on every machine. The quantiles from 0.25 to 0.9999 of the gamma law are
     within 0.41 of its tolerance today.
 
-    The Brent path returns x(t) = tan(πt/2) for a float64 angle t (N-86), so each
-    value it can return is one of the tangents of the float64 angles near the root.
-    For the gamma law those tangents lie at most 0.005 of the tolerance from the
-    quantile at every probability. For normal(50, 0.2) neighbouring tangents lie
-    about 8.6e-15 relative apart, 1.2 times the tolerance: the nearest to the
-    quantile is within 0.75 of the tolerance at all 41 probabilities (JAX's tangent
-    and NumPy's agree), and the nearest on the other side of the root is 1.03 to
-    1.5 times the tolerance away at 29 of the 41. So a repair of this row's defect
-    passes if its iteration ends on the tangent nearest the root, with a margin of
-    0.25 of the tolerance at the worst probability, and does not need the finer
-    resolution N-86 asks for; one that ends on the farther of the two tangents
-    next to the root fails at those 29 probabilities.
+    The Brent path returns x(t) for a float64 number t in (−1, 1) (N-86), through the
+    map quadax gives the support (``_tspace_to_x``), so each value it can return is
+    the image of a float64 t near the root. The map differs by support. On
+    (−∞, ∞) it is the tangent x = tan(πt/2), and normal(50, 0.2) uses it: its
+    neighbouring tangents lie about 8.6e-15 relative apart, 1.2 times the
+    tolerance, the nearest to the quantile is within 0.75 of the tolerance at all 41
+    probabilities (JAX's tangent and NumPy's agree), and the nearest on the other
+    side of the root is 1.03 to 1.5 times the tolerance away at 29 of the 41. So
+    the normal case needs no repair of N-86: a repair of this row's defect passes
+    it if its iteration ends on the tangent nearest the root, with a margin of 0.25
+    of the tolerance at the worst probability, and one that ends on the farther of
+    the two tangents next to the root fails at those 29 probabilities. On [0, ∞) the
+    map is x = −1 + 2/(1 − t), and the gamma law uses it: its float64 images near
+    x = 0 are about 2.2e-16 apart in absolute terms, a relative spacing that grows
+    as the quantile shrinks, and the image nearest the quantile is 7.1e10, 6.7e6,
+    2.2e3 and 11.6 tolerances from it at q = 1e-4, 1e-3, 0.01 and 0.05 (0.27 at
+    q = 0.25, and at most 0.009 from q = 0.5 to 0.9999). So the gamma case does need
+    N-86: no repair of the clamp alone can bring those four probabilities inside the
+    tolerance, and the case passes only once the solve has finer resolution than the
+    map gives (a solve in x, or another map).
     """
     q = np.asarray(probabilities, dtype=float)
     expected = reference.ppf(q)
