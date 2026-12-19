@@ -314,8 +314,11 @@ KNOWN_DEFECTS: dict[str, str] = {
         "and takes about 4.4 minutes."
     ),
     "B7-8": (
-        "`gh_copula` parameterisation: Not identified: the density is unchanged under "
-        "(χ, ψ, γ) → (χ/k, kψ, √k·γ)."
+        "`gh_copula.fit_copula`: The copula is unchanged under (χ, ψ, γ) → "
+        "(χ/k, kψ, √k·γ), and the fit returns a member with E[W] ≠ 1 (1.430 at its "
+        "start, 4.403 after the default 200 steps on a sample of 200), where the "
+        "project decided on 19 December 2026 that every fit returns the six "
+        "parameters (λ, χ, ψ, μ, Σ, γ) of the member with E[W] = 1."
     ),
     # Multivariate, time series, other
     "D-4a-2": (
@@ -4899,49 +4902,61 @@ def test_b7_7_skewed_t_copula_default_fit():
 @known_defect("B7-8")
 @pytest.mark.heavy
 def test_b7_8_gh_copula_identified():
-    """The identification of the GH copula's parameters.
+    """The member of the GH copula family that ``gh_copula.fit_copula`` returns.
 
-    B7-8: the GH copula's parameters (λ, χ, ψ, γ, P) are not identified. With W the
-    GIG(λ, χ, ψ) mixing variable, the scaling (χ, ψ, γ) → (χ/k, kψ, √k·γ) replaces W
-    by W/k, and so X = Wγ + √W·AZ by X/√k, a scaling of every coordinate, which
-    leaves the copula unchanged. The project's decision of 3 December 2026 is that
-    the GH copula is identified, by E[W] = 1 with the parameters (λ, ᾱ, γ, P),
-    ᾱ = √(χψ). The test passes when either holds: the copula's parameters
-    (``gh_copula.example_params``) no longer include both χ and ψ, or the scaling with
-    k = 4 changes ``copula_logpdf`` by more than 1e-3 at the six points below, with
-    the GH parameters of the joint-draw tests (λ = −0.5, χ = 2, ψ = 1.5,
-    γ = (0.5, −0.3), correlation 0.5). Today the parameters include both, and the
-    largest change is 1.2e-5, the default quantile's interpolation error; with
-    ``brent=True`` it is 3.6e-15 for k = 4 and at most 2.4e-15 for k = 0.25 and 25.
+    B7-8: the GH copula's parameters (λ, χ, ψ, γ, P) name each copula in many ways.
+    With W the GIG(λ, χ, ψ) mixing variable, the scaling (χ, ψ, γ) → (χ/k, kψ, √k·γ)
+    replaces W by W/k, and so X = Wγ + √W·AZ by X/√k, a scaling of every
+    coordinate, which leaves the copula unchanged (``copula_logpdf`` moves by
+    3.6e-15 for k = 4 and by at most 2.4e-15 for k = 0.25 and 25 with
+    ``brent=True``), and the fit pins no member by a stated rule. The project
+    decided on 11 December 2026 that ``gh``, ``mvt_gh`` and ``gh_copula`` share one
+    convention, and on 19 December 2026 which: six public parameters
+    (λ, χ, ψ, μ, Σ, γ), Σ the correlation matrix P for the copula, every fit run in
+    (λ, ᾱ, μ, Σ, γ) with ᾱ = √(χψ) and mapped back to the member with E[W] = 1, as
+    the R package ghyp does. That decision replaces the one of 3 December 2026, the
+    parameters (λ, ᾱ, γ, P), which this test asserted until then; the scaling now
+    leaves the copula unchanged by design, and the fit names the member. The test
+    asserts that member, as row N-75's test does for ``gh`` and ``mvt_gh``: the
+    fitted parameters are the six, and E[W] at the fitted (λ, χ, ψ), from SciPy
+    (:func:`_gig_mean`), is 1.
+
+    The fit is the default one with ``maxiter=0``, so that it costs about 5 s and
+    not the 170 s of the default 200 steps; a fit that runs in (λ, ᾱ) and maps back
+    returns the member with E[W] = 1 at every number of steps, its start included.
+    Today it returns its start, λ = 0 and χ = ψ = 1.00000001 (softplus of the start
+    plus a floor of 1e-8), where E[W] = K₁(1)/K₀(1) = 1.42963; the default 200
+    steps end at E[W] = 4.40321 (λ 0.64857, χ 0.40109, ψ 0.36497) on the same data.
+    The data: 200 draws of the two-dimensional law of :func:`_gh_sample` (seed 1),
+    as pseudo-observations rank / 201.
+
+    Tolerance: E[W] agrees with 1 in all but the last one or two digits of float64
+    (:func:`_agrees_to_precision`), κ its condition number in (λ, χ, ψ)
+    (:func:`_gig_mean_condition`, 1.00 at today's start), since the fitted
+    parameters are rounded to float64. A map back computed with the library's own
+    Bessel function may need that function at working precision as well, as row
+    N-75's test says. Not asserted: how near the fit comes to the maximum of the
+    likelihood (row B7-9); and ``gh_copula.example_params``, which are the start's
+    values, E[W] = 1.42963, since the decision admits every member as an input and
+    names the member with E[W] = 1 as the result of a fit only.
     """
-    names = set(gh_copula.example_params(dim=2)["copula"])
-    free_pair = {"chi", "psi"} <= names
-    change = float("nan")
-    if free_pair:
-        u = jnp.asarray(
-            [[0.05, 0.1], [0.2, 0.6], [0.4, 0.4], [0.6, 0.9], [0.8, 0.3], [0.95, 0.9]]
-        )
-        values = []
-        for k in (1.0, 4.0):
-            params = {
-                "copula": {
-                    "lamb": jnp.asarray(-0.5),
-                    "chi": jnp.asarray(2.0 / k),
-                    "psi": jnp.asarray(1.5 * k),
-                    "mu": jnp.zeros((2, 1)),
-                    "gamma": np.sqrt(k) * jnp.asarray([[0.5], [-0.3]]),
-                    "sigma": jnp.asarray(_RHO_HALF),
-                }
-            }
-            values.append(
-                np.ravel(np.asarray(gh_copula.copula_logpdf(u, params=params)))
-            )
-        _require_finite(values[0], "the GH copula's log-density")
-        _require_finite(values[1], "the GH copula's log-density after the scaling")
-        change = float(np.max(np.abs(values[1] - values[0])))
-    assert not free_pair or change > 1e-3, (
-        f"GH copula parameters {sorted(names)} include both chi and psi, and the "
-        f"scaling (χ/4, 4ψ, 2γ) changes copula_logpdf by at most {change:.2e}"
+    x = _gh_sample(200, 2, 1)
+    u = jnp.asarray(scipy.stats.rankdata(x, axis=0) / 201.0)
+    fitted = jax.block_until_ready(gh_copula.fit_copula(u, maxiter=0))["copula"]
+    names = sorted(fitted)
+    _require(
+        names == ["chi", "gamma", "lamb", "mu", "psi", "sigma"],
+        f"gh_copula.fit_copula returns the parameters {names}, not the six of the "
+        "decision",
+    )
+    lamb, chi, psi = (_first(fitted[name]) for name in ("lamb", "chi", "psi"))
+    mean = _gig_mean(lamb, chi, psi)
+    condition = _gig_mean_condition(lamb, chi, psi)
+    agree, tolerance = _agrees_to_precision(mean, 1.0, condition)
+    assert bool(agree), (
+        f"gh_copula.fit_copula(u, maxiter=0): λ {lamb!r}, χ {chi!r}, ψ {psi!r}, so "
+        f"E[W] = {mean!r}, where the member the fit returns has E[W] = 1 (relative "
+        f"tolerance {float(tolerance):.2e}, κ = {condition:.2f})"
     )
 
 
@@ -13269,9 +13284,8 @@ def test_n_75_gh_fit_mixing_mean(family, method):
     eps, at those points (a repaired fit may end at others): they also need that
     Bessel ratio to working precision, by the project's rule of 18 and 19 December
     2026 that every value agree with its reference to working precision. Not
-    asserted: ``gh_copula``, whose fits the suite runs in the slow tier only and
-    whose parameters are row B7-8's; the counts of free parameters, rows N-76 and
-    N-80.
+    asserted here: ``gh_copula``, whose fit row B7-8's test holds to the same
+    member; the counts of free parameters, rows N-76 and N-80.
     """
     if family == "gh":
         data = jnp.asarray(_gh_sample(500, 1, 0))
