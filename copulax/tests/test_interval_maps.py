@@ -29,6 +29,12 @@ pair are compared too.
 
 The float64 test runs in the default session and the float32 test in the
 session ``COPULAX_TEST_PRECISION=float32`` selects; both run the same checks.
+
+quadax is imported when a test first needs it (``_quadax_maps``), not when this
+file is collected, so under a quadax release without these maps only the tests
+that compare with quadax fail, each with the ``ImportError``, and
+``test_the_library_holds_the_in_house_lists`` and the rest of the suite still
+run.
 """
 
 import functools
@@ -39,7 +45,6 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 from jax import lax
-from quadax.utils import MAPFUNS as QUADAX_MAPFUNS, MAPFUNS_INV as QUADAX_MAPFUNS_INV
 
 import copulax._src._interval_maps as interval_maps
 import copulax._src.timeseries._residuals._standardise as standardise
@@ -91,6 +96,30 @@ def _t_values(dtype: np.dtype) -> np.ndarray:
     return t[np.abs(t) < 1]
 
 
+def _quadax_maps() -> tuple[list[Callable], list[Callable]]:
+    """Return the forward and the inverse maps of the installed quadax.
+
+    quadax is imported here, on first use, and not at the top of the module.
+    A quadax release that no longer has ``MAPFUNS`` or ``MAPFUNS_INV`` in
+    ``quadax.utils`` then makes the tests that compare with quadax fail one by
+    one with the ``ImportError``, as they must, while the rest of this file and
+    of the suite is collected and run.
+
+    Returns
+    -------
+    tuple[list[Callable], list[Callable]]
+        ``quadax.utils.MAPFUNS`` and ``quadax.utils.MAPFUNS_INV``.
+
+    Raises
+    ------
+    ImportError
+        If the installed quadax has no such names in ``quadax.utils``.
+    """
+    from quadax.utils import MAPFUNS, MAPFUNS_INV
+
+    return MAPFUNS, MAPFUNS_INV
+
+
 def _bitmask(a: jax.Array, b: jax.Array) -> jax.Array:
     """Return the dispatch index of the bounds as the library computes it.
 
@@ -129,8 +158,7 @@ def _routes(source: str) -> dict[str, Callable]:
         fwd: Sequence[Callable] = interval_maps.MAPFUNS
         inv: Sequence[Callable] = interval_maps.MAPFUNS_INV
     else:
-        fwd = QUADAX_MAPFUNS
-        inv = QUADAX_MAPFUNS_INV
+        fwd, inv = _quadax_maps()
     fwd, inv = list(fwd), list(inv)
 
     def stacked(f: Callable) -> Callable:
@@ -284,7 +312,7 @@ def _check_bounds(lo: float, hi: float, dtype: np.dtype) -> None:
 
     # The inverse maps are compared on the images of the forward map that
     # matches the bounds, which are finite for every t, and on the bounds.
-    x_images = QUADAX_MAPFUNS[k_match](t, a, b)[0]
+    x_images = _quadax_maps()[0][k_match](t, a, b)[0]
     assert bool(jnp.all(jnp.isfinite(x_images))), "forward images are not finite"
     x = jnp.concatenate([x_images, jnp.stack([a, b])])
     assert x.dtype == dtype
@@ -322,9 +350,10 @@ def test_the_lists_have_quadaxs_layout() -> None:
     order would send a support to the wrong map.  The names are quadax's, and
     each function is defined in the library's own module.
     """
+    quadax_fwd, quadax_inv = _quadax_maps()
     for ours, theirs in [
-        (interval_maps.MAPFUNS, QUADAX_MAPFUNS),
-        (interval_maps.MAPFUNS_INV, QUADAX_MAPFUNS_INV),
+        (interval_maps.MAPFUNS, quadax_fwd),
+        (interval_maps.MAPFUNS_INV, quadax_inv),
     ]:
         assert isinstance(ours, list) and len(ours) == len(theirs) == 4
         assert [f.__name__ for f in ours] == [f.__name__ for f in theirs]
