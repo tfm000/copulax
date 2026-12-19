@@ -26,9 +26,12 @@ The cases that fit data, and Kendall's tau, read them from files in the folder
 :data:`INPUTS`, which ``cases.py`` names and describes; no measuring process calls a
 sampler or draws a random number, except the Frank draws, whose call is the
 sampler.  ``--add-inputs`` makes every file the cases name that does not exist, each
-in a fresh process under the same watch and limits as a case, and measures nothing:
-a file that exists is never opened for writing, and a new one is written under a
-temporary name in the same folder and then linked to its name.  It prints one line
+in a fresh process that the watch reads and stops as it does a case's (at the file's
+memory limit and :data:`TIME_LIMIT_S`), and measures nothing.  Unlike a case, a
+process that ends by itself with a peak above that limit, passed between two
+readings, does not fail: the line of its file gives the peak.  A file that exists is
+never opened for writing, and a new one is written under a temporary name in the
+same folder and then linked to its name.  It prints one line
 per file (added, present, or failed with the reason) and a count.  A run whose
 cases need a file that does not exist stops before its first case and names the
 files and the command that makes them.  The record of a case that reads a file names
