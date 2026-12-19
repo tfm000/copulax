@@ -47,7 +47,10 @@ process, and the messages name the resolved paths.
 
 Exit codes: 0 no difference, 1 differences, 2 nothing selected, a check that compares
 no case (every selected case is non-portable and the mode is close), a store that is
-not sound, a refused recording, or a child that failed or ran out of time.
+not sound (a damaged archive included), a refused recording, or a child that failed
+or ran out of time.  An exception of any other kind is not caught: Python prints its
+traceback and the process ends with exit code 1, the code of differences, from which
+only the traceback tells it apart.
 """
 
 import argparse
@@ -58,6 +61,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
@@ -135,6 +139,19 @@ CASE_SECONDS_LIMIT = 300.0
 
 #: Peak resident memory in bytes above which a child is reported as too large.
 CHILD_MEMORY_LIMIT = 8 * 2**30
+
+#: What reading the files of a store raises when they are damaged: the store's own
+#: refusals of a malformed file (``ValueError``) or of an unsupported dtype
+#: (``TypeError``), and what NumPy and :mod:`zipfile` raise for an archive that is
+#: cut short, broken or cannot be read.  A store whose files raise one of them is
+#: not sound.
+_UNSOUND_STORE_ERRORS: tuple[type[Exception], ...] = (
+    ValueError,
+    TypeError,
+    OSError,
+    EOFError,
+    zipfile.BadZipFile,
+)
 
 _CHILD_CODE = """\
 import json
@@ -880,13 +897,14 @@ def _require_sound(root: Path) -> None:
     Raises
     ------
     SnapshotError
-        If the manifest or a stored file is malformed, a stored array has a dtype
-        the store does not support, or the stored arrays differ from the manifest's
-        entries.
+        If the manifest or a stored file is malformed, a stored archive cannot be
+        read (it is cut short, for one; see :data:`_UNSOUND_STORE_ERRORS`), a
+        stored array has a dtype the store does not support, or the stored arrays
+        differ from the manifest's entries.
     """
     try:
         differences = verify_store(root)
-    except (ValueError, TypeError) as error:
+    except _UNSOUND_STORE_ERRORS as error:
         raise SnapshotError(f"the store under {root} is not sound: {error}") from error
     if differences:
         raise SnapshotError(
@@ -1218,7 +1236,7 @@ def record(
     try:
         stored = _stored_keys(root)
         existing_inputs = _stored_inputs(root)
-    except (ValueError, TypeError) as error:
+    except _UNSOUND_STORE_ERRORS as error:
         raise SnapshotError(f"the store under {root} is not sound: {error}") from error
     if manifest is None and (stored or existing_inputs):
         raise SnapshotError(
@@ -1453,8 +1471,10 @@ def check(
     SnapshotError
         If nothing is selected, the mode is close and every selected case is
         non-portable, so that nothing would be compared (see
-        :func:`nothing_compared_refusal`), the store is not sound, or a child failed
-        or ran out of time.
+        :func:`nothing_compared_refusal`), the store is not sound (a damaged
+        archive included), or a child failed or ran out of time.  :func:`main`
+        answers it with exit code 2; an exception of any other kind propagates, and
+        :func:`main` does not catch it (see there).
     """
     _check_arguments(precision, tier, jobs)
     if mode not in MODES:
@@ -1639,6 +1659,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         0 when nothing differs, 1 when something does, 2 when nothing was selected,
         a check would compare nothing, the store is not sound, the recording was
         refused, a child failed, or the arguments are not valid.
+
+    Raises
+    ------
+    Exception
+        Any exception other than :class:`SnapshotError`, which is answered with 2,
+        is not caught.  Run as ``python -m copulax.tests._snapshots``, Python then
+        prints its traceback and the process ends with exit code 1, the code of
+        differences, from which only the traceback tells it apart.
     """
     try:
         arguments = _parser().parse_args(argv)

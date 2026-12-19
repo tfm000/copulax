@@ -2100,6 +2100,34 @@ def test_check_refuses_a_store_that_is_not_sound(recorded, tmp_path, capsys):
     assert "is not sound" in capsys.readouterr().err
 
 
+def test_a_truncated_archive_is_a_store_that_is_not_sound(recorded, tmp_path, capsys):
+    """Both commands answer an archive cut in half with 2, not a traceback.
+
+    Reading the first half of an archive raises :class:`zipfile.BadZipFile`, which
+    is neither of the store's own refusals (``ValueError`` and ``TypeError``); a
+    refusal of the store is exit code 2, while an exception that ``main`` does not
+    catch ends the process with 1, the code of differences.  ``record`` reads the
+    stored archives through the manifest's check when the store has one, and by
+    itself when it has none.  The archive cut is one of a copy of the module's own
+    recording, never of the committed store.
+    """
+    root = _copy(recorded, tmp_path)
+    path = root / "float64" / "stats.skew.npz"
+    content = path.read_bytes()
+    path.write_bytes(content[: len(content) // 2])
+    base = ["--precision", "float64", "--tier", "eval", "--root", str(root)]
+    for command_name in ("check", "record"):
+        before = _files(root)
+        assert main([command_name, *base, "--only", SKEW]) == 2
+        assert "is not sound: " in capsys.readouterr().err
+        assert _files(root) == before
+    (root / "manifest.json").unlink()
+    before = _files(root)
+    assert main(["record", *base, "--only", SKEW]) == 2
+    assert "is not sound: " in capsys.readouterr().err
+    assert _files(root) == before
+
+
 def test_a_stored_array_of_an_unsupported_dtype_is_a_store_that_is_not_sound(
     recorded, tmp_path, capsys
 ):
