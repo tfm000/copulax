@@ -443,7 +443,6 @@ dependencies = [
     { name = "matplotlib" },
     { name = "numpy" },
     { name = "optax" },
-    { name = "quadax" },
 ]
 
 [package.optional-dependencies]
@@ -456,6 +455,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pytest-xdist" },
+    { name = "quadax" },
     { name = "ruff" },
     { name = "scipy" },
     { name = "statsmodels" },
@@ -487,7 +487,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'", specifier = "==8.3.4" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = "==6.0.0" },
     { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.6,<4" },
-    { name = "quadax", specifier = ">=0.2.8" },
+    { name = "quadax", marker = "extra == 'dev'", specifier = ">=0.2.8" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.16,<0.17" },
     { name = "scipy", marker = "extra == 'dev'", specifier = ">=1.14" },
     { name = "sphinx", marker = "extra == 'docs'", specifier = ">=7.0" },

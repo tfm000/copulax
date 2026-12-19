@@ -58,7 +58,6 @@ classifiers = [
 dependencies = [
     "jax>=0.4.38",
     "optax>=0.2.4",
-    "quadax>=0.2.8",
     "matplotlib>=3.9.2",
     "numpy>=1.24",
     "equinox>=0.13.0",
@@ -78,6 +77,10 @@ dev = [
     # has wheels from scipy 1.16.1 on.
     "scipy>=1.14",
     "pandas>=2.0",
+    # quadax is a test dependency only: six test files (conftest.py among
+    # them) use its adaptive quadgk as an independent oracle for the
+    # library's own quadrature. The library itself no longer imports it.
+    "quadax>=0.2.8",
     # Required by test_export.py: the jax.export serialization round-trips
     # deserialize via flatbuffers. Without it that module is skipped whole,
     # silently dropping the export-compatibility coverage in fresh envs.
@@ -266,7 +269,8 @@ warn_unused_ignores = true
 show_error_codes = true
 
 # optax is the only runtime dependency shipping no py.typed marker; jax,
-# jaxlib, equinox, numpy, matplotlib and quadax all ship one.
+# jaxlib, equinox, numpy and matplotlib all ship one (as does quadax, which
+# the tests use).
 # Scoping ignore_missing_imports to optax alone keeps genuine errors in the
 # typed integrations visible, which a blanket setting would hide.
 [[tool.mypy.overrides]]
