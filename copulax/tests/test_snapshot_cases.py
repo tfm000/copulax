@@ -1699,7 +1699,11 @@ def test_prune_plan():
 
 
 def test_last_line_forms():
-    """The three forms of the last line of ``check``."""
+    """The three forms of the last line of ``check``.
+
+    The count of differences is not a count of outputs: a selected case that was
+    never recorded is one difference, so the line says "differences".
+    """
     assert (
         last_line(mode="exact", n_cases=3, n_outputs=7, n_skipped=0, n_differences=0)
         == "checked 3 cases, 7 outputs: identical (exact mode)"
@@ -1712,7 +1716,11 @@ def test_last_line_forms():
     for mode in ("exact", "close"):
         assert (
             last_line(mode=mode, n_cases=3, n_outputs=7, n_skipped=2, n_differences=4)
-            == "checked 3 cases: 4 outputs differ"
+            == "checked 3 cases: 4 differences"
+        )
+        assert (
+            last_line(mode=mode, n_cases=3, n_outputs=7, n_skipped=2, n_differences=1)
+            == "checked 3 cases: 1 difference"
         )
 
 
@@ -2200,9 +2208,7 @@ def test_case_without_stored_inputs_is_unexpected(recorded, tmp_path, capsys):
         ),
         key=lambda difference: difference.key,
     )
-    assert (
-        capsys.readouterr().out.splitlines()[-1] == "checked 12 cases: 8 outputs differ"
-    )
+    assert capsys.readouterr().out.splitlines()[-1] == "checked 12 cases: 8 differences"
 
 
 def _stats_cases_without(case_id: str) -> tuple[cases.Case, ...]:
@@ -2352,7 +2358,7 @@ def test_auto_exact_check_names_a_python_or_numpy_change(recorded, tmp_path, cap
         f"the environment differs from the recording: python 3.0.0 -> {current.python}",
         f"the environment differs from the recording: numpy 1.0.0 -> {current.numpy}",
         "mode: exact (auto: same environment as the recording)",
-        "checked 4 cases: 1 outputs differ",
+        "checked 4 cases: 1 difference",
     ]
 
 

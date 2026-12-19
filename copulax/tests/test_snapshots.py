@@ -300,7 +300,7 @@ def _check_one_object(precision: str, capsys: pytest.CaptureFixture[str]) -> Non
     before = _file_stats(DATA)
     differences, printed = _check(capsys, precision, DATA, f"{CHEAP_OBJECT}/")
     assert differences == [], (
-        f"{len(differences)} outputs differ from the store; {printed}"
+        f"{len(differences)} differences from the store; {printed}"
     )
     assert _file_stats(DATA) == before
 
@@ -404,7 +404,7 @@ def test_check_reports_exactly_one_difference_after_tampering(tmp_path, capsys):
     selection = f"{CHEAP_OBJECT}/{TAMPERED_CASE}"
     differences, printed = _check(capsys, precision, root, selection)
     assert differences == [], (
-        f"{len(differences)} outputs differ from the untouched copy; {printed}"
+        f"{len(differences)} differences from the untouched copy; {printed}"
     )
 
     recorded = Fingerprint(**read_manifest(root)["fingerprint"])

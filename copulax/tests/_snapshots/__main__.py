@@ -518,17 +518,23 @@ def last_line(
     n_skipped : int
         The non-portable cases skipped in close mode.
     n_differences : int
-        The outputs that differ.
+        The differences found, each of which :func:`check` prints on a line of its
+        own (:func:`format_difference`): an output that differs, is missing or is
+        unexpected, a stored output
+        whose case the case list no longer has, and a selected case that was never
+        recorded (one difference for the whole case, under the output ``*``).
 
     Returns
     -------
     str
         ``"checked N cases, M outputs: identical (exact mode)"``,
         ``"checked N cases, M outputs: within tolerance (close mode); skipped K
-        non-portable cases"``, or ``"checked N cases: D outputs differ"``.
+        non-portable cases"``, or ``"checked N cases: D differences"`` (``"1
+        difference"`` for one).
     """
     if n_differences:
-        return f"checked {n_cases} cases: {n_differences} outputs differ"
+        noun = "difference" if n_differences == 1 else "differences"
+        return f"checked {n_cases} cases: {n_differences} {noun}"
     if mode == "exact":
         return f"checked {n_cases} cases, {n_outputs} outputs: identical (exact mode)"
     return (
