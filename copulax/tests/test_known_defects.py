@@ -821,6 +821,13 @@ KNOWN_DEFECTS: dict[str, str] = {
         "raised to 1, so a p-value from χ²(1) is returned for a test with no reference "
         "law, where it should be NaN or a refusal."
     ),
+    "N-75": (
+        "`gh.fit` and `mvt_gh.fit`: The law is unchanged under (χ, ψ, γ, σ) → "
+        "(cχ, ψ/c, γ/c, σ/√c), with Σ/c for `mvt_gh`, and the fits return a member "
+        "with E[W] ≠ 1 (1.354 for the default fit of `gh` on a sample of 500), where "
+        "the project decided on 19 December 2026 that every fit returns the six "
+        "parameters (λ, χ, ψ, μ, σ or Σ, γ) of the member with E[W] = 1."
+    ),
     "N-76": (
         "`n_params`, and `aic` and `bic` on a series, of the time-series models with "
         "GH innovations: The standardised GH law is unchanged under (χ, ψ, γ) → "
@@ -912,17 +919,7 @@ KNOWN_DEFECTS: dict[str, str] = {
 
 # id -> as in KNOWN_DEFECTS, followed by the open question. A defect whose correct
 # behaviour is a project decision still to be taken, so no test can assert it yet.
-UNDECIDED: dict[str, str] = {
-    "N-75": (
-        "`gh.fit` and `mvt_gh.fit`: The law is unchanged under (χ, ψ, γ, σ) → "
-        "(cχ, ψ/c, γ/c, σ/√c), with Σ/c for `mvt_gh`, so the six parameters name each "
-        "law in many ways; the `em` and `mle` fits of `gh` pin none of them, the `em` "
-        "fit of `mvt_gh` fixes det Σ at that of the sample covariance, and the project "
-        "decided on 11 December 2026 that `gh`, `mvt_gh` and `gh_copula` share one "
-        "convention. Should the fits return the six parameters (λ, χ, ψ, μ, σ or Σ, γ) "
-        "normalised by E[W] = 1, or the five (λ, ᾱ, μ, σ or Σ, γ) with ᾱ = √(χψ)?"
-    ),
-}
+UNDECIDED: dict[str, str] = {}
 
 # The reason shared by the defects of the copula fit methods that 4.0.0 replaces.
 _REPLACED_FIT_METHODS = (
@@ -13172,6 +13169,129 @@ def _gh_innovation_invariance() -> tuple[float, ...]:
     eps = jnp.asarray(_gh_innovation_series())
     return tuple(
         float(_gh_innovation_garch(c).loglikelihood(eps)) for c in (1.0, 4.0, 0.25)
+    )
+
+
+def _gig_mean(lamb: float, chi: float, psi: float) -> float:
+    """Return E[W] for W from the GIG law (λ, χ, ψ), from SciPy.
+
+    E[W] = √(χ/ψ)·K_{λ+1}(ω)/K_λ(ω) with ω = √(χψ), computed with
+    ``scipy.special.kve``, whose exponential factors cancel in the ratio.
+
+    Parameters
+    ----------
+    lamb, chi, psi : float
+        λ, and χ and ψ, both positive.
+
+    Returns
+    -------
+    float
+        E[W].
+    """
+    omega = np.sqrt(chi * psi)
+    return float(
+        np.sqrt(chi / psi)
+        * scipy.special.kve(lamb + 1.0, omega)
+        / scipy.special.kve(lamb, omega)
+    )
+
+
+def _gig_mean_condition(lamb: float, chi: float, psi: float) -> float:
+    """Return the relative condition number of E[W] in (λ, χ, ψ).
+
+    Σ_θ |θ·∂log E[W]/∂θ| over θ = λ, χ, ψ, the κ of :func:`_agrees_to_precision`
+    for E[W] at parameters given in floating point; each derivative is a central
+    difference of :func:`_gig_mean` with step 1e-6·max(|θ|, 1e-3), in float64.
+
+    Parameters
+    ----------
+    lamb, chi, psi : float
+        λ, and χ and ψ, both positive.
+
+    Returns
+    -------
+    float
+        κ.
+    """
+    point = np.array([lamb, chi, psi], dtype=float)
+    mean = _gig_mean(*point)
+    condition = 0.0
+    for i, value in enumerate(point):
+        step = np.zeros(3)
+        step[i] = 1e-6 * max(abs(value), 1e-3)
+        slope = (_gig_mean(*(point + step)) - _gig_mean(*(point - step))) / (
+            2.0 * step[i]
+        )
+        condition += abs(value * slope / mean)
+    return condition
+
+
+@known_defect("N-75")
+@pytest.mark.heavy
+@pytest.mark.parametrize(
+    ("family", "method"),
+    [
+        ("gh", "em"),
+        ("gh", "mle"),
+        ("gh", "ldmle"),
+        ("mvt_gh", "em"),
+        ("mvt_gh", "ldmle"),
+    ],
+)
+def test_n_75_gh_fit_mixing_mean(family, method):
+    """The member of the GH family that the fits of ``gh`` and ``mvt_gh`` return.
+
+    N-75: the GH law X = μ + Wγ + √W·AZ, with W from the GIG law (λ, χ, ψ), is
+    unchanged under (χ, ψ, γ, σ) → (cχ, ψ/c, γ/c, σ/√c), with Σ/c for ``mvt_gh``, so
+    its six parameters name each law in many ways. The fits of ``gh``
+    (``gh.py:354``, ``:450`` and the ``ldmle`` fit) pin none of them by a stated
+    rule, and the ``em`` fit of ``mvt_gh`` holds det Σ at the sample covariance's
+    (``mvt_gh.py:429``). The project decided on 11 December 2026 that ``gh``,
+    ``mvt_gh`` and ``gh_copula`` share one convention, and on 19 December 2026
+    which: six public parameters (λ, χ, ψ, μ, σ or Σ, γ), every fit run in
+    (λ, ᾱ, μ, σ or Σ, γ) with ᾱ = √(χψ) and mapped back to the member with
+    E[W] = 1, as the R package ghyp does. The test asserts that member: the fitted
+    parameters are the six, and E[W] at the fitted (λ, χ, ψ), from SciPy
+    (:func:`_gig_mean`), is 1.
+
+    The data: 500 draws of the one-dimensional law of :func:`_gh_sample` (seed 0)
+    for ``gh`` and of its three-dimensional law (seed 1) for ``mvt_gh``. Today E[W]
+    at the fits is 1.35383 (``gh``, ``em``), 3.94775 (``mle``) and 49.6467
+    (``ldmle``), and 0.822503 (``mvt_gh``, ``em``) and 0.827158 (``ldmle``).
+    Tolerance: E[W] agrees with 1 in all but the last one or two digits of float64
+    (:func:`_agrees_to_precision`), κ its condition number in (λ, χ, ψ)
+    (:func:`_gig_mean_condition`, 1.0 to 1.8 at today's fits), since the fitted
+    parameters are rounded to float64. The library computes E[W] with its own
+    Bessel function, and ``gig.stats()["mean"]`` at today's fitted (λ, √(χψ)),
+    which the map back leaves unchanged, is 16, 49, 8, 4 and 160 eps from SciPy's
+    in the order of the cases, so a map back computed with it today would leave the
+    ``gh`` ``mle`` and ``mvt_gh`` ``ldmle`` cases above their tolerances, 48 and 49
+    eps, at those points (a repaired fit may end at others): they also need that
+    Bessel ratio to working precision, by the project's rule of 18 and 19 December
+    2026 that every value agree with its reference to working precision. Not
+    asserted: ``gh_copula``, whose fits the suite runs in the slow tier only and
+    whose parameters are row B7-8's; the counts of free parameters, rows N-76 and
+    N-80.
+    """
+    if family == "gh":
+        data = jnp.asarray(_gh_sample(500, 1, 0))
+        fitted = jax.block_until_ready(gh.fit(data, method=method))
+    else:
+        data = jnp.asarray(_gh_sample(500, 3, 1))
+        fitted = jax.block_until_ready(mvt_gh.fit(data, method=method))
+    names = sorted(fitted.params)
+    _require(
+        names == ["chi", "gamma", "lamb", "mu", "psi", "sigma"],
+        f"{family}.fit returns the parameters {names}, not the six of the decision",
+    )
+    lamb, chi, psi = (_first(fitted.params[name]) for name in ("lamb", "chi", "psi"))
+    mean = _gig_mean(lamb, chi, psi)
+    condition = _gig_mean_condition(lamb, chi, psi)
+    agree, tolerance = _agrees_to_precision(mean, 1.0, condition)
+    assert bool(agree), (
+        f'{family}.fit(x, method="{method}"): λ {lamb!r}, χ {chi!r}, ψ {psi!r}, so '
+        f"E[W] = {mean!r}, where the member the fit returns has E[W] = 1 (relative "
+        f"tolerance {float(tolerance):.2e}, κ = {condition:.2f})"
     )
 
 
