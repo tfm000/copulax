@@ -8613,13 +8613,34 @@ def test_n_11_brent_quantile_grid(dist, params, reference, probabilities):
     stay exact. The two left out, 1e-8 and 1 − 1e-8, lie beyond the clamp, where
     the Brent path returns the quantile at 1e-5 or 1 − 1e-5 (−1.165e-6 and 17.646,
     against 3.004e-27 and 30.740): that is what D-4a-14a's defect does to this law,
-    and it is not this row's. Relative tolerance 1e-6 at every point: the project's
-    decision of 3 December 2026 sets a relative error of at most 1e-6 for q from 1e-8
-    to 1 − 1e-8 for the default quantile (B2-1), and the Brent path, the more exact
-    of the two, is held to no less; from q = 0.05 to 0.9999 the gamma quantiles are
-    within a relative 3e-13 today. Since neighbouring true quantiles of each grid
-    differ by at least a relative 2.5e-4, that accuracy at every point also makes the
-    quantiles increase along the grid.
+    and it is not this row's.
+
+    Tolerance at each probability inside (0, 1): the precision rule of
+    ``_agrees_to_precision``, |x − x_ref| ≤ 32·max(1, κ)·eps·|x_ref| with
+    κ = q / (|x_ref|·f(x_ref)) from SciPy's density: the quantile in all but the
+    last one or two digits of float64. This replaces a relative 1e-6. For the gamma
+    law κ is 1/α = 3.33 at q up to 0.05 and rises to 1,366 at q = 0.9999, so the
+    tolerance runs from 2.4e-14 to 9.7e-12 relative; for normal(50, 0.2) κ is at
+    most 0.064 up to q = 0.974 and 1.17 at q = 0.999, so the tolerance is 7.1e-15
+    relative (8.3e-15 at q = 0.999). Today the gamma law is
+    outside it at q = 1e-4, 1e-3, 0.01 and 0.05, by 7.5e20, 3.1e17, 5.1e12 and 11.6
+    times the tolerance, and normal(50, 0.2) at 21 of its 41 probabilities, 18 of
+    them by more than ten times (up to 2.7e14 times, at q = 0.2006), so the test
+    fails on every machine. The quantiles from 0.25 to 0.9999 of the gamma law are
+    within 0.41 of its tolerance today.
+
+    The Brent path returns x(t) = tan(πt/2) for a float64 angle t (N-86), so each
+    value it can return is one of the tangents of the float64 angles near the root.
+    For the gamma law those tangents lie at most 0.005 of the tolerance from the
+    quantile at every probability. For normal(50, 0.2) neighbouring tangents lie
+    about 8.6e-15 relative apart, 1.2 times the tolerance: the nearest to the
+    quantile is within 0.75 of the tolerance at all 41 probabilities (JAX's tangent
+    and NumPy's agree), and the nearest on the other side of the root is 1.03 to
+    1.5 times the tolerance away at 29 of the 41. So a repair of this row's defect
+    passes if its iteration ends on the tangent nearest the root, with a margin of
+    0.25 of the tolerance at the worst probability, and does not need the finer
+    resolution N-86 asks for; one that ends on the farther of the two tangents
+    next to the root fails at those 29 probabilities.
     """
     q = np.asarray(probabilities, dtype=float)
     expected = reference.ppf(q)
@@ -8629,24 +8650,23 @@ def test_n_11_brent_quantile_grid(dist, params, reference, probabilities):
         np.asarray(dist.ppf(jnp.asarray(q), params=params, brent=True), dtype=float)
     )
     _require(observed.shape == q.shape, f"ppf gave {observed.shape} for {q.shape}")
+    condition = q[inner] / (np.abs(expected[inner]) * reference.pdf(expected[inner]))
+    agree, tolerance = _agrees_to_precision(observed[inner], expected[inner], condition)
+    ends = observed[~inner] == expected[~inner]
     with np.errstate(divide="ignore", invalid="ignore"):
-        relative = np.abs(observed - expected) / np.abs(expected)
-    relative = np.where(
-        observed == expected, 0.0, np.where(np.isnan(relative), np.inf, relative)
-    )
-    scale = float(reference.std())
+        relative = np.abs(observed[inner] - expected[inner]) / np.abs(expected[inner])
+    relative = np.where(np.isnan(relative), np.inf, relative)
     worst = "; ".join(
-        f"q = {q[i]:.6g}: {observed[i]:.7g} against {expected[i]:.7g}, relative "
-        f"error {relative[i]:.3g}, {abs(observed[i] - expected[i]) / scale:.4g} "
-        "standard deviations"
-        for i in np.argsort(-relative)[:2]
+        f"q = {q[inner][i]:.6g}: {observed[inner][i]:.7g} against "
+        f"{expected[inner][i]:.7g}, relative error {relative[i]:.3g}, "
+        f"{relative[i] / tolerance[i]:.3g} times the tolerance"
+        for i in np.argsort(-relative / tolerance)[:2]
     )
-    np.testing.assert_allclose(
-        observed,
-        expected,
-        rtol=1e-6,
-        atol=0.0,
-        err_msg=f"Brent quantiles of {dist.name} {params}; the two worst: {worst}",
+    assert bool(np.all(agree)) and bool(np.all(ends)), (
+        f"Brent quantiles of {dist.name} {params}: "
+        f"{int(np.sum(~agree))} of {int(inner.sum())} probabilities inside (0, 1) "
+        f"outside the tolerance, {int(np.sum(~ends))} of {int((~inner).sum())} ends "
+        f"not exact; the two worst: {worst}"
     )
 
 
