@@ -19,7 +19,7 @@ extensions = [
 ]
 
 # `.readthedocs.yaml` installs the package via `pip install .[docs]`, which
-# pulls in jax, equinox, optax, quadax, interpax, matplotlib transitively, so
+# pulls in jax, equinox, optax, quadax, matplotlib transitively, so
 # autodoc can import the real modules. Mocking them out (as we previously did)
 # made `=-jnp.inf` default arguments in module-level signatures resolve to
 # string-y mock objects, which sphinx-autodoc-typehints then tried to negate

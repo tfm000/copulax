@@ -59,7 +59,6 @@ dependencies = [
     "jax>=0.4.38",
     "optax>=0.2.4",
     "quadax>=0.2.8",
-    "interpax>=0.3.7",
     "matplotlib>=3.9.2",
     "numpy>=1.24",
     "equinox>=0.13.0",
@@ -267,7 +266,7 @@ warn_unused_ignores = true
 show_error_codes = true
 
 # optax is the only runtime dependency shipping no py.typed marker; jax,
-# jaxlib, equinox, numpy, matplotlib, quadax and interpax all ship one.
+# jaxlib, equinox, numpy, matplotlib and quadax all ship one.
 # Scoping ignore_missing_imports to optax alone keeps genuine errors in the
 # typed integrations visible, which a blanket setting would hide.
 [[tool.mypy.overrides]]
