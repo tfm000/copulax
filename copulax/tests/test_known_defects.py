@@ -2205,16 +2205,30 @@ def test_b2_1_default_quantile_tails():
     """The default quantiles of seven families at standard parameters, and at ν = 0.5.
 
     B2-1: the tails of the default ``ppf`` interpolant are inaccurate even at
-    location 0 and scale 1. By the project's decision of 3 December 2026, on the
-    default path the relative error is at most 1e-6 at q = 1e-8, 1e-5, 1e-3,
-    1 − 1e-3, 1 − 1e-5 and 1 − 1e-8 (the float64 numbers, the upper three computed
-    as 1.0 − 1e-3 and so on) for the seven families below; the requirement is the
-    whole table of 42 entries. References: scipy's t quantiles; the closed form
-    x = ζ − α·expm1(−κz)/κ with z = Φ⁻¹(q) for the asymmetric generalised normal
-    law; for the other five, values of the status audit of December 2026, written
-    out with their methods, each confirmed by a second method to better than 1e-9
-    relative. scipy's upper-tail quantiles of its GH, NIG and GIG distributions are
-    not used: at 1 − 1e-8 they are off by 1.5e-9, 5.5e-7 and 1.8e-5.
+    location 0 and scale 1. Correct: on the default path every entry agrees with its
+    reference within the precision rule of ``_agrees_to_precision``: the relative
+    error is at most 32·max(1, c)·eps, with eps = 2.22e-16 and c = q/(|x|·f(x))
+    the condition number of the quantile x at q, from the reference law's density
+    (``_gh_logpdf``, ``_gig_logpdf``, ``_skewed_t_logpdf`` and scipy's). In words,
+    the quantile in all but the last one or two digits of float64, and more only
+    where the problem itself magnifies rounding: c is below 0.41 at the lower
+    entries, so their tolerance is 7.1e-15, and from 136 to 4.4e7 at the upper
+    ones, a tolerance from 9.7e-13 to 3.2e-7. The entries are at q = 1e-8, 1e-5,
+    1e-3, 1 − 1e-3, 1 − 1e-5 and 1 − 1e-8 (the float64 numbers, the upper three
+    computed as 1.0 − 1e-3 and so on) for the seven families below; the
+    requirement is the whole table of 42 entries. References: scipy's t
+    quantiles; the closed form x = ζ − α·expm1(−κz)/κ with z = Φ⁻¹(q) for the
+    asymmetric generalised normal law; for the other five, values written out with
+    their methods. Each is confirmed by an independent computation within a tenth
+    of its tolerance: the tail probability at the reference, by quadax.quadgk and
+    quadax.quadts of the normal mean-variance mixture over its mixing law (GH,
+    NIG, skewed-t) or of the density (GIG, Wald), within 0.05 of the tolerance in
+    units of x; the inverse of the incomplete beta function for the t law and the
+    normal cdf at Φ⁻¹ of the inverse map for the asymmetric generalised normal law,
+    within 0.016. scipy's upper-tail quantiles of its GH, NIG and GIG
+    distributions are not used: at 1 − 1e-8 they are off by 1.5e-9, 5.5e-7 and
+    1.8e-5; nor are its lower-tail quantiles of the NIG and GIG laws, off by up to
+    5.2e-10 and 1.8e-12.
 
     The Student-t law at ν = 0.5 (μ = 0, σ = 1) is held to the same requirement, at
     the six probabilities and at u = 1494/1501 = 0.995336, so that a repair that is
@@ -2226,8 +2240,9 @@ def test_b2_1_default_quantile_tails():
     key 2, correlations 0.5, 0.2 and 0.3), at −2545.008 at their own correlation,
     where SciPy gives −2223.431. References at ν = 0.5: scipy's t quantiles, tied
     first to the inverse of the regularised incomplete beta function,
-    t = ±√(ν(1/x − 1)) with x = I⁻¹(ν/2, ½; 2·min(q, 1 − q)) (relative 1e-12; they
-    agree to 2.2e-16).
+    t = ±√(ν(1/x − 1)) with x = I⁻¹(ν/2, ½; 2·min(q, 1 − q)), within the same rule
+    (they agree to 2.2e-16 relative). c is 2.0 at the lower entries, 427 at u and
+    up to 2.0e8 at 1 − 1e-8.
 
     Today no entry meets the requirement; at standard parameters the errors run
     from 4.6e-6 (asymmetric generalised normal at 1e-3) to 0.95 (skewed-t at
@@ -2253,6 +2268,7 @@ def test_b2_1_default_quantile_tails():
             np.concatenate(
                 [scipy.stats.t.ppf(lower, 2.5), scipy.stats.t.isf(upper, 2.5)]
             ),
+            lambda x: scipy.stats.t.pdf(x, 2.5),
         ),
         # Lower three: scipy.stats.genhyperbolic(p=0, a=1, b=0).ppf. Upper three:
         # the upper-tail integral of the normal variance mixture over its GIG
@@ -2278,45 +2294,53 @@ def test_b2_1_default_quantile_tails():
                     15.74585158674045,
                 ]
             ),
+            lambda x: np.exp(_gh_logpdf(x, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0)),
         ),
-        # Lower three: scipy.stats.norminvgauss(a=2.5, b=1.5).ppf, which the
-        # lower-tail integral of the mixture described next agrees with to 6e-10.
-        # Upper three: the upper-tail integral of the normal mean-variance mixture
+        # Lower three: the lower-tail integral of the normal mean-variance mixture
         # over its GIG(−1/2, 1, 4) mixing law, by quadax.quadgk, inverted by
-        # bisection; at 1 − 1e-8 the same integral by the trapezoid rule in log w
-        # agrees to 1e-13, and at 1 − 1e-3 and 1 − 1e-5 −ppf of the reflected law
-        # (β = −1.5) at 1 − q agrees to 3e-11.
+        # Newton's method from scipy.stats.norminvgauss(a=2.5, b=1.5).ppf, which is
+        # off by 2.7e-10, 5.2e-10 and 4.5e-13 relative; quadax.quadts of the same
+        # integral puts each within 1.1e-16 relative of its quantile. Upper three:
+        # the upper-tail integral of the same mixture, by quadax.quadgk, inverted
+        # by bisection; at 1 − 1e-8 the same integral by the trapezoid rule in
+        # log w agrees to 1e-13, and at 1 − 1e-3 and 1 − 1e-5 −ppf of the
+        # reflected law (β = −1.5) at 1 − q agrees to 3e-11.
         "nig": (
             nig,
             {"mu": 0.0, "alpha": 2.5, "beta": 1.5, "delta": 1.0},
             np.array(
                 [
-                    -4.025485431533387,
-                    -2.4235642681266545,
-                    -1.3647036926497083,
+                    -4.025485430465444,
+                    -2.4235642668628086,
+                    -1.3647036926503275,
                     5.482573583215737,
                     9.434499296024772,
                     15.675704530436391,
                 ]
             ),
+            lambda x: scipy.stats.norminvgauss.pdf(x, 2.5, 1.5),
         ),
-        # Lower three: scipy.stats.geninvgauss(p=1, b=1).ppf. Upper three: the
-        # upper-tail integral of the density by quadax.quadgk, inverted by
-        # bisection; 1/ppf of GIG(−1, 1, 1), the law of 1/X, at 1 − q agrees to
-        # 3e-13.
+        # Lower three: the lower-tail integral of the density by quadax.quadgk,
+        # inverted by Newton's method from scipy.stats.geninvgauss(p=1, b=1).ppf,
+        # which is off by 6.7e-16, 4.8e-14 and 1.8e-12 relative; quadax.quadts of
+        # the same integral puts each within 4.5e-17 relative of its quantile.
+        # Upper three: the upper-tail integral of the density by quadax.quadgk,
+        # inverted by bisection; 1/ppf of GIG(−1, 1, 1), the law of 1/X, at 1 − q
+        # agrees to 3e-13.
         "gig": (
             gig,
             {"lamb": 1.0, "chi": 1.0, "psi": 1.0},
             np.array(
                 [
-                    0.040473303787138704,
-                    0.07589666356837774,
-                    0.15583319803774082,
+                    0.04047330378713873,
+                    0.0758966635683814,
+                    0.15583319803802717,
                     14.770478644308497,
                     24.0024972520509,
                     37.831501851326294,
                 ]
             ),
+            lambda x: np.exp(_gig_logpdf(x, 1.0, 1.0, 1.0)),
         ),
         # The tail integrals of the normal mean-variance mixture over its inverse
         # gamma (2.25, 2.25) mixing law, by quadax.quadgk, inverted by bisection;
@@ -2335,6 +2359,7 @@ def test_b2_1_default_quantile_tails():
                     5335.129791950865,
                 ]
             ),
+            lambda x: np.exp(_skewed_t_logpdf(x, 4.5, 0.0, 1.0, 1.0)),
         ),
         # scipy.stats.invgauss(mu=1).ppf for the lower three and .isf at 1 − q for
         # the upper three; the tail integrals of the density by quadax.quadgk
@@ -2352,16 +2377,22 @@ def test_b2_1_default_quantile_tails():
                     28.152081737526515,
                 ]
             ),
+            lambda x: scipy.stats.invgauss.pdf(x, 1.0),
         ),
         "asym_gen_normal": (
             asym_gen_normal,
             {"zeta": zeta, "alpha": alpha, "kappa": kappa},
             zeta - alpha * np.expm1(-kappa * z) / kappa,
+            # z = −log1p(−κ(x − ζ)/α)/κ inverts the map, and dx/dz = α − κ(x − ζ).
+            lambda x: (
+                scipy.stats.norm.pdf(-np.log1p(-kappa * (x - zeta) / alpha) / kappa)
+                / (alpha - kappa * (x - zeta))
+            ),
         ),
     }
     checks = [
-        (name, dist, params, q, expected)
-        for name, (dist, params, expected) in cases.items()
+        (name, dist, params, q, expected, density(expected))
+        for name, (dist, params, expected, density) in cases.items()
     ]
     small_nu = np.append(q, 1494.0 / 1501.0)
     small_nu_reference = np.concatenate(
@@ -2375,8 +2406,14 @@ def test_b2_1_default_quantile_tails():
     tail[3:6] = upper  # 1 − q is exact for the upper three
     beta = scipy.special.betaincinv(0.25, 0.5, 2.0 * tail)
     second = np.sign(small_nu - 0.5) * np.sqrt(0.5 * (1.0 / beta - 1.0))
+    small_nu_density = scipy.stats.t.pdf(small_nu_reference, 0.5)
+    small_nu_condition = small_nu / (np.abs(small_nu_reference) * small_nu_density)
     _require(
-        bool(np.all(np.abs(small_nu_reference / second - 1.0) <= 1e-12)),
+        bool(
+            np.all(
+                _agrees_to_precision(second, small_nu_reference, small_nu_condition)[0]
+            )
+        ),
         f"scipy's t quantiles at ν = 0.5 {small_nu_reference.tolist()} against the "
         f"inverse of the incomplete beta function {second.tolist()}",
     )
@@ -2387,32 +2424,37 @@ def test_b2_1_default_quantile_tails():
             {"nu": 0.5, "mu": 0.0, "sigma": 1.0},
             small_nu,
             small_nu_reference,
+            small_nu_density,
         )
     )
     failures = []
-    for name, dist, params, probabilities, expected in checks:
+    for name, dist, params, probabilities, expected, density in checks:
         _require_finite(expected, f"the {name} references")
+        condition = probabilities / (np.abs(expected) * density)
         observed = np.asarray(
             dist.ppf(jnp.asarray(probabilities), params=params), dtype=float
-        )
-        error = np.abs(observed.ravel() / expected - 1.0)
+        ).ravel()
+        agree, tolerance = _agrees_to_precision(observed, expected, condition)
+        error = np.abs(observed / expected - 1.0)
         rows = zip(
             probabilities.tolist(),
-            observed.ravel().tolist(),
+            observed.tolist(),
             expected.tolist(),
             error.tolist(),
+            tolerance.tolist(),
+            agree.tolist(),
             strict=True,
         )
-        for p, obs, exp, err in rows:
-            if not err <= 1e-6:
+        for p, obs, exp, err, tol, ok in rows:
+            if not ok:
                 failures.append(
                     f"{name} at q = {p!r}: observed {obs!r}, expected {exp!r}, "
-                    f"relative error {err:.2e}"
+                    f"relative error {err:.2e}, tolerance {tol:.2e}"
                 )
     entries = sum(len(check[3]) for check in checks)
     assert not failures, (
-        f"{len(failures)} of {entries} entries have a relative error above 1e-6:\n"
-        + "\n".join(failures)
+        f"{len(failures)} of {entries} entries are not within 32·max(1, c)·eps "
+        "relative of their reference:\n" + "\n".join(failures)
     )
 
 
