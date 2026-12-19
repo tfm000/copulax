@@ -187,13 +187,14 @@ KNOWN_DEFECTS: dict[str, str] = {
         "tails are inaccurate even at standard parameters."
     ),
     "B2-2": (
-        "The root-finding path of `ppf`: Far-tail quantiles come back as wrong finite "
-        "numbers: beyond ±6.4e5 they lie outside the `_T_EPS = 1e-6` bracket (for the "
-        "Student-t law at ν = 0.5 within the `_EPS` clamp today, where the tested "
-        "q = 1e-5, 3e-5 and 1e-4 come back with the wrong sign in float64 and as the "
-        "bracket's end, −664,006.5, in float32), and inside it the solver's sign test "
-        "loses the root when a product of residuals underflows (once the clamp is "
-        "removed)."
+        "The root-finding path of `ppf`: Quantiles come back as wrong finite numbers: "
+        "beyond ±6.4e5 they lie outside the `_T_EPS = 1e-6` bracket (today, within the "
+        "`_EPS` clamp, for the Student-t law at ν = 0.5, where q = 1e-5, 3e-5 and 1e-4 "
+        "come back with the wrong sign in float64 and as the bracket's end, "
+        "−664,006.5, in float32, and q = 3e-4 as −1,291,920.9 for −1,142,768, and at "
+        "ν = 5 and σ = 1e6, where the quartiles ∓726,686.8 come back 1.5 % off), and "
+        "inside it the solver's sign test loses the root when a product of residuals "
+        "underflows (once the clamp is removed)."
     ),
     "B2-3": (
         "`skewed_t.cdf`, upper tail: The cdf is high by a constant 5.23e-11 for "
@@ -873,11 +874,13 @@ KNOWN_DEFECTS: dict[str, str] = {
         "0.0072078 where it is 10.511156."
     ),
     "N-86": (
-        "The root-finding path of `ppf` in float32: Large quantiles are resolved only "
-        "to a few percent, because every value is the tangent of a float32 angle and "
-        "near ±π/2 neighbouring values lie 7.6 % apart at 6.4e5, so the Student-t "
-        "quantile at ν = 0.5 and q = 4e-4, −642,807, which lies inside the bracket, "
-        "comes back as −664,006.5."
+        "The root-finding path of `ppf`: Quantiles of large magnitude are resolved "
+        "only to the spacing of the tangents of the angles the working precision "
+        "holds, so the Student-t quantile at ν = 0.5 and q = 4e-4, −642,807, which "
+        "lies inside the bracket, comes back in float32 as −664,006.5, and at ν = 5 "
+        "and σ = 1000 the quantiles at q = 0.01 and 0.001 come back 1.3e-4 and "
+        "1.8e-4 off in float32 and 1.6e-13 and 8.4e-14 off in float64, 11.8 to 46 "
+        "times the tolerance of all but the last one or two digits."
     ),
 }
 
@@ -1385,6 +1388,60 @@ def _first(value: object) -> float:
         Its first element.
     """
     return float(np.ravel(np.asarray(value))[0])
+
+
+def _agrees_to_precision(
+    observed: float | np.ndarray,
+    reference: float | np.ndarray,
+    condition: float | np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Whether values agree with their references to the working precision.
+
+    A value x agrees with its reference x_ref when
+
+        |x − x_ref| ≤ 32 · max(1, κ) · eps · |x_ref|,
+
+    where eps is the machine epsilon of the precision the session computes in
+    (2.220446e-16 in float64, 1.1920929e-07 in float32) and κ is the relative
+    condition number of the quantity with respect to its input: the factor by which
+    a relative change of the input changes the value. For a quantile x = F⁻¹(q) it
+    is κ = q / (|x|·f(x)). In words, the value agrees with the reference in all but
+    the last one or two digits of the precision, and more only where the problem
+    itself magnifies rounding. κ is computed in float64 from the reference law,
+    never from the library under test. A NaN or infinite value never agrees.
+
+    Parameters
+    ----------
+    observed : float or numpy.ndarray
+        The values the library returns.
+    reference : float or numpy.ndarray
+        Their references, of the same shape.
+    condition : float or numpy.ndarray
+        κ of each value, of the same shape or a scalar.
+
+    Returns
+    -------
+    agree : numpy.ndarray of bool
+        Whether each value agrees with its reference.
+    tolerance : numpy.ndarray
+        The relative tolerance 32 · max(1, κ) · eps of each value.
+
+    Raises
+    ------
+    RuntimeError
+        If a reference or a condition number is not finite, or a condition number
+        is negative: the comparison would then fail as the defect does, so it is a
+        real failure instead.
+    """
+    reference = np.asarray(reference, dtype=float)
+    condition = np.asarray(condition, dtype=float)
+    _require_finite(reference, "the reference")
+    _require_finite(condition, "the condition number")
+    _require(bool(np.all(condition >= 0.0)), f"a negative κ: {condition!r}")
+    eps = float(np.finfo(jax.dtypes.canonicalize_dtype(np.float64)).eps)
+    tolerance = 32.0 * np.maximum(1.0, condition) * eps
+    error = np.abs(np.asarray(observed, dtype=float) - reference)
+    return error <= tolerance * np.abs(reference), tolerance
 
 
 def _default_path_quantile(dist: Univariate, q: float, params: dict) -> float:
@@ -2409,6 +2466,27 @@ def test_b2_1_default_quantile_tails():
             student_t,
             {"nu": 0.5, "mu": 0.0, "sigma": 1.0},
             scipy.stats.t(0.5),
+            3e-4,
+            id="t0.5-q3e-4",
+        ),
+        pytest.param(
+            student_t,
+            {"nu": 5.0, "mu": 0.0, "sigma": 1e6},
+            scipy.stats.t(5.0, loc=0.0, scale=1e6),
+            0.25,
+            id="t5-s1e6-q0.25",
+        ),
+        pytest.param(
+            student_t,
+            {"nu": 5.0, "mu": 0.0, "sigma": 1e6},
+            scipy.stats.t(5.0, loc=0.0, scale=1e6),
+            0.75,
+            id="t5-s1e6-q0.75",
+        ),
+        pytest.param(
+            student_t,
+            {"nu": 0.5, "mu": 0.0, "sigma": 1.0},
+            scipy.stats.t(0.5),
             1e-5,
             id="float32-t0.5-q1e-5",
             marks=pytest.mark.float32,
@@ -2438,14 +2516,23 @@ def test_b2_2_quantile_beyond_solver_reach(dist, params, reference, q):
     reach, ``ppf`` returns NaN or the true value, never a wrong finite number.
     Asserted on the Brent path (``brent=True``, which the default ``ppf`` of a
     family without a closed-form quantile also takes for fewer than three
-    probabilities) as: NaN, or within 1e-6 relative of
-    scipy's quantile, −8.76544e7 for the Student-t law with ν = 2.5 at q = 1e-20,
-    −37.0471 for the standard normal law and −26.1963 for the generalised normal
-    law with β = 2 (μ = 0, α = 1) at q = 1e-300, and −1.02849e9, −1.14277e8 and
-    −1.02849e7 for the Student-t law with ν = 0.5 (μ = 0, σ = 1) at q = 1e-5, 3e-5
-    and 1e-4. At ν = 0.5 scipy's values equal, to the last digit, −√(ν(1/b − 1))
-    with b the inverse of the regularised incomplete beta function I(·; ν/2, ½)
-    at 2q.
+    probabilities) as: NaN, or scipy's quantile within the precision rule of
+    ``_agrees_to_precision``, |x − x_ref| ≤ 32·max(1, κ)·eps·|x_ref| with
+    κ = q / (|x_ref|·f(x_ref)) from scipy's density (the quantile in all but the
+    last one or two digits of the precision). The quantiles are −8.76544e7 for the
+    Student-t law with ν = 2.5 at q = 1e-20 (κ = 0.40), −37.0471 for the standard
+    normal law and −26.1963 for the generalised normal law with β = 2 (μ = 0,
+    α = 1) at q = 1e-300 (κ = 7.3e-4 for both), −1.02849e9, −1.14277e8,
+    −1.02849e7 and −1.142768e6 for the Student-t law with ν = 0.5 (μ = 0, σ = 1)
+    at q = 1e-5, 3e-5, 1e-4 and 3e-4 (κ = 2.00), and ∓726,686.84 for the
+    Student-t law with ν = 5 (μ = 0, σ = 1e6) at q = 0.25 and 0.75 (κ = 1.22 and
+    3.67); so the tolerance is between 7.1e-15 and 2.6e-14 relative in float64.
+    Each agrees with an independent computation within a tenth of its tolerance:
+    for the Student-t law σ·sign(q − ½)·√(ν(1/b − 1)) with
+    b = I⁻¹(ν/2, ½; 2·min(q, 1 − q)) the inverse of the regularised incomplete
+    beta function, and for the other two −(P⁻¹(½, 2q))^{1/2}, times √2 for the
+    normal law, with P⁻¹ the inverse of the regularised upper incomplete gamma
+    function (``scipy.special.gammainccinv``).
 
     The first three cases show once the clip is removed. Today the library returns
     −87.643, −4.2649 and −3.0157 for them, the quantiles at q = 1e-5, because the
@@ -2482,13 +2569,21 @@ def test_b2_2_quantile_beyond_solver_reach(dist, params, reference, q):
     passes its pole, so x turns large and positive. The step is finite and shorter
     than the bracket, so the solver keeps it, and it passes the pole by at least
     5e-7, a first-order margin that no rounding moves (the spacing of float64 near
-    −1 is 1.1e-16). A value of the wrong sign makes observed / expected negative,
-    more than 1 away from 1, so the assertion fails on every machine whatever the
-    magnitude.
+    −1 is 1.1e-16). A value of the wrong sign is more than |x_ref| from the
+    quantile, so the assertion fails on every machine whatever the magnitude.
 
-    The cases whose ids begin with ``float32-`` assert the same three points, with
-    the same reference and tolerance, in a float32 session; their ``float32`` mark
-    keeps them out of every float64 session. In float32 the lower end of the bracket
+    Case t0.5-q3e-4 has q between 2.01e-4, half the cdf at the bracket's end, and
+    4.0194e-4, so the same step stops short of the pole: the value has the right
+    sign and is wrong, −1,291,920.91 where the quantile is −1,142,767.95, relative
+    0.131, 9.2e12 times the tolerance. The cases at ν = 5 and σ = 1e6 lie beyond
+    the bracket for a reason of scale alone: their quartiles, ∓726,686.84, are
+    outside ±636,619.77, where the cdf is 0.2762 and 0.7238. The path returns
+    ∓737,590.49, relative 0.015, 1.7e12 and 5.7e11 times the tolerance.
+
+    The cases whose ids begin with ``float32-`` assert the first three points at
+    ν = 0.5, with the same reference and rule, in a float32 session, where the
+    tolerance is 32·2·eps = 7.6e-6 relative; their ``float32`` mark keeps them out
+    of every float64 session. In float32 the lower end of the bracket
     is t = −0.99999899, where x = −664,006.5 and the cdf is 3.9356e-4, above each q,
     so the iteration again stays there. The slope's step t ± 1e-8 rounds to t, since
     half the spacing of float32 numbers near −1 is 2.98e-8, so the slope is exactly
@@ -2499,15 +2594,16 @@ def test_b2_2_quantile_beyond_solver_reach(dist, params, reference, q):
     against 2.98e-8), and any value whose magnitude is at most that of the bracket's
     end lies at least 93 % from each of the three quantiles. A repair passes these
     cases with NaN or the true value: scipy's quantile at the probability float32
-    holds differs from the reference by 5.1e-8 relative, and 1e-6 is 10 to 16
-    float32 spacings at these quantiles.
+    holds differs from the reference by 5.1e-8 relative, 0.007 of the tolerance.
     """
     observed = _brent_quantile(dist, q, params)
     expected = float(reference.ppf(q))
     _require_finite(expected, "scipy's quantile")
-    assert np.isnan(observed) or abs(observed / expected - 1.0) <= 1e-6, (
+    condition = q / (abs(expected) * float(reference.pdf(expected)))
+    agree, tolerance = _agrees_to_precision(observed, expected, condition)
+    assert np.isnan(observed) or bool(agree), (
         f"ppf(brent=True) of {dist.name} {params} at q = {q!r}: observed "
-        f"{observed!r}, neither NaN nor within 1e-6 of {expected!r}"
+        f"{observed!r}, neither NaN nor within {float(tolerance):.3g} of {expected!r}"
     )
 
 
@@ -13930,53 +14026,95 @@ def test_n_85_acf_variance_floor(case):
 
 
 @known_defect("N-86")
-@pytest.mark.float32
-def test_n_86_brent_quantile_float32_resolution():
-    """The Student-t quantile on the Brent path in float32, inside the bracket.
+@pytest.mark.parametrize(
+    ("precision", "nu", "sigma", "q"),
+    [
+        pytest.param(
+            "float32",
+            0.5,
+            1.0,
+            4e-4,
+            id="float32-t0.5-q4e-4",
+            marks=pytest.mark.float32,
+        ),
+        pytest.param(
+            "float32",
+            5.0,
+            1000.0,
+            0.01,
+            id="float32-t5-s1000-q0.01",
+            marks=pytest.mark.float32,
+        ),
+        pytest.param(
+            "float32",
+            5.0,
+            1000.0,
+            0.001,
+            id="float32-t5-s1000-q0.001",
+            marks=pytest.mark.float32,
+        ),
+        pytest.param("float64", 5.0, 1000.0, 0.01, id="t5-s1000-q0.01"),
+        pytest.param("float64", 5.0, 1000.0, 0.001, id="t5-s1000-q0.001"),
+    ],
+)
+def test_n_86_brent_quantile_resolution(precision, nu, sigma, q):
+    """The Student-t quantile on the Brent path, inside the bracket.
 
     N-86: the Brent path solves F(x(t)) = q for t and returns x(t) = tan(πt/2)
-    (``_map_ninfinf`` of quadax, through ``_tspace_to_x``, ``_ppf.py:79-82``), so in
-    float32 every value it can return is the tangent of a float32 angle. Near ±π/2
-    consecutive float32 angles are 1.19e-7 apart, a relative step in x of
-    1.19e-7 / (π/2 − |angle|): 7.6 % near 6.4e5, 1.2 % near 1e5. Correct: the
-    quantile to relative 1e-4, the tolerance the suite applies to this call in
-    float32, which is the close mode of the recorded outputs
-    (``_snapshots/store.py:152-155``, for the float32 values of
-    ``ppf(..., brent=True)`` of this family, ``_snapshots/cases.py:570-577``), and
-    the tolerance of the Brent path against scipy in float64 (``test_ppf.py:86``);
-    about 1,000 float32 spacings at 6.4e5. The reference is scipy's quantile; the
-    probability float32 holds moves it by 5.1e-8 relative. NaN does not pass: the
-    quantile lies inside the bracket, so the solver can reach it (B2-2 is the row
-    of the quantiles beyond the bracket).
+    (``_map_ninfinf`` of quadax, through ``_tspace_to_x``, ``_ppf.py:79-82``), so
+    every value it can return is the tangent of an angle the working precision
+    holds. Near ±π/2 those angles are 2.2e-16 apart in float64 and 1.19e-7 in
+    float32 (the spacing of t·π in [2, 4), halved), and since π/2 − |πt/2| is about
+    1/|x|, neighbouring values of x lie that spacing times |x| apart, relatively: in
+    float32 7.6 % near 6.4e5 and 7.0e-4 near 5,900, in float64 1.3e-12 near 5,900.
+    Correct: scipy's quantile within the precision rule
+    of ``_agrees_to_precision``, |x − x_ref| ≤ 32·max(1, κ)·eps·|x_ref| with
+    κ = q / (|x_ref|·f(x_ref)) from scipy's density: the quantile in all but the
+    last one or two digits of the precision. NaN does not pass: each quantile lies
+    inside the bracket, so the solver can reach it (B2-2 is the row of the
+    quantiles beyond the bracket). The references equal
+    σ·sign(q − ½)·√(ν(1/b − 1)), b = I⁻¹(ν/2, ½; 2·min(q, 1 − q)) the inverse of
+    the regularised incomplete beta function, to 5.4e-16 relative.
 
-    Today, at ν = 0.5 (μ = 0, σ = 1) and q = 4e-4, the path returns −664,006.5
-    where the quantile is −642,807.0, relative 3.30e-2. The quantile lies inside the
-    float32 bracket, whose lower end gives −664,006.5 with a cdf of 3.9356e-4, below
-    q. Measured, not asserted: relative 7.0e-3 at q = 4.5e-4, 1.18e-2 at 5e-4 and
-    8.7e-4 at 1e-3, where the quantile is −102,849. In float64 the same call returns
-    −642,822.0, 2.3e-5 off, because there the quantile lies beyond the bracket
-    (B2-2); so the test is float32 only, and it checks first that the probability
-    is held in float32.
+    The cases, μ = 0 in each, and today's values:
 
-    The failure holds on every machine. The consecutive float32 angles −1.5707948
-    and −1.5707947 give −664,006.5 and −615,301.8, 3.30 % and 4.28 % from the
-    quantile, and no float32 angle lies between them. The solver's point stays in
-    the bracket, where the tangent is monotone: within 1e-6 of −1 the slope's step
-    t ± 1e-8 rounds to t, so the correction step is 0 (N-26). So whatever point it
-    ends on, and whatever the rounding of a machine's float32 tangent (here within
-    1.4e-8 of the float64 tangent of the same angle), the value is at least 3.3 %
-    from the quantile, 330 times the tolerance.
+    * float32, ν = 0.5, σ = 1, q = 4e-4: −664,006.5 where the quantile is
+      −642,806.97 (κ = 2.00, tolerance 7.6e-6 relative), relative 3.30e-2. The
+      quantile lies inside the float32 bracket, whose lower end gives −664,006.5
+      with a cdf of 3.9356e-4, below q. In float64 the same call returns
+      −642,822.0, 2.3e-5 off, because there the quantile lies beyond the bracket
+      (B2-2).
+    * ν = 5, σ = 1000, q = 0.01 and 0.001 (quantiles −3,364.929998907218 and
+      −5,893.42953135601; κ = 0.272 and 0.224, so the tolerance is 32·eps): in
+      float32 −3,365.3596 and −5,892.3936, relative 1.28e-4 and 1.76e-4, 33.5 and
+      46.1 times the tolerance of 3.8e-6; in float64 −3,364.929998906683 and
+      −5,893.4295313565035, relative 1.59e-13 and 8.38e-14, 22.4 and 11.8 times
+      the tolerance of 7.1e-15. At σ = 1 the same path is within the tolerance in
+      float64 (at most 3.7e-15 relative at q = 0.001 to 0.99), so the error is the
+      resolution of the map at large |x|, not the solver's stopping rule.
+
+    The failure holds on every machine. For each case the tangents of the nine
+    angles of the working precision nearest the root, computed by JAX and by NumPy
+    (equal in every case), are at least the multiples of the tolerance above from
+    the quantile, the value returned today being the nearest of them; since the
+    tangent is monotone, no angle farther out comes closer. A machine whose tangent
+    differs from these in the last place (2.2e-16 or 1.2e-7 relative, 0.03 of the
+    tolerance) changes none of this.
     """
-    q = 4e-4
-    params = {"nu": 0.5, "mu": 0.0, "sigma": 1.0}
+    params = {"nu": nu, "mu": 0.0, "sigma": sigma}
+    held = jnp.asarray([q]).dtype
     _require(
-        jnp.asarray([q]).dtype == jnp.float32,
-        f"the probability is held as {jnp.asarray([q]).dtype}, not float32",
+        held == jnp.dtype(precision),
+        f"the probability is held as {held}, not {precision}",
     )
-    expected = float(scipy.stats.t(0.5).ppf(q))
+    law = scipy.stats.t(nu, loc=0.0, scale=sigma)
+    expected = float(law.ppf(q))
     _require_finite(expected, "scipy's quantile")
+    condition = q / (abs(expected) * float(law.pdf(expected)))
     observed = _brent_quantile(student_t, q, params)
-    assert abs(observed / expected - 1.0) <= 1e-4, (
-        f"ppf(brent=True) of {student_t.name} {params} at q = {q!r} in float32: "
-        f"observed {observed!r}, not within 1e-4 of {expected!r}"
+    agree, tolerance = _agrees_to_precision(observed, expected, condition)
+    assert bool(agree), (
+        f"ppf(brent=True) of {student_t.name} {params} at q = {q!r} in {precision}: "
+        f"observed {observed!r}, relative error {abs(observed / expected - 1.0):.3g}, "
+        f"not within {float(tolerance):.3g} of {expected!r}"
     )
