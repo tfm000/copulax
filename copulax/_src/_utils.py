@@ -90,6 +90,7 @@ def _find_get_opaque_trace_state(
     Returns
     -------
     Callable[[], object]
+        The function with its ``convention`` argument given as ``None``.
         Called with no argument, it returns an object that compares equal to
         another such object exactly when both were taken in the same trace.
 
@@ -101,7 +102,11 @@ def _find_get_opaque_trace_state(
     for module in (extend_core, core):
         found = getattr(module, "get_opaque_trace_state", None)
         if found is not None:
-            return found
+            # ``convention`` is a required argument in jax 0.4.38 and is
+            # ignored from jax 0.6.1 on (where it defaults to ``None``), so
+            # it is always passed, here, in the one place the function is
+            # bound: a call without it fails on the oldest jax allowed.
+            return functools.partial(found, None)
     raise ImportError(
         "copulax needs jax.extend.core.get_opaque_trace_state, or "
         "jax.core.get_opaque_trace_state in older jax releases, to tell whether "

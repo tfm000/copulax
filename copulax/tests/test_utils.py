@@ -374,9 +374,13 @@ def test_trace_state_function_comes_from_jax_extend_core_first():
     taken and ``jax.core`` is not read, so the deprecated name is never
     touched on the jax releases that still serve it."""
     reads: list[str] = []
+    given: list[object] = []
 
-    def through_extend() -> object:
-        return None
+    # Like jax 0.4.38's function, this one has a required positional argument
+    # and no default, so a call without it raises ``TypeError``.
+    def through_extend(convention: object) -> object:
+        given.append(convention)
+        return "through jax.extend.core"
 
     def read_from_core(name: str) -> None:
         reads.append(name)
@@ -385,26 +389,30 @@ def test_trace_state_function_comes_from_jax_extend_core_first():
     core = _module_with("jax.core", __getattr__=read_from_core)
     extend_core = _module_with("jax.extend.core", get_opaque_trace_state=through_extend)
     found = _utils._find_get_opaque_trace_state(extend_core, core, "0.0.0")
-    assert found is through_extend
+    assert found() == "through jax.extend.core"
+    assert given == [None]
     assert reads == []
 
 
 def test_trace_state_function_falls_back_to_jax_core(monkeypatch):
     """Where ``jax.extend.core`` lacks the function, the ``jax.core`` one is
     taken, and the check built on it still tells a trace from top level."""
-    calls: list[int] = []
+    given: list[object] = []
     real = jax.extend.core.get_opaque_trace_state
 
-    def through_core() -> object:
-        calls.append(1)
-        return real()
+    # Like jax 0.4.38's function, this one has a required positional argument
+    # and no default, so a call without it raises ``TypeError``.
+    def through_core(convention: object) -> object:
+        given.append(convention)
+        return real(convention)
 
     found = _utils._find_get_opaque_trace_state(
         _module_with("jax.extend.core"),
         _module_with("jax.core", get_opaque_trace_state=through_core),
         jax.__version__,
     )
-    assert found is through_core
+    found()
+    assert given == [None]
 
     monkeypatch.setattr(_utils, "_get_opaque_trace_state", found)
     _utils._top_level_trace_state.cache_clear()
@@ -420,7 +428,8 @@ def test_trace_state_function_falls_back_to_jax_core(monkeypatch):
         assert _utils._in_jax_transformation() is False
         with pytest.raises(ValueError, match=_NO_KEY_MATCH):
             jax.jit(lambda x: x + _draw_through_rvs())(1.0)
-        assert len(calls) >= 4
+        assert len(given) >= 4
+        assert all(convention is None for convention in given)
     finally:
         _utils._top_level_trace_state.cache_clear()
 
