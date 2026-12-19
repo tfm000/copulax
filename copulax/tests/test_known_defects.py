@@ -675,7 +675,8 @@ KNOWN_DEFECTS: dict[str, str] = {
     ),
     "N-48": (
         '`cov(x, method="spearman")`, `mvt_normal.fit(x, sigma_method="spearman")` '
-        'and `gaussian_copula.fit_copula(u, corr_method="spearman")`, and `corr`: '
+        'and `gaussian_copula.fit_copula(u, corr_method="spearman")` or `"pearson"` '
+        "(on pseudo-observations the same number), and `corr`: "
         "Spearman's ρ̂_S is taken as the linear correlation, where for normal "
         "dependence the estimate is 2·sin(πρ̂_S/6), up to 0.0181 away, and `corr` has "
         'no method "pp_spearman" (with its "rm_" and "laloux_" variants) that applies '
@@ -11392,6 +11393,7 @@ def _variance_condition(x: np.ndarray) -> np.ndarray:
         "cov-spearman",
         "mvt_normal-spearman",
         "gaussian_copula-spearman",
+        "gaussian_copula-pearson",
     ],
 )
 def test_n_48_spearman_rho_inversion(case):
@@ -11402,15 +11404,17 @@ def test_n_48_spearman_rho_inversion(case):
     builds D·ρ̂_S·D from it (``_shape.py:300-337``), ``mvt_normal.fit`` takes that
     matrix as Σ with ``sigma_method="spearman"`` (``mvt_normal.py:177``), and
     ``fit_copula(u, corr_method="spearman")`` of the Gaussian copula takes ρ̂_S as
-    the copula's correlation (``_mv_copulas.py:625-643``, ``:802``). For normal
-    dependence with correlation ρ, ρ_S = (6/π)·arcsin(ρ/2), so the estimate of ρ is
-    2·sin(πρ̂_S/6) (Pearson 1907; R's copula package, ``iRho``), from which ρ̂_S
-    differs by up to 0.0181 (at ρ = 0.594). The project decided on 19 December 2026
-    that ``corr`` and ``cov`` gain ``"pp_spearman"``, 2·sin(πρ̂_S/6), with
-    ``"rm_pp_spearman"`` and ``"laloux_pp_spearman"`` beside it as ``"pp_kendall"``
-    has its two, and that a fit refuses a plain rank correlation or converts it.
+    the copula's correlation (``_mv_copulas.py:625-643``, ``:802``), as it takes the
+    Pearson correlation of the pseudo-observations with ``corr_method="pearson"``,
+    which for ranks is ρ̂_S as well. For normal dependence with correlation ρ,
+    ρ_S = (6/π)·arcsin(ρ/2), so the estimate of ρ is 2·sin(πρ̂_S/6) (Pearson 1907;
+    R's copula package, ``iRho``), from which ρ̂_S differs by up to 0.0181 (at
+    ρ = 0.594). The project decided on 19 December 2026 that ``corr`` and ``cov``
+    gain ``"pp_spearman"``, 2·sin(πρ̂_S/6), with ``"rm_pp_spearman"`` and
+    ``"laloux_pp_spearman"`` beside it as ``"pp_kendall"`` has its two, and that a
+    fit refuses a plain rank correlation or converts it.
 
-    Six cases. The three ``corr`` cases ask for the new names, which ``corr``
+    Seven cases. The three ``corr`` cases ask for the new names, which ``corr``
     refuses today with ``ValueError``. ``"pp_spearman"`` must return 2·sin(πρ̂_S/6)
     with ρ̂_S from ``scipy.stats.spearmanr``, in all but the last one or two digits
     of float64 (:func:`_agrees_to_precision`, κ = 1, since |x·cot x| ≤ 1). The two
@@ -11419,10 +11423,11 @@ def test_n_48_spearman_rho_inversion(case):
     (:func:`_normwise_condition`), since both pass through an eigendecomposition;
     :func:`_denoised_correlation` is tied first, under the same rule, to
     ``"rm_pp_kendall"`` and ``"laloux_pp_kendall"`` applied to sin(πτ̂/2) (today
-    within 5.7 and 4.0 times eps). The other three cases pass "spearman" to ``cov``,
-    ``mvt_normal.fit`` and ``gaussian_copula.fit_copula`` and accept a
-    ``ValueError`` or a matrix whose correlations are 2·sin(πρ̂_S/6) (κ = 1);
-    today each returns ρ̂_S. Before that, the same call with ``"pp_kendall"`` must
+    within 5.7 and 4.0 times eps). Three cases pass "spearman" to ``cov``,
+    ``mvt_normal.fit`` and ``gaussian_copula.fit_copula``, and the seventh passes
+    "pearson" to ``gaussian_copula.fit_copula``; each accepts a ``ValueError`` or a
+    matrix whose correlations are 2·sin(πρ̂_S/6) (κ = 1), and today each returns
+    ρ̂_S. Before that, the same call with ``"pp_kendall"`` must
     work and give sin(πτ̂/2), so that a call refusing every name cannot pass, and
     the diagonal of what ``cov`` and ``mvt_normal.fit`` return must be the sample
     variances with divisor n or n − 1 (κ of :func:`_variance_condition`), so that a
@@ -11439,10 +11444,9 @@ def test_n_48_spearman_rho_inversion(case):
     0.0285. For the copula: N-30's sample, 2,000 draws of a bivariate normal with
     correlation 0.5 from NumPy's generator seeded 2026, as pseudo-observations
     rank / 2,001; today the fit returns 0.4649117632, ρ̂_S, where 2·sin(πρ̂_S/6) is
-    0.4820604451. Not asserted: ``"pearson"`` in a copula fit, the Pearson
-    correlation of the pseudo-observations, which is ρ̂_S as well (the register's
-    row names it); the Student-t, GH and skewed-t copulas, for which ρ_S has no
-    closed form in ρ; and ``corr(x, "spearman")``, which is right as it is.
+    0.4820604451, with "spearman" and with "pearson" alike. Not asserted: the
+    Student-t, GH and skewed-t copulas, for which ρ_S has no closed form in ρ; and
+    ``corr(x, "spearman")``, which is right as it is.
     """
     target, name = case.split("-")
     if target == "gaussian_copula":
