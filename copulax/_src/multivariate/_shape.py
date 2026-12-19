@@ -169,9 +169,11 @@ class Correlation(eqx.Module):
         block = 1
         while block < size:
             pairs = values.reshape(-1, 2, block)
-            not_above = vmap(lambda a, v: jnp.searchsorted(a, v, side="right"))(
-                pairs[:, 0], pairs[:, 1]
-            )
+            # method="scan" keeps the search linear in memory: "compare_all"
+            # would form a (block, block) array for every pair of blocks
+            not_above = vmap(
+                lambda a, v: jnp.searchsorted(a, v, side="right", method="scan")
+            )(pairs[:, 0], pairs[:, 1])
             above = (
                 above.reshape(-1, 2, block)
                 .at[:, 1]
@@ -219,11 +221,20 @@ class Correlation(eqx.Module):
         multiplied by 2 and divided by :math:`n (n - 1)`.  With 64-bit mode
         off and :math:`n > 65{,}536`, where :math:`n_0` passes the largest
         32-bit integer, the counts arrive as exact limb sums; they are
-        carried into base :math:`2^{width}` digits, :math:`S` is formed
-        digit by digit in integers, and its digits are combined in the
-        result dtype, the highest first.  With 64-bit mode off and
-        :math:`n \ge 46{,}342`, :math:`n (n - 1)` passes the largest 32-bit
-        integer and the divisor is that number as a float.
+        carried into base :math:`2^{width}` digits, and :math:`S` is formed
+        digit by digit in integers and carried again, so that it is exact.
+        It is then rounded to the result dtype once: its 26 leading bits are
+        kept, the last of them set when any bit below them is set (rounding
+        to odd), and the conversion of that integer rounds to nearest.  A
+        rounding to odd at two bits more than the target precision,
+        followed by a rounding to nearest, is the rounding to nearest of the
+        exact value (Boldo and Melquiond, 2008), so the float :math:`S` is
+        :math:`S` correctly rounded.  Rounding is monotone, so
+        :math:`|S| \le n_0` gives a float :math:`S` no larger in magnitude
+        than the rounded :math:`n_0`, and :math:`|\tau_a| \le 1`.  With
+        64-bit mode off and :math:`n \ge 46{,}342`, :math:`n (n - 1)` passes
+        the largest 32-bit integer and the divisor is that number as a
+        float.
 
         The time is :math:`O(n \log^2 n)` and the memory :math:`O(n)`: no
         array of :math:`n \times n` elements is formed.
@@ -240,6 +251,12 @@ class Correlation(eqx.Module):
             input dtypes with the default float dtype.  It is NaN if either
             column holds a NaN or an infinite value, and NaN (0 / 0) for one
             observation.
+
+        References
+        ----------
+        S. Boldo and G. Melquiond, "Emulation of FMA and correctly rounded
+        sums: proved algorithms using rounding to odd", IEEE Transactions on
+        Computers 57(4), 462-471, 2008.
         """
         n = x_col.shape[0]
         result_dtype = jnp.promote_types(
@@ -265,16 +282,63 @@ class Correlation(eqx.Module):
                 out.append(sums[number - 1] + carry)
                 return out
 
-            s_digits = [
-                a - b - c + d - e - e
-                for a, b, c, d, e in zip(
-                    *(digits(count) for count in (n0, n1, n2, n3, discordant)),
-                    strict=True,
+            def normalised(signed: list[Array]) -> list[Array]:
+                """Carry signed digits so each below the top is in [0, 2**width)."""
+                out = []
+                carry = jnp.zeros((), signed[0].dtype)
+                for digit in signed[:-1]:
+                    value = digit + carry
+                    out.append(value & mask)
+                    # an arithmetic shift: the floor of value / 2**width
+                    carry = value >> width
+                out.append(signed[-1] + carry)
+                return out
+
+            s_digits = normalised(
+                [
+                    a - b - c + d - e - e
+                    for a, b, c, d, e in zip(
+                        *(digits(count) for count in (n0, n1, n2, n3, discordant)),
+                        strict=True,
+                    )
+                ]
+            )
+            # |S| in normalised digits: those of S, or of -S where S < 0
+            negative = s_digits[-1] < 0
+            magnitude = [
+                jnp.where(negative, minus, plus)
+                for plus, minus in zip(
+                    s_digits, normalised([-digit for digit in s_digits]), strict=True
                 )
             ]
-            s = s_digits[-1].astype(result_dtype)
-            for digit in reversed(s_digits[:-1]):
-                s = s * float(1 << width) + digit.astype(result_dtype)
+            # |S| = high * 2**31 + low, both in [0, 2**31): |S| <= n0 < 2**61;
+            # the digits hold disjoint bits, so the pieces add without a carry
+            high = jnp.zeros((), magnitude[0].dtype)
+            low = jnp.zeros((), magnitude[0].dtype)
+            for k, digit in enumerate(magnitude):
+                shift = width * k
+                if shift >= 31:
+                    high = high + (digit << (shift - 31))
+                else:
+                    high = high + (digit >> (31 - shift))
+                    low = low + ((digit & ((1 << (31 - shift)) - 1)) << shift)
+            # Round |S| once.  Keep its 26 leading bits and set the last of them
+            # when a bit below is set (rounding to odd at two bits more than
+            # the 24 of a float32); the conversion of that integer then rounds
+            # to nearest as |S| itself would (Boldo and Melquiond, 2008).
+            length = jnp.where(high > 0, 31 + (32 - lax.clz(high)), 32 - lax.clz(low))
+            dropped = jnp.maximum(length - 26, 0)
+            high_dropped = jnp.maximum(dropped - 31, 0)
+            low_dropped = jnp.minimum(dropped, 31)
+            kept = ((high >> high_dropped) << (31 - low_dropped)) | (low >> low_dropped)
+            sticky = (low != (low >> low_dropped) << low_dropped) | (
+                high != (high >> high_dropped) << high_dropped
+            )
+            scale = (1 << jnp.minimum(dropped, 30)).astype(result_dtype) * (
+                1 << jnp.maximum(dropped - 30, 0)
+            ).astype(result_dtype)
+            rounded = (kept | sticky.astype(kept.dtype)).astype(result_dtype) * scale
+            s = jnp.where(negative, -rounded, rounded)
         largest = int(jnp.iinfo(dtypes.canonicalize_dtype(jnp.int64)).max)
         divisor: int | float = n * (n - 1)
         if divisor > largest:
@@ -286,9 +350,24 @@ class Correlation(eqx.Module):
     def kendall(self, x: Array) -> Array:
         r"""Kendall's tau correlation matrix.
 
-        Vectorized: pairwise concordances are computed via broadcasting
-        for each dimension pair, then ``vmap`` parallelizes across all
-        :math:`\binom{d}{2}` pairs.
+        Each entry off the diagonal is Kendall's tau-a of its two columns
+        (:meth:`_kendall_pair_vectorized`): the pairs of rows are not
+        visited one by one; the rows are sorted and the tied and discordant
+        pairs are counted from the sorted order, in
+        :math:`O(n \log^2 n)` time and :math:`O(n)` memory for one pair of
+        columns.  All :math:`d (d - 1) / 2` pairs of columns are mapped at
+        once with ``vmap``, so the memory of the whole matrix is
+        :math:`O(d^2 n)`.
+
+        Parameters
+        ----------
+        x : Array
+            The sample, of shape ``(n, d)``.
+
+        Returns
+        -------
+        Array
+            The ``(d, d)`` matrix, symmetric with a unit diagonal.
         """
         _n, d = x.shape
         indices = jnp.array(list(combinations(range(d), 2)))

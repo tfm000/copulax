@@ -11,18 +11,23 @@ things.
   the values the function returns.  The function must return the same bits,
   in the same dtype, on continuous, tied, constant, missing and infinite
   data, on integer and single-precision input, for one observation, inside
-  ``jax.vmap`` and ``jax.jit``, and through ``corr`` for 2, 3 and 5 columns.
+  ``jax.vmap`` and ``jax.jit``, and through ``corr`` for 2, 3 and 5 columns,
+  in both precisions.  Unsigned integer input, where the record's
+  differences wrap, must give the exact tau-a instead.
 * The counts.  The statistic is built from five integers: the number of
   pairs, the pairs tied in x, in y and in both, and the discordant pairs.
   ``Correlation._kendall_counts`` must return the counts a brute-force
-  count over all pairs gives.
-* The cost.  No step of the traced computation may hold an array of
-  ``n * n`` elements, and at ``n = 100,000`` the whole interpreter must stay
-  below 1 GiB of resident memory while the value equals an exact reference
-  built from ``scipy.stats.kendalltau``.
+  count over all pairs gives, and, with x64 off above ``n = 65,536``, limb
+  sums that combine to the exact counts.
+* The cost.  No step of the traced computation may hold an array of more
+  than twice the sample's padded length, and at ``n = 100,000`` the whole
+  interpreter must stay below 1 GiB of resident memory while the value
+  equals an exact reference built from ``scipy.stats.kendalltau``.
 * Single precision above ``n = 65,536``, where the number of pairs no longer
-  fits a 32-bit integer: no count may wrap, and the value must equal the
-  exact reference to a few roundings.
+  fits a 32-bit integer: no count may wrap, the value must equal the exact
+  reference to a few roundings, and ``S`` must be rounded to single
+  precision once, so that identical columns give exactly 1 and reversed
+  ones exactly -1 where the earlier two-step rounding did not.
 """
 
 import importlib.util
@@ -105,8 +110,9 @@ DATA_SETS = (
 )
 
 #: The sample sizes of the comparison: the two smallest samples with a pair,
-#: a short sample, one just above a power of two, and a thousand.
-SIZES = (2, 3, 10, 257, 1000)
+#: a short sample, a power of two (no padding, eight merge passes), one just
+#: above it, and a thousand.
+SIZES = (2, 3, 10, 256, 257, 1000)
 
 #: Every data set at every size, and one observation, where both forms give NaN.
 CASES = [(name, n) for name in DATA_SETS for n in SIZES] + [("continuous", 1)]
@@ -277,20 +283,20 @@ def _tied_pairs(*columns: np.ndarray) -> int:
     return sum(int(t) * (int(t) - 1) // 2 for t in sizes)
 
 
-def _tau_a_exact(x: np.ndarray, y: np.ndarray) -> float:
-    """Return Kendall's tau-a in double precision, correct to its last rounding.
+def _exact_counts(x: np.ndarray, y: np.ndarray) -> tuple[int, int, int, int, int]:
+    """Return the five counts of Kendall's tau exactly, without visiting the pairs.
 
-    ``scipy.stats.kendalltau`` gives tau-b, ``S / sqrt((n0 - n1) (n0 - n2))``,
-    with ``S`` the number of concordant minus discordant pairs, ``n0`` the
-    number of pairs and ``n1``, ``n2`` the pairs tied in ``x`` and in ``y``
-    (counted here with ``numpy.unique``).  ``S`` is an integer, so it is
-    recovered as the nearest integer of tau-b times that root: the relative
-    error of a few roundings on ``|S|`` below ``5 * 10**9`` is far below one
-    half.  Two checks guard the recovery: the product must lie within
-    ``0.01`` of its integer, and the integer must have the parity of
-    ``n0 - n1 - n2 + n3`` (``n3`` the pairs tied in both), as ``S`` equals
-    that sum minus twice the number of discordant pairs.  Tau-a is then
-    ``S / n0``, a quotient of integers that Python rounds correctly.
+    The ties are counted with ``numpy.unique``: ``n1``, ``n2`` and ``n3`` the
+    pairs tied in ``x``, in ``y`` and in both, and ``n0`` is the number of
+    pairs.  ``scipy.stats.kendalltau`` gives tau-b,
+    ``S / sqrt((n0 - n1) (n0 - n2))``, with ``S`` the number of concordant
+    minus discordant pairs.  ``S`` is an integer, so it is recovered as the
+    nearest integer of tau-b times that root: the relative error of a few
+    roundings on ``|S|`` below ``5 * 10**9`` is far below one half.  Two
+    checks guard the recovery: the product must lie within ``0.01`` of its
+    integer, and the integer must have the parity of ``n0 - n1 - n2 + n3``,
+    as ``S`` equals that sum minus twice the number of discordant pairs,
+    which gives the discordant pairs.
 
     Parameters
     ----------
@@ -302,8 +308,9 @@ def _tau_a_exact(x: np.ndarray, y: np.ndarray) -> float:
 
     Returns
     -------
-    float
-        Kendall's tau-a.
+    tuple of int
+        ``(n0, n1, n2, n3, discordant)``, as :func:`_pair_counts` returns
+        them.
     """
     x = np.asarray(x, dtype=np.float64)
     y = np.asarray(y, dtype=np.float64)
@@ -312,13 +319,38 @@ def _tau_a_exact(x: np.ndarray, y: np.ndarray) -> float:
     n1, n2, n3 = _tied_pairs(x), _tied_pairs(y), _tied_pairs(x, y)
     if n1 == n0 or n2 == n0:
         # A constant column: every pair is tied in it and S is zero.
-        return 0.0
-    tau_b = float(sp_stats.kendalltau(x, y).statistic)
-    s_float = tau_b * math.sqrt(n0 - n1) * math.sqrt(n0 - n2)
-    s = round(s_float)
-    assert abs(s_float - s) < 0.01, f"tau-b times its root, {s_float}, is no integer"
-    assert (s - (n0 - n1 - n2 + n3)) % 2 == 0, f"S = {s} has the wrong parity"
-    return s / n0
+        s = 0
+    else:
+        tau_b = float(sp_stats.kendalltau(x, y).statistic)
+        s_float = tau_b * math.sqrt(n0 - n1) * math.sqrt(n0 - n2)
+        s = round(s_float)
+        assert abs(s_float - s) < 0.01, (
+            f"tau-b times its root, {s_float}, is no integer"
+        )
+    untied = n0 - n1 - n2 + n3
+    assert (untied - s) % 2 == 0, f"S = {s} has the wrong parity"
+    return n0, n1, n2, n3, (untied - s) // 2
+
+
+def _tau_a_exact(x: np.ndarray, y: np.ndarray) -> float:
+    """Return Kendall's tau-a in double precision, correct to its last rounding.
+
+    It is ``S / n0`` from the exact counts of :func:`_exact_counts`, a
+    quotient of integers that Python rounds correctly.
+
+    Parameters
+    ----------
+    x, y : numpy.ndarray
+        The two columns, of shape ``(n,)``, ``n`` at least 2, without a
+        missing or infinite value.
+
+    Returns
+    -------
+    float
+        Kendall's tau-a.
+    """
+    n0, n1, n2, n3, discordant = _exact_counts(x, y)
+    return (n0 - n1 - n2 + n3 - 2 * discordant) / n0
 
 
 def _pair_counts(x: np.ndarray, y: np.ndarray) -> tuple[int, int, int, int, int]:
@@ -419,7 +451,15 @@ def _walk(jaxpr: Jaxpr, depth: int = 0) -> Iterator[tuple[int, str, tuple[int, .
 
 
 def test_no_quadratic_intermediate() -> None:
-    """No value of the traced computation holds ``n * n`` elements or more.
+    """No value of the traced computation holds more than twice the padded length.
+
+    The merge pads the sample to the next power of two, 512 at ``n = 300``,
+    so a computation whose memory is linear in ``n`` holds no value of more
+    than ``2 * 512`` elements.  The bound sees a quadratic step well below
+    ``n * n``: a search that compared every element of a block with every
+    element of its partner (``jnp.searchsorted`` with
+    ``method="compare_all"``) would hold ``512 * b / 2`` elements in the pass
+    with blocks of ``b``, 2,048 already at ``b = 8``.
 
     The pair function is jitted, so its jaxpr is a single call whose body
     holds the work; the walk descends into it and into every loop, branch
@@ -427,6 +467,8 @@ def test_no_quadratic_intermediate() -> None:
     level fails rather than passing on nothing.
     """
     n = 300
+    padded = 1 << (n - 1).bit_length()
+    assert padded == 512
     x, y = (jnp.asarray(column) for column in _data("continuous", n))
     closed = jax.make_jaxpr(_corr._kendall_pair_vectorized)(x, y)
     values = list(_walk(closed.jaxpr))
@@ -436,10 +478,10 @@ def test_no_quadratic_intermediate() -> None:
     too_large = [
         (depth, origin, shape)
         for depth, origin, shape in values
-        if math.prod(shape) >= n * n
+        if math.prod(shape) > 2 * padded
     ]
     assert not too_large, (
-        f"values of {n} * {n} elements or more at n = {n} "
+        f"values of more than 2 * {padded} elements at n = {n} "
         f"(depth, primitive, shape): {too_large}"
     )
 
@@ -489,8 +531,8 @@ def test_equals_todays_values_single_precision(name: str, n: int) -> None:
     _assert_equals_record(name, n)
 
 
-def test_vmap_and_jit_agree() -> None:
-    """Three pairs mapped at once give the bits of the three single calls.
+def _assert_vmap_and_jit_agree() -> None:
+    """Assert that three pairs mapped at once give the bits of three single calls.
 
     The third pair holds a NaN, which must make its own value NaN and leave
     the other two alone.  The mapped call is made both as it is and jitted.
@@ -516,14 +558,29 @@ def test_vmap_and_jit_agree() -> None:
         assert values[:2].tobytes() == singles[:2].tobytes(), label
 
 
-@pytest.mark.parametrize("d", [2, 3, 5])
-def test_corr_kendall_eager_and_jit(d: int) -> None:
-    """``corr(x, "kendall")`` is the same eagerly and jitted, and holds the record.
+def test_vmap_and_jit_agree() -> None:
+    """Three pairs mapped at once give the bits of the three single calls."""
+    _assert_vmap_and_jit_agree()
+
+
+@pytest.mark.float32
+def test_vmap_and_jit_agree_single_precision() -> None:
+    """The same with x64 off, where the elliptical copulas' fits call it jitted."""
+    _assert_vmap_and_jit_agree()
+
+
+def _assert_corr_kendall_eager_and_jit(d: int) -> None:
+    """Assert that ``corr(x, "kendall")`` is the same eagerly and jitted.
 
     The columns are cumulative sums of normals, so every pair is correlated,
     and the first column is rounded to integers, so that its pairs are tied.
     Each entry off the diagonal, on either side of it, has the bits of the
     record for its two columns.
+
+    Parameters
+    ----------
+    d : int
+        The number of columns.
     """
     n = 257
     rng = np.random.default_rng((20261219, d))
@@ -539,6 +596,67 @@ def test_corr_kendall_eager_and_jit(d: int) -> None:
         assert eager.dtype == record.dtype
         assert eager[i, j].tobytes() == record.tobytes(), (i, j, eager[i, j], record)
         assert eager[j, i].tobytes() == record.tobytes(), (j, i, eager[j, i], record)
+
+
+@pytest.mark.parametrize("d", [2, 3, 5])
+def test_corr_kendall_eager_and_jit(d: int) -> None:
+    """``corr(x, "kendall")`` is the same eagerly and jitted, and holds the record."""
+    _assert_corr_kendall_eager_and_jit(d)
+
+
+@pytest.mark.float32
+@pytest.mark.parametrize("d", [2, 3, 5])
+def test_corr_kendall_eager_and_jit_single_precision(d: int) -> None:
+    """The same with x64 off: every value 32 bits, eagerly and jitted."""
+    _assert_corr_kendall_eager_and_jit(d)
+
+
+def _assert_unsigned_is_exact(n: int) -> None:
+    """Assert that tau of unsigned integer columns is the exact tau-a.
+
+    The columns are those of ``integer_dtype``, the integers 0 to 4 with
+    ties in both, as unsigned 32-bit integers.  The record subtracts them, and
+    a difference below zero wraps to a large positive number, so the record
+    counts many discordant pairs as concordant: it is far from the exact
+    value, and the function, which only compares, must not follow it.  The
+    counts are exact and the value comes from one conversion and one product
+    with the rounded reciprocal of the constant divisor, so it must lie
+    within four machine epsilons of the exact tau-a.
+
+    Parameters
+    ----------
+    n : int
+        The sample size.
+    """
+    x, y = (column.astype(np.uint32) for column in _data("integer_dtype", n))
+    columns = (jnp.asarray(x), jnp.asarray(y))
+    assert columns[0].dtype == np.uint32
+    value = np.asarray(_corr._kendall_pair_vectorized(*columns))
+    expected_dtype = jnp.promote_types(np.uint32, _default_dtype(np.float64))
+    assert value.dtype == expected_dtype
+    exact = _tau_a_exact(x, y)
+    tolerance = 4 * np.finfo(expected_dtype).eps
+    error = abs(float(value) - exact)
+    assert error <= tolerance, (
+        f"unsigned at n = {n}: tau {float(value)!r}, exact {exact!r}, error {error:.3g}"
+    )
+    record = float(np.asarray(_tau_a_pairwise(*columns)))
+    assert abs(record - exact) > 0.05, (
+        f"the record {record!r} does not wrap on these data (exact {exact!r})"
+    )
+
+
+@pytest.mark.parametrize("n", [10, 257])
+def test_unsigned_input_is_exact(n: int) -> None:
+    """Unsigned integer input gives the exact tau-a, where the record wraps."""
+    _assert_unsigned_is_exact(n)
+
+
+@pytest.mark.float32
+@pytest.mark.parametrize("n", [10, 257])
+def test_unsigned_input_is_exact_single_precision(n: int) -> None:
+    """The same with x64 off, where the value is single precision."""
+    _assert_unsigned_is_exact(n)
 
 
 def _assert_counts(name: str, n: int) -> None:
@@ -711,3 +829,134 @@ def test_single_precision_between_46342_and_65536(kind: str) -> None:
     passed to a computation at all.
     """
     _assert_single_precision(60_000, kind)
+
+
+@pytest.mark.float32
+@pytest.mark.parametrize("kind", LONG_KINDS)
+def test_limb_counts_are_exact(kind: str) -> None:
+    """With x64 off and n = 70,000 the limb sums combine to the exact counts.
+
+    The number of pairs passes the largest 32-bit integer, so each count
+    arrives as its limb sums, 32-bit integers, low limb first.  Combined in
+    Python integers they must equal the counts of :func:`_exact_counts`,
+    which an off-by-a-few count would miss in the value (one pair moves
+    tau by ``2 / (n (n - 1))``, about ``4e-10``).  The structure of the
+    samples fixes some counts as well: the tie-free and reversed samples have
+    no tie, and in the reversed sample every pair is discordant.
+    """
+    n = 70_000
+    layout = _corr._kendall_limbs(n)
+    assert layout is not None
+    width, number = layout
+    sample = _long_sample(n, kind, np.float32)
+    x, y = sample[:, 0], sample[:, 1]
+    sums = _corr._kendall_counts(jnp.asarray(x), jnp.asarray(y))
+    assert len(sums) == 5
+    combined = []
+    for count in sums:
+        limbs = np.asarray(count)
+        assert limbs.dtype == np.int32 and limbs.shape == (number,), limbs
+        combined.append(sum(int(limb) << (width * k) for k, limb in enumerate(limbs)))
+    exact = _exact_counts(x, y)
+    assert tuple(combined) == exact, f"{kind}: limb counts {combined}, exact {exact}"
+    n0, n1, n2, n3, discordant = exact
+    assert n0 == n * (n - 1) // 2 > np.iinfo(np.int32).max
+    if kind == "tied":
+        assert min(n1, n2, n3) > 0
+    else:
+        assert n1 == n2 == n3 == 0
+    if kind == "reversed":
+        assert discordant == n0
+
+
+#: The sample size of the single-rounding test: with x64 off the counts are
+#: summed in two limbs of 12 bits, and the top digit of the number of pairs,
+#: 19,531,201, passes 2**24, so that converting it to single precision rounds.
+ROUNDING_N = 400_000
+
+#: The number of discordant pairs of the ``swapped`` sample of the
+#: single-rounding test, one at which the earlier two-step rounding gave
+#: another tau than the single rounding.
+ROUNDING_SWAPS = 20_001
+
+
+def _two_step_s(n: int, discordant: int) -> np.float32:
+    """Return the float ``S`` of the earlier two-step rounding, for tie-free data.
+
+    The earlier code converted the top base-``2**width`` digit of ``S`` to
+    single precision, which rounds once it passes ``2**24``, scaled it and
+    added the low digit, which rounds again.  On data without ties the
+    digits of ``S = n0 - 2 D`` are those of ``n0`` minus twice those of ``D``.
+
+    Parameters
+    ----------
+    n : int
+        The sample size, at which the counts have two limbs.
+    discordant : int
+        The number of discordant pairs ``D``.
+
+    Returns
+    -------
+    numpy.float32
+        ``S`` as the earlier code formed it.
+    """
+    layout = _corr._kendall_limbs(n)
+    assert layout is not None
+    width, number = layout
+    assert number == 2
+    mask = (1 << width) - 1
+    n0 = n * (n - 1) // 2
+    top = (n0 >> width) - 2 * (discordant >> width)
+    low = (n0 & mask) - 2 * (discordant & mask)
+    return np.float32(top) * np.float32(1 << width) + np.float32(low)
+
+
+@pytest.mark.float32
+@pytest.mark.parametrize("kind", ["identical", "reversed", "swapped"])
+def test_single_precision_rounds_s_once(kind: str) -> None:
+    """With x64 off and n = 400,000, ``S`` is rounded to single precision once.
+
+    The columns are the integers 0 to ``n - 1``, which single precision holds
+    exactly: ``y`` equal to ``x`` (every pair concordant), reversed (every
+    pair discordant), or ``x`` with ``ROUNDING_SWAPS`` disjoint neighbours
+    swapped (that many discordant pairs).  No pair is tied, so ``S`` is known
+    from the structure, and the value must have the bits of the jitted
+    ending ``s * 2.0 / (n (n - 1))`` applied to ``S`` rounded once to single
+    precision.  The data are chosen so that the earlier two-step rounding
+    gives another value through the same ending; for identical columns it
+    gave ``1 - 2**-23``, and the value must now be exactly 1, and exactly -1
+    for reversed ones.
+    """
+    n = ROUNDING_N
+    n0 = n * (n - 1) // 2
+    x = np.arange(n, dtype=np.float32)
+    if kind == "identical":
+        y, discordant = x.copy(), 0
+    elif kind == "reversed":
+        y, discordant = (n - 1) - x, n0
+    else:
+        y, discordant = x.copy(), ROUNDING_SWAPS
+        first = 2 * np.arange(discordant)
+        y[first], y[first + 1] = x[first + 1], x[first]
+    assert _tied_pairs(x) == _tied_pairs(y) == 0
+    s = n0 - 2 * discordant
+
+    divisor = float(n * (n - 1))
+    ending = jax.jit(lambda value: value * 2.0 / divisor)
+    # |S| < 2**53: the integer converts to a double exactly, and to single
+    # precision with one rounding
+    expected = np.asarray(ending(jnp.asarray(np.float32(s))))
+    earlier = np.asarray(ending(jnp.asarray(_two_step_s(n, discordant))))
+    assert earlier != expected, "the earlier rounding gives the same value here"
+
+    tau = np.asarray(_corr._kendall_pair_vectorized(jnp.asarray(x), jnp.asarray(y)))
+    assert tau.dtype == np.float32
+    assert tau.tobytes() == expected.tobytes(), (
+        f"{kind}: tau {float(tau)!r}, S rounded once gives {float(expected)!r}, "
+        f"the earlier rounding {float(earlier)!r}"
+    )
+    assert abs(float(tau)) <= 1.0
+    if kind == "identical":
+        assert float(tau) == 1.0
+    elif kind == "reversed":
+        assert float(tau) == -1.0
