@@ -18,7 +18,7 @@ from typing import Any
 import equinox as eqx
 import jax.numpy as jnp
 import jax.scipy.stats as stats
-from jax import Array, jit, random, vmap
+from jax import Array, dtypes, jit, lax, random, vmap
 from jax.typing import ArrayLike
 
 from copulax._src._utils import _resolve_key
@@ -48,21 +48,240 @@ class Correlation(eqx.Module):
         return self.pearson(ranks)
 
     @staticmethod
-    @jit
-    def _kendall_pair_vectorized(x_col: Array, y_col: Array) -> Array:
-        r"""Compute Kendall's tau for a single pair of variables.
+    def _kendall_limbs(n: int) -> tuple[int, int] | None:
+        r"""Return how the counts of Kendall's tau are summed at sample size ``n``.
 
-        Uses fully vectorized pairwise concordance via broadcasting,
-        counting only the upper triangle (:math:`i < j`).
+        Every count of :meth:`_kendall_counts` is a sum over the rows of a
+        per-row count in :math:`[0, n)`.  Where the number of pairs
+        :math:`n (n - 1) / 2` fits the default integer dtype (always with
+        64-bit mode on; with it off, for :math:`n \le 65{,}536`) each count
+        is summed as it is.  Otherwise each per-row count is split into
+        limbs of ``width`` bits, ``width`` the largest with
+        :math:`n (2^{width} - 1)` no larger than the largest default
+        integer, so that the sum of each limb over the rows is exact.
+
+        Parameters
+        ----------
+        n : int
+            The sample size, a Python integer.
+
+        Returns
+        -------
+        tuple of (int, int) or None
+            ``None`` where the counts fit the default integer dtype;
+            otherwise the limb width and the number of limbs, enough limbs
+            to hold :math:`n - 1`.
+        """
+        largest = int(jnp.iinfo(dtypes.canonicalize_dtype(jnp.int64)).max)
+        if n * (n - 1) // 2 <= largest:
+            return None
+        width = 1
+        while n * ((1 << (width + 1)) - 1) <= largest:
+            width += 1
+        number = -(-(n - 1).bit_length() // width)
+        return width, number
+
+    @staticmethod
+    @jit
+    def _kendall_counts(x_col: Array, y_col: Array) -> tuple[Array, ...]:
+        r"""Count the pairs, the tied pairs and the discordant pairs of two columns.
+
+        Knight's (1966) algorithm, in sorts and searches of static shape.
+        The rows are ordered by ``x`` and then by ``y``.  The pairs tied in
+        ``x`` are found from the runs of equal ``x`` in that order, the pairs
+        tied in both from the runs of equal ``(x, y)``.  A pair not tied in
+        ``x`` is discordant exactly when ``y`` falls from the earlier row to
+        the later one, so the discordant pairs are the strict inversions of
+        ``y`` in that order.  They are counted bottom-up, by merging sorted
+        blocks of doubling width: in each pass, every element of a right
+        block counts the elements of its left block that are greater (a
+        binary search), and the pair of blocks is then sorted into one.
+        The merge leaves ``y`` sorted, and the pairs tied in ``y`` are found
+        from its runs.
+
+        Each count is the sum over the rows of a per-row count in
+        :math:`[0, n)`: for :math:`n_0`, the number of earlier rows; for a
+        tie count, the number of earlier rows in the row's run; for the
+        discordant pairs, the number of earlier rows with a greater ``y``.
+
+        Parameters
+        ----------
+        x_col, y_col : Array
+            The two columns, of shape ``(n,)``.  A missing or infinite
+            value leaves the counts meaningless; the caller returns NaN for
+            them.
+
+        Returns
+        -------
+        tuple of Array
+            ``(n0, n1, n2, n3, discordant)``: the number of pairs
+            :math:`n (n - 1) / 2`, the pairs tied in ``x``, the pairs tied
+            in ``y``, the pairs tied in both, and the pairs ordered one way
+            in ``x`` and the other way in ``y``.  Where
+            :meth:`_kendall_limbs` returns ``None`` each is a 0-d array of
+            the default integer dtype.  Otherwise each is a 1-D array of
+            its exact limb sums, low limb first: the count equals
+            ``sum(sums[k] * 2**(width * k))``.
+
+        Notes
+        -----
+        The time is :math:`O(n \log^2 n)`: one sort of the rows, then
+        :math:`\lceil \log_2 n \rceil` passes, each a binary search per
+        element and a sort of each pair of blocks.  The memory is
+        :math:`O(n)`.
         """
         n = x_col.shape[0]
-        # (n,) -> (n,1) - (1,n) = (n,n) pairwise differences
-        dx = x_col[:, None] - x_col[None, :]
-        dy = y_col[:, None] - y_col[None, :]
-        concordance = jnp.sign(dx) * jnp.sign(dy)
-        # zero out lower triangle + diagonal, sum upper triangle
-        mask = jnp.triu(jnp.ones((n, n)), k=1)
-        return (concordance * mask).sum() * 2.0 / (n * (n - 1))
+        layout = Correlation._kendall_limbs(n)
+        index = jnp.arange(n)
+
+        def total(per_row: Array) -> Array:
+            """Sum per-row counts exactly: as they are, or limb by limb."""
+            if layout is None:
+                return jnp.sum(per_row)
+            width, number = layout
+            mask = (1 << width) - 1
+            return jnp.stack(
+                [jnp.sum((per_row >> (width * k)) & mask) for k in range(number)]
+            )
+
+        def run_positions(*columns: Array) -> Array:
+            """Return each row's position in its run of equal sorted rows."""
+            starts = index == 0
+            for column in columns:
+                starts = starts | jnp.concatenate(
+                    [starts[:1], column[1:] != column[:-1]]
+                )
+            return index - lax.cummax(jnp.where(starts, index, 0))
+
+        # the rows ordered by x, then by y
+        xs, ys = lax.sort((x_col, y_col), num_keys=2)
+
+        # strict inversions of ys, per element, by a bottom-up merge; the
+        # padding at the end is no smaller than any value, so it is never
+        # counted as greater than an element and adds no inversion
+        size = 1 << max(1, (n - 1).bit_length())
+        if jnp.issubdtype(ys.dtype, jnp.floating):
+            fill = jnp.inf
+        else:
+            fill = jnp.iinfo(ys.dtype).max
+        values = jnp.concatenate([ys, jnp.full(size - n, fill, ys.dtype)])
+        above = jnp.zeros(size, index.dtype)
+        block = 1
+        while block < size:
+            pairs = values.reshape(-1, 2, block)
+            not_above = vmap(lambda a, v: jnp.searchsorted(a, v, side="right"))(
+                pairs[:, 0], pairs[:, 1]
+            )
+            above = (
+                above.reshape(-1, 2, block)
+                .at[:, 1]
+                .add((block - not_above).astype(above.dtype))
+            )
+            values, above = lax.sort(
+                (pairs.reshape(-1, 2 * block), above.reshape(-1, 2 * block)),
+                dimension=1,
+                num_keys=1,
+            )
+            values, above = values.reshape(-1), above.reshape(-1)
+            block *= 2
+
+        n0 = total(index)
+        n1 = total(run_positions(xs))
+        n2 = total(run_positions(values[:n]))
+        n3 = total(run_positions(xs, ys))
+        discordant = total(above)
+        return n0, n1, n2, n3, discordant
+
+    @staticmethod
+    @jit
+    def _kendall_pair_vectorized(x_col: Array, y_col: Array) -> Array:
+        r"""Compute Kendall's tau-a of a pair of variables.
+
+        The statistic is
+
+        .. math::
+
+            \tau_a = \frac{2}{n (n - 1)} \sum_{i < j}
+            \operatorname{sign}(x_i - x_j) \operatorname{sign}(y_i - y_j)
+            = \frac{S}{n_0},
+            \qquad S = n_0 - n_1 - n_2 + n_3 - 2 n_d,
+
+        with :math:`n_0 = n (n - 1) / 2` the number of pairs, :math:`n_1`,
+        :math:`n_2` and :math:`n_3` the pairs tied in ``x``, in ``y`` and
+        in both, and :math:`n_d` the discordant pairs
+        (:meth:`_kendall_counts`).  It is tau-a: a pair tied in either
+        column adds nothing to :math:`S` and stays in the denominator, so
+        ties pull the value towards zero, and a constant column gives 0.
+
+        The counts are exact integers.  :math:`S` is formed from them as
+        ``n0 - n1 - n2 + n3 - nd - nd``, each step a count of pairs that
+        fits the default integer dtype, converted once to the result dtype,
+        multiplied by 2 and divided by :math:`n (n - 1)`.  With 64-bit mode
+        off and :math:`n > 65{,}536`, where :math:`n_0` passes the largest
+        32-bit integer, the counts arrive as exact limb sums; they are
+        carried into base :math:`2^{width}` digits, :math:`S` is formed
+        digit by digit in integers, and its digits are combined in the
+        result dtype, the highest first.  With 64-bit mode off and
+        :math:`n \ge 46{,}342`, :math:`n (n - 1)` passes the largest 32-bit
+        integer and the divisor is that number as a float.
+
+        The time is :math:`O(n \log^2 n)` and the memory :math:`O(n)`: no
+        array of :math:`n \times n` elements is formed.
+
+        Parameters
+        ----------
+        x_col, y_col : Array
+            The two columns, of shape ``(n,)``.
+
+        Returns
+        -------
+        Array
+            Kendall's tau-a, a scalar of the dtype that promotes the two
+            input dtypes with the default float dtype.  It is NaN if either
+            column holds a NaN or an infinite value, and NaN (0 / 0) for one
+            observation.
+        """
+        n = x_col.shape[0]
+        result_dtype = jnp.promote_types(
+            jnp.promote_types(x_col.dtype, y_col.dtype),
+            dtypes.canonicalize_dtype(jnp.float64),
+        )
+        n0, n1, n2, n3, discordant = Correlation._kendall_counts(x_col, y_col)
+        layout = Correlation._kendall_limbs(n)
+        if layout is None:
+            s = (n0 - n1 - n2 + n3 - discordant - discordant).astype(result_dtype)
+        else:
+            width, number = layout
+            mask = (1 << width) - 1
+
+            def digits(sums: Array) -> list[Array]:
+                """Carry limb sums into base 2**width digits, the last unbounded."""
+                out = []
+                carry = jnp.zeros((), sums.dtype)
+                for k in range(number - 1):
+                    low = (sums[k] & mask) + carry
+                    out.append(low & mask)
+                    carry = (sums[k] >> width) + (low >> width)
+                out.append(sums[number - 1] + carry)
+                return out
+
+            s_digits = [
+                a - b - c + d - e - e
+                for a, b, c, d, e in zip(
+                    *(digits(count) for count in (n0, n1, n2, n3, discordant)),
+                    strict=True,
+                )
+            ]
+            s = s_digits[-1].astype(result_dtype)
+            for digit in reversed(s_digits[:-1]):
+                s = s * float(1 << width) + digit.astype(result_dtype)
+        largest = int(jnp.iinfo(dtypes.canonicalize_dtype(jnp.int64)).max)
+        divisor: int | float = n * (n - 1)
+        if divisor > largest:
+            divisor = float(divisor)
+        tau = s * 2.0 / divisor
+        finite = jnp.all(jnp.isfinite(x_col)) & jnp.all(jnp.isfinite(y_col))
+        return jnp.where(finite, tau, jnp.nan)
 
     def kendall(self, x: Array) -> Array:
         r"""Kendall's tau correlation matrix.
