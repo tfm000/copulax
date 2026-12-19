@@ -1401,6 +1401,13 @@ def _first(value: object) -> float:
     return float(np.ravel(np.asarray(value))[0])
 
 
+# The name under which the Student-t, GH and skewed-t fits of rows D-4a-17, D-4b-14,
+# N-32, N-36 and N-75 offer their moment-constrained maximum likelihood fit (the one
+# method of ``mvt_student_t.fit``). The fits' rename to "mom-mle" changes the code of
+# these tests at this line only; their docstrings name today's method.
+_GH_MOMENT_CONSTRAINED_FIT = "ldmle"
+
+
 def _agrees_to_precision(
     observed: float | np.ndarray,
     reference: float | np.ndarray,
@@ -5241,11 +5248,14 @@ def test_d_4a_17_student_t_mle_method():
     reference = jax.block_until_ready(mvt_student_t.fit(data)).params
     loglik_reference = _mvt_student_t_loglik(x, reference)
     maximum = _mvt_student_t_maximum(x)
-    _require_finite(np.array([loglik_reference, maximum]), "the ldmle fit and maximum")
+    _require_finite(
+        np.array([loglik_reference, maximum]),
+        f"the {_GH_MOMENT_CONSTRAINED_FIT} fit and maximum",
+    )
     _require(
         loglik_reference >= maximum - 1.0,
-        f"the ldmle fit has log-likelihood {loglik_reference!r}, more than 1 below "
-        f"the maximum {maximum!r}",
+        f"the {_GH_MOMENT_CONSTRAINED_FIT} fit has log-likelihood "
+        f"{loglik_reference!r}, more than 1 below the maximum {maximum!r}",
     )
     fits: dict = {}
 
@@ -5253,14 +5263,16 @@ def test_d_4a_17_student_t_mle_method():
         fits["mle"] = jax.block_until_ready(mvt_student_t.fit(data, method="mle"))
 
     assert not raised(fit_mle, ValueError), (
-        "mvt_student_t.fit(method='mle') raises ValueError; the ldmle fit has "
+        "mvt_student_t.fit(method='mle') raises ValueError; the "
+        f"{_GH_MOMENT_CONSTRAINED_FIT} fit has "
         f"log-likelihood {loglik_reference:.4f}"
     )
     loglik_mle = _mvt_student_t_loglik(x, fits["mle"].params)
     _require_finite(loglik_mle, "the log-likelihood of the mle fit")
     assert loglik_mle >= loglik_reference - 1e-3, (
         f"mvt_student_t.fit(method='mle'): log-likelihood {loglik_mle:.4f}, "
-        f"{loglik_mle - loglik_reference:+.4f} from that of the ldmle fit"
+        f"{loglik_mle - loglik_reference:+.4f} from that of the "
+        f"{_GH_MOMENT_CONSTRAINED_FIT} fit"
     )
 
 
@@ -5425,11 +5437,11 @@ def test_d_4b_13_mixture_component_skewness(case):
     ("dist", "method"),
     [
         pytest.param(mvt_normal, None, id="mvt-normal"),
-        pytest.param(mvt_student_t, "ldmle", id="mvt-student-t"),
+        pytest.param(mvt_student_t, _GH_MOMENT_CONSTRAINED_FIT, id="mvt-student-t"),
         pytest.param(mvt_gh, "em", id="mvt-gh-em"),
-        pytest.param(mvt_gh, "ldmle", id="mvt-gh-ldmle"),
+        pytest.param(mvt_gh, _GH_MOMENT_CONSTRAINED_FIT, id="mvt-gh-ldmle"),
         pytest.param(mvt_skewed_t, "em", id="mvt-skewed-t-em"),
-        pytest.param(mvt_skewed_t, "ldmle", id="mvt-skewed-t-ldmle"),
+        pytest.param(mvt_skewed_t, _GH_MOMENT_CONSTRAINED_FIT, id="mvt-skewed-t-ldmle"),
     ],
 )
 def test_d_4b_14_multivariate_fit_one_dimension(dist, method):
@@ -5526,14 +5538,19 @@ def test_d_4b_14_multivariate_fit_one_dimension(dist, method):
     for name, value in control.params.items():
         _require_finite(np.asarray(value, dtype=float), f"{name} of {call} at d = 2")
     if dist is mvt_student_t:
-        reference = student_t.fit(jnp.asarray(x[:, 0]), method="ldmle").params
+        reference = student_t.fit(
+            jnp.asarray(x[:, 0]), method=_GH_MOMENT_CONSTRAINED_FIT
+        ).params
         expected = np.array(
             [
                 np.asarray(reference[k], dtype=float).item()
                 for k in ("nu", "mu", "sigma")
             ]
         )
-        _require_finite(expected, "ν, μ and σ of student_t.fit(method='ldmle')")
+        _require_finite(
+            expected,
+            f"ν, μ and σ of student_t.fit(method={_GH_MOMENT_CONSTRAINED_FIT!r})",
+        )
         nu, mu, sigma = (float(value) for value in expected)
         mean, variance = float(np.mean(x)), float(np.var(x))
 
@@ -5564,7 +5581,8 @@ def test_d_4b_14_multivariate_fit_one_dimension(dist, method):
         for tie, (relative, tolerance) in ties.items():
             _require(
                 relative <= tolerance,
-                f"student_t.fit(method='ldmle') {expected.tolist()}: {tie}, relative "
+                f"student_t.fit(method={_GH_MOMENT_CONSTRAINED_FIT!r}) "
+                f"{expected.tolist()}: {tie}, relative "
                 f"difference {relative!r} above {tolerance!r}",
             )
     one_column = jnp.asarray(x)
@@ -5597,7 +5615,8 @@ def test_d_4b_14_multivariate_fit_one_dimension(dist, method):
         tolerance = np.array([2e-4, 1e-10, 3e-5])
         assert np.all(relative <= tolerance), (
             f"{call} at d = 1 as (ν, μ, √Σ) {observed.tolist()}, against "
-            f"student_t.fit(method='ldmle') {expected.tolist()}: relative "
+            f"student_t.fit(method={_GH_MOMENT_CONSTRAINED_FIT!r}) "
+            f"{expected.tolist()}: relative "
             f"differences {relative.tolist()}, tolerances {tolerance.tolist()}"
         )
 
@@ -10227,7 +10246,7 @@ def test_n_32_mvt_gh_em_below_ldmle():
     w = rng.wald(1.0, 1.0, 500)
     x = np.sqrt(w)[:, None] * rng.standard_normal((500, 2))
     logliks = {}
-    for method in ("em", "ldmle"):
+    for method in ("em", _GH_MOMENT_CONSTRAINED_FIT):
         fitted = mvt_gh.fit(jnp.asarray(x), method=method)
         p = {k: np.asarray(v, dtype=float) for k, v in fitted.params.items()}
         outside = _mvt_gh_logpdf(
@@ -10247,10 +10266,11 @@ def test_n_32_mvt_gh_em_below_ldmle():
         )
         logliks[method] = float(np.sum(outside))
     _require_finite(np.array(list(logliks.values())), "the log-likelihoods")
-    assert logliks["em"] >= logliks["ldmle"] - 0.01, (
+    constrained = logliks[_GH_MOMENT_CONSTRAINED_FIT]
+    assert logliks["em"] >= constrained - 0.01, (
         f"mvt_gh.fit (em): log-likelihood {logliks['em']!r}, "
-        f"{logliks['em'] - logliks['ldmle']:+.6f} from the ldmle fit's "
-        f"{logliks['ldmle']!r}"
+        f"{logliks['em'] - constrained:+.6f} from the "
+        f"{_GH_MOMENT_CONSTRAINED_FIT} fit's {constrained!r}"
     )
 
 
@@ -10506,7 +10526,7 @@ def test_n_36_moment_fit_divisor(family):
         fitted = mvt_student_t.fit(jnp.asarray(x))
     else:
         dist = {"mvt_gh": mvt_gh, "mvt_skewed_t": mvt_skewed_t}[family]
-        fitted = dist.fit(jnp.asarray(x), method="ldmle")
+        fitted = dist.fit(jnp.asarray(x), method=_GH_MOMENT_CONSTRAINED_FIT)
     fitted = jax.block_until_ready(fitted)
     params = {k: np.asarray(v, dtype=float) for k, v in fitted.params.items()}
     sigma = params["sigma"]
@@ -13469,12 +13489,6 @@ def _gig_mean_condition(lamb: float, chi: float, psi: float) -> float:
         )
         condition += abs(value * slope / mean)
     return condition
-
-
-# The name under which the fits of ``gh`` and ``mvt_gh`` offer their moment-constrained
-# maximum likelihood fit, for row N-75's test. The fit's rename to "mom-mle" changes
-# this line only.
-_GH_MOMENT_CONSTRAINED_FIT = "ldmle"
 
 
 @known_defect("N-75")
