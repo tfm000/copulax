@@ -95,6 +95,7 @@ from copulax.tests._r_reference.arma_garch_reference_data import RUGARCH_REFEREN
 from copulax.tests._r_reference.garch_standalone_reference_data import (
     GARCH_STANDALONE_REFERENCE,
 )
+from copulax.tests.conftest import require_oracle
 from copulax.timeseries import (
     AR,
     ARMA,
@@ -810,12 +811,13 @@ KNOWN_DEFECTS: dict[str, str] = {
     ),
     "N-78": (
         "`copulax.timeseries.kpss` with a statistic outside its four tabulated "
-        "critical values: The p-value extends the outermost segment of its log-linear "
-        "interpolation and is clipped to [1e-4, 0.99], so in the level case 500 "
-        "standard normals with statistic 0.0287 get 0.670 and the cumulative sum of "
-        "500 standard normals with statistic 2.42 gets 1e-4, where the asymptotic law "
-        "of the statistic gives 0.980 and 1.43e-6, and the p-value should be that "
-        "law's or NaN."
+        "critical values: The p-value extends the outermost segment of its "
+        "log-linear interpolation and is clipped to [1e-4, 0.99], so in the level "
+        "case 500 standard normals with statistic 0.1129 get 0.405 and an AR(1) "
+        "series with statistic 1.170 gets 9.11e-4, where arch's p-value, "
+        "interpolated in the quantiles of the simulated statistic, is 0.526 and "
+        "9.72e-4, and in the trend case the statistics 0.0558 and 0.3224 get 0.507 "
+        "and 8.74e-4 where arch gives 0.498 and 9.98e-4."
     ),
     "N-79": (
         "`copulax.special.log_kv` at an argument below 1e-8 for orders below 1e-4: "
@@ -12912,162 +12914,90 @@ def test_n_77_nig_mle_fit_maximum(seed):
     )
 
 
-def _integrated_squared_bridge_cdf(x: float) -> float:
-    """Return P(∫₀¹ B(r)² dr ≤ x) for a standard Brownian bridge B and x > 0.
-
-    The series of Anderson and Darling (1952), as Csörgő and Faraway (1996, eq. 1.2)
-    write it: (1/(π√x))·Σⱼ Γ(j + ½)·√(4j + 1)/(Γ(½)·j!)·e^{−tⱼ}·K_{1/4}(tⱼ) with
-    tⱼ = (4j + 1)²/(16x), summed over j = 0, …, 29. The coefficients come from
-    ``scipy.special.gammaln``, and e^{−t}·K_{1/4}(t) from ``scipy.special.kve`` as
-    ``kve(0.25, t)``·e^{−2t}. It is the limit law of the Cramér-von Mises statistic
-    and of the level-case KPSS statistic.
-
-    Parameters
-    ----------
-    x : float
-        A positive argument.
-
-    Returns
-    -------
-    float
-        The distribution function at ``x``.
-    """
-    j = np.arange(30, dtype=float)
-    y = 4.0 * j + 1.0
-    t = y * y / (16.0 * x)
-    log_coefficient = (
-        scipy.special.gammaln(j + 0.5)
-        - scipy.special.gammaln(0.5)
-        - scipy.special.gammaln(j + 1.0)
-    )
-    terms = (
-        np.exp(log_coefficient)
-        * np.sqrt(y)
-        * scipy.special.kve(0.25, t)
-        * np.exp(-2.0 * t)
-    )
-    return float(np.sum(terms) / (np.pi * np.sqrt(x)))
-
-
 @known_defect("N-78")
 @pytest.mark.parametrize(
-    ("walk", "seed"),
+    ("regression", "phi", "seed", "side"),
     [
-        pytest.param(False, 11, id="white-noise-seed-11"),
-        pytest.param(False, 8, id="white-noise-seed-8"),
-        pytest.param(True, 22, id="random-walk-seed-22"),
+        pytest.param("c", 0.0, 2, "below", id="level-white-noise-seed-2"),
+        pytest.param("c", 0.95, 81, "above", id="level-ar1-seed-81"),
+        pytest.param("ct", 0.0, 19, "below", id="trend-white-noise-seed-19"),
+        pytest.param("ct", 0.95, 84, "above", id="trend-ar1-seed-84"),
     ],
 )
-def test_n_78_kpss_extrapolated_p_value(walk, seed):
+def test_n_78_kpss_extrapolated_p_value(regression, phi, seed, side):
     """The p-value of ``kpss`` outside its four tabulated critical values.
 
     N-78: ``kpss`` takes its p-value from ``_interp_p_jit`` (``_unit_root.py:154-199``,
     called at ``:422``) with the four critical values it tabulates for the levels
-    0.10, 0.05, 0.025 and 0.01, which for the level case are 0.347, 0.463, 0.574 and
-    0.739 (``:121-137``): log-linear in (η, log p) between them, the outermost segment
-    extended beyond them, and the result clipped to [1e-4, 0.99]. Under the null of
-    level stationarity the statistic η = Σ S_t²/(n²·s²(l)), with S_t the partial sums
-    of the demeaned series and s²(l) the Bartlett estimate of the long-run variance
-    σ², tends to ∫₀¹ B(r)² dr for a standard Brownian bridge B: the functional central
-    limit theorem takes S_⌊rn⌋/(σ√n) to B, s²(l) tends to σ², and the integral is a
-    continuous functional (Kwiatkowski, Phillips, Schmidt and Shin 1992). It is also
-    the limit law of the Cramér-von Mises statistic. Correct: the p-value of the
-    returned statistic under that law, or NaN where the function cannot give it; the
-    test accepts both.
+    0.10, 0.05, 0.025 and 0.01, (0.347, 0.463, 0.574, 0.739) in the level case and
+    (0.119, 0.146, 0.176, 0.216) in the trend case (``:121-137``): log-linear in
+    (η, log p) between them, the outermost segment extended beyond them, and the
+    result clipped to [1e-4, 0.99]. Outside the table the extended segment is not
+    the p-value of the statistic.
 
-    Every argument of the call is at its default (level case, bandwidth
-    ⌈4(n/100)^{1/4}⌉ = 6), and the law is taken at the statistic the call returns.
-    Below the 10 % value the extended segment falls short of the law: on 500 standard
-    normals (NumPy's generator) with seeds 11 and 8 the statistic is 0.028706 and
-    0.146751 and the p-value 0.669885 and 0.330874, where the law gives 0.980222 and
-    0.399628. Above the 1 % value the segment falls short by 2.4 % at 0.739 to 17.2 %
-    at 1.5683, where the clip begins and holds the value at 1e-4: the cumulative sum
-    of 500 standard normals (seed 22) has statistic 2.424683 and p-value 1e-4, where
-    the law gives 1.433644e-6.
+    Correct, as the third-party libraries do it: the p-value that arch reports for
+    the returned statistic, ``arch.unitroot.unitroot.kpss_crit(statistic, trend)``
+    (arch, copyright Kevin Sheppard, used under its licence), which interpolates
+    linearly in the quantiles of the statistic simulated with 100,000,000
+    replications of 2,000 points, for p from 1e-4 to 1. statsmodels and R's tseries
+    instead clip the p-value to [0.01, 0.10] with a warning, which leaves no value
+    outside the table; arch's is taken. Tolerance: the precision rule of
+    ``_agrees_to_precision`` with κ = 1, 32·eps relative: arch's value in all but
+    the last one or two digits of float64. NaN does not pass, since arch gives a
+    value at each statistic. arch is an oracle dependency, imported through
+    ``require_oracle``.
 
-    The law is the series of Anderson and Darling (1952), written with public
-    functions of SciPy (``_integrated_squared_bridge_cdf``). Guards: the series meets
-    the published quantiles 0.34730, 0.46136 and 0.74346 at their levels 0.90, 0.95
-    and 0.99 to 4e-6 (a quantile given to five decimals is within 5e-6, and the law's
-    density there is at most 0.627, which allows 3.2e-6; measured 3.08e-6, 3.8e-7 and
-    3.8e-8), and on a control sample whose statistic is inside the table (seed 10:
-    0.492058) the p-value is within 0.002 of the law (today 2.6e-5), which also shows
-    the call to be the level case. Each case checks that its statistic lies where it
-    is meant to: below 0.2, where today's value is at least 0.0267 below the law, or
-    above 2.0, where the clip is at least 7.8 times the law. The series agrees with
-    Smirnov's (1936) integral for the same law, summed by quadrature, to 1.1e-15 at
-    the three statistics (relative 7.5e-10 at 2.424683), and the statement was checked
-    by simulation: on 50,000 series of 2,000 standard normals the statistic's tail
-    meets the law within 2 standard errors at 0.1468, 0.3473, 0.4614, 0.7435 and 1.0.
+    Each case calls ``kpss`` with every argument at its default but the
+    regression, on 500 draws of NumPy's default generator: standard normals, or the
+    AR(1) series y_t = 0.95·y_{t−1} + e_t from y_0 = e_0 of them. The statistic is
+    checked to lie below the table's 10 % value (p near 0.5) or above its 1 % value
+    (p near 0.001), and inside arch's table, so that arch does not clip. Today:
 
-    Tolerances. Below the table, 0.002 in absolute terms: a repair that evaluates the
-    law delivers it to rounding (the two forms agree to 6e-16 at both statistics), and
-    one that interpolates a denser table of it meets 0.002 if it is as accurate as
-    today's table inside its range, within 0.0008 of the law at the four samples of
-    seeds 0 to 11 whose statistic falls there (the docstring of ``_interp_p_jit``
-    claims 1e-3 there, typically, ``_unit_root.py:181-182``); today's errors are 155
-    and 34 times the tolerance. Above the table, 1 % relative: the law in double
-    precision is good to 1e-9 relative there, and today's value is 69.75 times the
-    law; the extended segment without the clip would give 8.6e-7, 40 % below it. The
-    law is asymptotic: at n = 500 the statistic's own tail lies above it by 0.0066 at
-    0.0287 (50,000 simulated series; 0.0020 and −0.0004 at n = 2,000 and 8,000), so a
-    p-value corrected for the sample size is another quantity, and fails here.
+    * level, standard normals, seed 2: statistic 0.112905, p-value 0.405039 where
+      arch gives 0.525754, 23 % low;
+    * level, AR(1), seed 81: statistic 1.170373, p-value 9.1124e-4 where arch gives
+      9.7245e-4, 6.3 % low;
+    * trend, standard normals, seed 19: statistic 0.0557727, p-value 0.506918 where
+      arch gives 0.498328, 1.7 % high;
+    * trend, AR(1), seed 84: statistic 0.322392, p-value 8.7409e-4 where arch gives
+      9.9812e-4, 12 % low.
 
-    The docstring of ``kpss`` says that the extrapolated tail "is approximate and can
-    carry non-trivial error" and asks that a p-value near 1e-4 or 0.99 be read as
-    "off the table" (``_unit_root.py:378-384``). A value returned as the p-value is
-    that probability, and 0.669885 is near neither bound.
+    Each is at least 2.4e12 times the tolerance from arch's value, and both values
+    are taken at the statistic the call returns, so the failure holds on every
+    machine. arch's value equals, to the last digit, the linear interpolation of
+    its table recomputed from the two bracketing rows.
 
-    Not asserted: the trend case (``regression="ct"``), whose statistic tends to the
-    integral of the square of a second-level Brownian bridge, another law, which this
-    test does not compute; it has the same extension and clip, and on 50,000 simulated
-    series of 8,000 standard normals its tail at 0.03 is 0.877 (standard error 0.0015)
-    where today's value is 0.982. The range inside the table, where today's value is
-    within 0.0008 of the law. The upper tail below 2.0: up to 1.5683 today's value is
-    2.4 % to 17.2 % below the law, a factor of at most 1.21, and the clip crosses the
-    law just above 1.6; the test would accept a repair that is exact at its three
-    statistics and keeps the segment there. Two tests pin today's extrapolated value
-    and change with the repair: ``TestInterpP::test_kpss_interp_bit_exact``
-    (``test_timeseries_diagnostics.py:630``, at statistics from −1 to 5) and the
-    snapshot of ``test_armagarch_summary_snapshot`` (``test_timeseries_summary.py:135``:
-    statistic 0.03, p-value 0.6781).
+    Two tests pin today's extrapolated value and change with the repair:
+    ``TestInterpP::test_kpss_interp_bit_exact`` (``test_timeseries_diagnostics.py``,
+    at statistics from −1 to 5) and the snapshot of
+    ``test_armagarch_summary_snapshot`` (``test_timeseries_summary.py``: statistic
+    0.03, p-value 0.6781).
     """
-    for quantile, level in ((0.34730, 0.90), (0.46136, 0.95), (0.74346, 0.99)):
-        value = _integrated_squared_bridge_cdf(quantile)
-        _require(
-            abs(value - level) <= 4e-6,
-            f"the series gives {value!r} at the published quantile {quantile} of the "
-            f"level {level}",
-        )
-    control = kpss(jnp.asarray(np.random.default_rng(10).standard_normal(500)))
-    control_statistic = float(control["statistic"])
-    control_law = 1.0 - _integrated_squared_bridge_cdf(control_statistic)
-    _require(
-        abs(float(control["p_value"]) - control_law) <= 0.002,
-        f"the control sample: p-value {float(control['p_value'])!r} at statistic "
-        f"{control_statistic!r}, where the law gives {control_law!r}",
-    )
+    unitroot = require_oracle("arch.unitroot.unitroot")
+    lowest, highest = {"c": (0.347, 0.739), "ct": (0.119, 0.216)}[regression]
+    arch_highest = float(np.max(unitroot.kpss_critical_values[regression][:, 1]))
     draws = np.random.default_rng(seed).standard_normal(500)
-    result = kpss(jnp.asarray(np.cumsum(draws) if walk else draws))
+    series = scipy.signal.lfilter([1.0], [1.0, -phi], draws)
+    result = kpss(jnp.asarray(series), regression=regression)
     statistic = float(result["statistic"])
     p_value = float(result["p_value"])
-    if walk:
-        _require(statistic > 2.0, f"the random walk's statistic {statistic!r} <= 2.0")
+    if side == "below":
+        _require(
+            0.0 < statistic < lowest,
+            f"the statistic {statistic!r} is outside (0, {lowest})",
+        )
     else:
         _require(
-            0.0 < statistic < 0.2,
-            f"the white noise's statistic {statistic!r} is outside (0, 0.2)",
+            highest < statistic < arch_highest,
+            f"the statistic {statistic!r} is outside ({highest}, {arch_highest})",
         )
-    law = 1.0 - _integrated_squared_bridge_cdf(statistic)
-    _require_finite(law, f"the law at the statistic {statistic!r}")
-    if walk:
-        accepted = bool(np.isnan(p_value)) or abs(p_value / law - 1.0) <= 0.01
-    else:
-        accepted = bool(np.isnan(p_value)) or abs(p_value - law) <= 0.002
-    assert accepted, (
-        f"kpss on {'the cumulative sum of ' if walk else ''}500 standard normals (seed "
-        f"{seed}): statistic {statistic!r}, p-value {p_value!r}, where the asymptotic "
-        f"law of the statistic gives {law!r}"
+    expected = float(unitroot.kpss_crit(statistic, regression)[0])
+    agree, tolerance = _agrees_to_precision(p_value, expected, 1.0)
+    assert bool(agree), (
+        f"kpss(regression={regression!r}) on {'the AR(1) series of ' if phi else ''}"
+        f"500 standard normals (seed {seed}): statistic {statistic!r}, p-value "
+        f"{p_value!r}, not within {float(tolerance):.3g} relative of arch's "
+        f"{expected!r}"
     )
 
 
