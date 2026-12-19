@@ -580,8 +580,9 @@ KNOWN_DEFECTS: dict[str, str] = {
         '`mvt_gh.fit` and `mvt_skewed_t.fit` with `method="em"`, the default: The '
         "`cov_method` argument, documented as used for the start of both methods, has "
         "no effect under `em`, which starts from Pearson's covariance whatever is "
-        "passed, where the project decided on 19 December 2026 that the EM start "
-        "takes its covariance from `cov_method`."
+        "passed, and `mvt_skewed_t` starts γ at 0.25·σ̂ times the marginal skewness, "
+        "where the project decided on 19 December 2026 that the EM start takes its "
+        "covariance from `cov_method` and has γ = 0."
     ),
     "N-30": (
         '`fit_copula(u, corr_method="kendall")` of the elliptical copulas: The fitted '
@@ -9905,14 +9906,21 @@ def test_n_29_em_start_cov_method(family):
     the Pearson correlations at ``maxiter=0`` with every ``cov_method``, and at the
     default 100 iterations bit-identical outputs as well.
 
+    The same start must have γ = 0, the other half of the decision. ``mvt_gh``
+    starts there today (``mvt_gh.py:437``); ``mvt_skewed_t`` takes γ from the
+    marginal skewness, 0.25·σ̂_j times the sample skewness of column j
+    (``mvt_skewed_t.py:409-412``), (0.37317, −0.16171, 0.19237) on this sample.
+
     Tolerance: each correlation agrees with sin(πτ̂/2) in all but the last one or two
     digits of float64 (:func:`_agrees_to_precision`), with κ the entry's normwise
     condition number (:func:`_normwise_condition`, 3.4 to 8.6 off the diagonal
     here), since a start may pass through a Cholesky factor or a repair by
-    eigenvalues, as the ``ldmle`` path's ``prepare_sample_cov`` does. Not asserted:
-    the γ = 0 of the default start, which ``mvt_gh`` has today and ``mvt_skewed_t``
-    does not (its start takes γ from the marginal skewness); the iterations after
-    the start; and the ``ldmle`` path, which uses ``cov_method`` today.
+    eigenvalues, as the ``ldmle`` path's ``prepare_sample_cov`` does. γ is compared
+    with 0 under the same rule, which against a reference of 0 allows no error: a
+    start set to zero returns exactly zero, and the map of the GH family to
+    E[W] = 1 multiplies γ by a factor, which keeps it zero. Not asserted: the
+    iterations after the start; and the ``ldmle`` path, which uses ``cov_method``
+    today.
     """
     x = _gh_sample(500, 3, 1)
     tau = np.eye(3)
@@ -9940,12 +9948,21 @@ def test_n_29_em_start_cov_method(family):
             np.argmax(np.abs(observed - expected)), expected.shape
         )
     )
-    assert bool(np.all(agree)), (
-        f'{family}.fit(x, method="em", cov_method="pp_kendall", maxiter=0): the '
-        f"start's correlations {observed[np.triu_indices(3, 1)].tolist()}, where "
-        f"sin(πτ̂/2) is {expected[np.triu_indices(3, 1)].tolist()}; entry {worst} is "
-        f"{float(observed[worst])!r} for {float(expected[worst])!r} (relative "
-        f"tolerance {float(tolerance[worst]):.2e})"
+    gamma = np.ravel(np.asarray(start.params["gamma"], dtype=float))
+    gamma_agree, _ = _agrees_to_precision(gamma, np.zeros_like(gamma), 1.0)
+    problems = []
+    if not bool(np.all(agree)):
+        problems.append(
+            f"the start's correlations {observed[np.triu_indices(3, 1)].tolist()}, "
+            f"where sin(πτ̂/2) is {expected[np.triu_indices(3, 1)].tolist()}; entry "
+            f"{worst} is {float(observed[worst])!r} for {float(expected[worst])!r} "
+            f"(relative tolerance {float(tolerance[worst]):.2e})"
+        )
+    if not bool(np.all(gamma_agree)):
+        problems.append(f"the start's γ is {gamma.tolist()}, where it is 0")
+    assert not problems, (
+        f'{family}.fit(x, method="em", cov_method="pp_kendall", maxiter=0): '
+        + "; and ".join(problems)
     )
 
 
