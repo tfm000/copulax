@@ -415,6 +415,14 @@ clayton_copula = ClaytonCopula("Clayton-Copula")
 ###############################################################################
 # Frank Copula
 ###############################################################################
+#: Rows of the Frank frailty drawn at once.  A categorical draw of ``n`` rows
+#: over the 500 terms of the truncated Logarithmic law builds arrays of
+#: ``n`` × 500 values, 16,384 × 500 × 8 bytes = 65.5 MB each for one chunk in
+#: double precision; a larger draw is made chunk by chunk, so the memory of the
+#: draw does not grow with ``n`` beyond its ``n`` results.
+_FRANK_CHUNK_ROWS = 16_384
+
+
 class FrankCopula(ArchimedeanCopula):
     r"""Frank copula with generator φ(t) = -ln((e^{-θt}-1)/(e^{-θ}-1)).
 
@@ -488,14 +496,51 @@ class FrankCopula(ArchimedeanCopula):
         ``P(V=k) = -p^k / (k · ln(1-p)),  k = 1, 2, ...``
         with ``p = 1 - exp(-|θ|)``.
 
-        Uses categorical sampling from a truncated PMF with K_max terms.
+        Uses categorical sampling from a truncated PMF with K_max = 500
+        terms.  A categorical draw of ``size`` rows builds arrays of
+        ``size`` × K_max values, so the rows are drawn in chunks of
+        ``_FRANK_CHUNK_ROWS`` = 16,384.  Up to one chunk the frailty is a
+        single categorical draw with ``key``.  Above one chunk ``key`` is
+        split into one key per chunk, each chunk draws 16,384 rows with its
+        own key, and the rows are joined and cut to ``size``: the rows the
+        last chunk draws beyond ``size`` are dropped.  For a given key the
+        draws above one chunk therefore differ from those of a single
+        categorical draw of ``size`` rows; the law they follow is the same.
+
+        Note:
+            If you intend to jit wrap this function, ensure that ``size`` is
+            a static argument.
+
+        Parameters
+        ----------
+        key : jax.Array
+            JAX PRNG key.
+        theta : jax.Array
+            The Frank parameter θ, a scalar; the law depends on |θ| only.
+        size : int
+            Number of frailty values to draw.
+
+        Returns
+        -------
+        jax.Array
+            Array of shape ``(size,)`` with values in 1, …, K_max, as floats.
         """
         p = -jnp.expm1(-jnp.abs(theta))
         K_max = 500
         ks = jnp.arange(1, K_max + 1, dtype=float)
         log_pmf = ks * jnp.log(p) - jnp.log(ks)
         log_pmf = log_pmf - jax.nn.logsumexp(log_pmf)  # normalize
-        return random.categorical(key, log_pmf, shape=(size,)).astype(float) + 1.0
+        if size <= _FRANK_CHUNK_ROWS:
+            return random.categorical(key, log_pmf, shape=(size,)).astype(float) + 1.0
+
+        n_chunks = -(-size // _FRANK_CHUNK_ROWS)
+        keys = random.split(key, n_chunks)
+
+        def draw_chunk(chunk_key: Array) -> Array:
+            return random.categorical(chunk_key, log_pmf, shape=(_FRANK_CHUNK_ROWS,))
+
+        chunks = lax.map(draw_chunk, keys)  # (n_chunks, _FRANK_CHUNK_ROWS)
+        return chunks.reshape(-1)[:size].astype(float) + 1.0
 
     def _default_theta(self) -> float:
         return 5.0
